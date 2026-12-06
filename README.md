@@ -18,7 +18,7 @@ Needs Android 8.0 (API 26) or newer.
 2. Open it on your phone and allow "install unknown apps" for your browser/file manager when asked.
 3. Optional: check it against `SHA256SUMS` (`sha256sum -c SHA256SUMS`).
 
-Updating: Settings > Check for updates reads the release feed, [`latest.json`](https://github.com/PABLO-EXT0/ledger/releases/latest/download/latest.json) (version, download URL, SHA-256). it opens the download if a newer build exists. Installs update in place because every release is signed with the same key.
+Updating: Settings > Check for updates reads the release feed, [`latest.json`](https://github.com/PABLO-EXT0/ledger/releases/latest/download/latest.json) (version, download URL, SHA-256), and opens the download if a newer build exists. Installs update in place because every release is signed with the same key.
 
 ## Permissions
 
