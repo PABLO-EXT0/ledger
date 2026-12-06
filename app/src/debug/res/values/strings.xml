@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">Ledger Dev</string>
-    <string name="tile_label">Ledger Dev</string>
+    <!-- Debug builds only: local test feed served on the host machine. Not part of the release build. -->
+    <string name="update_feed" translatable="false">http://10.0.2.2:8000/latest.json</string>
 </resources>

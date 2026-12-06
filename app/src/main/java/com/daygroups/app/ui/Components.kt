@@ -434,6 +434,7 @@ fun LedgerConfirm(
     body: String,
     action: String,
     destructive: Boolean = false,
+    dismissText: String = "Cancel",
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
@@ -450,7 +451,7 @@ fun LedgerConfirm(
                 )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismissText) } }
     )
 }
 

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.daygroups.app.alarm.Reminders
@@ -340,6 +341,19 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     val budget: BudgetViewModel = viewModel()
     val scope = rememberCoroutineScope()
     val undo = remember { Undo(scope) }
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val update by com.daygroups.app.util.Updater.ready.collectAsState()
+    var laterVersion by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) { com.daygroups.app.util.Updater.autoCheck(appCtx) }
+    update?.takeIf { it.versionCode != laterVersion }?.let { f ->
+        LedgerConfirm(
+            title = "Update ready",
+            body = "Version ${f.versionName} (build ${f.versionCode}) is downloaded and checked. Android will ask you to confirm the install. Your alarms and data are kept.",
+            action = "Install", dismissText = "Later",
+            onDismiss = { laterVersion = f.versionCode },
+            onConfirm = { com.daygroups.app.util.Updater.install(appCtx) }
+        )
+    }
     var openNewTimer by remember { mutableStateOf(false) }
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val tabs = route == "home" || route == "routine" || route == "budget" || route == "timer"

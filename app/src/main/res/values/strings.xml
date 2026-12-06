@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">Ledger</string>
+    <string name="update_feed" translatable="false">https://github.com/PABLO-EXT0/ledger/releases/latest/download/latest.json</string>
     <string name="tile_label">Ledger</string>
     <string name="widget_desc">Switch the active alarm group with one tap</string>
     <string name="today_widget_desc">Next alarm, routine progress, and quick expense</string>

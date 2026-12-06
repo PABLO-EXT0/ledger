@@ -122,7 +122,7 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
 
             SettingsSection("Updates") {
                 Text(
-                    "Checks GitHub for a newer release when you tap the button. Nothing is sent except the request for the version file.",
+                    "Ledger checks GitHub for a newer release when it opens, at most once a day, and asks before installing. Nothing is sent except the request for the version file and the download.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 NavRow("Check for updates") { scope.launch { toast(Updater.check(ctx)) } }

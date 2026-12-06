@@ -19,10 +19,13 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.9 }
+      - name: Build number
+        # run_number restarts at 1 in a recreated repo; +100 keeps it above builds already installed.
+        run: echo "BUILD=$((${{ github.run_number }} + 100))" >> "$GITHUB_ENV"
       - name: Restore release key
         run: echo "${{ secrets.LEDGER_KEYSTORE_B64 }}" | base64 -d > "$LEDGER_KEYSTORE"
       - name: Test and build
-        run: gradle --no-daemon testDebugUnitTest assembleRelease -PledgerVersionCode=${{ github.run_number }}
+        run: gradle --no-daemon testDebugUnitTest assembleRelease -PledgerVersionCode=$BUILD
       - name: Verify signature
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
@@ -37,10 +40,10 @@ jobs:
           cd out
           sha256sum Ledger-android.apk > SHA256SUMS
           printf '{"versionName":"%s","versionCode":%s,"apk":"https://github.com/%s/releases/latest/download/Ledger-android.apk","sha256":"%s"}\n' \
-            "$VERSION" "${{ github.run_number }}" "${{ github.repository }}" "$(cut -d' ' -f1 SHA256SUMS)" > latest.json
+            "$VERSION" "$BUILD" "${{ github.repository }}" "$(cut -d' ' -f1 SHA256SUMS)" > latest.json
       - name: Publish
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          TAG="v${VERSION}.${{ github.run_number }}"
+          TAG="v${VERSION}.$BUILD"
           gh release create "$TAG" out/Ledger-android.apk out/SHA256SUMS out/latest.json \
-            --target "$GITHUB_SHA" --title "Ledger $VERSION (build ${{ github.run_number }})" --generate-notes --latest
+            --target "$GITHUB_SHA" --title "Ledger $VERSION (build $BUILD)" --generate-notes --latest
