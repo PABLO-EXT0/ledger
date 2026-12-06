@@ -1,0 +1,9 @@
+<resources>
+    <color name="background">#FF12110F</color>
+    <color name="sheet">#FF1B1917</color>
+    <color name="text">#FFEFE9DE</color>
+    <color name="text_secondary">#FFAAA398</color>
+    <color name="gold">#FFC9A465</color>
+    <color name="hairline">#1FEFE9DE</color>
+    <color name="icon_background">#FF141415</color>
+</resources>

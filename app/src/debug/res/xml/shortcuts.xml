@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_expense"
+        android:icon="@drawable/ic_shortcut_expense"
+        android:shortcutShortLabel="@string/shortcut_add_expense">
+        <intent
+            android:action="com.daygroups.app.ADD_EXPENSE"
+            android:targetPackage="com.daygroups.app.dev"
+            android:targetClass="com.daygroups.app.ui.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_routine"
+        android:icon="@drawable/ic_shortcut_routine"
+        android:shortcutShortLabel="@string/shortcut_routine">
+        <intent
+            android:action="com.daygroups.app.OPEN_ROUTINE"
+            android:targetPackage="com.daygroups.app.dev"
+            android:targetClass="com.daygroups.app.ui.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_timer"
+        android:icon="@drawable/ic_shortcut_timer"
+        android:shortcutShortLabel="@string/shortcut_new_timer">
+        <intent
+            android:action="com.daygroups.app.NEW_TIMER"
+            android:targetPackage="com.daygroups.app.dev"
+            android:targetClass="com.daygroups.app.ui.MainActivity" />
+    </shortcut>
+</shortcuts>

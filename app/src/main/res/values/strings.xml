@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Ledger</string>
+    <string name="tile_label">Ledger</string>
+    <string name="widget_desc">Switch the active alarm group with one tap</string>
+    <string name="today_widget_desc">Next alarm, routine progress, and quick expense</string>
+    <string name="shortcut_add_expense">Add expense</string>
+    <string name="shortcut_routine">Routine</string>
+    <string name="shortcut_new_timer">New timer</string>
+</resources>

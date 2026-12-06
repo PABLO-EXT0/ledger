@@ -1,0 +1,595 @@
+package com.daygroups.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.text.format.DateFormat
+import androidx.room.Room
+import com.daygroups.app.alarm.AlarmScheduler
+import com.daygroups.app.alarm.AlarmService
+import com.daygroups.app.alarm.AutoBackup
+import com.daygroups.app.alarm.BudgetAlerts
+import com.daygroups.app.alarm.MoneyDue
+import com.daygroups.app.alarm.Reminders
+import com.daygroups.app.alarm.RingInfo
+import com.daygroups.app.alarm.TimerNotifications
+import com.daygroups.app.data.AlarmEntity
+import com.daygroups.app.data.AppDatabase
+import com.daygroups.app.data.DayDao
+import com.daygroups.app.data.GroupEntity
+import com.daygroups.app.data.MIGRATION_1_2
+import com.daygroups.app.data.MIGRATION_2_3
+import com.daygroups.app.data.MIGRATION_3_4
+import com.daygroups.app.data.MIGRATION_4_5
+import com.daygroups.app.data.MIGRATION_5_6
+import com.daygroups.app.data.MIGRATION_6_7
+import com.daygroups.app.data.MIGRATION_7_8
+import com.daygroups.app.data.MIGRATION_8_9
+import androidx.room.withTransaction
+import org.json.JSONArray
+import org.json.JSONObject
+import com.daygroups.app.data.VIB_OFF
+import com.daygroups.app.domain.Preset
+import com.daygroups.app.domain.Schedule
+import com.daygroups.app.domain.Timer
+import com.daygroups.app.domain.Timers
+import com.daygroups.app.util.Fmt
+import com.daygroups.app.widget.DayGroupsTile
+import com.daygroups.app.widget.DayGroupsWidget
+import com.daygroups.app.widget.TodayWidget
+import java.time.DayOfWeek
+import java.time.DayOfWeek.FRIDAY
+import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.SATURDAY
+import java.time.DayOfWeek.SUNDAY
+import java.time.DayOfWeek.THURSDAY
+import java.time.DayOfWeek.TUESDAY
+import java.time.DayOfWeek.WEDNESDAY
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+
+/** Single entry point for data + side effects (scheduling, widget, tile). */
+object Repo {
+    /** Pseudo alarm id used by the "test alarm" button. Real ids start at 1. */
+    const val TEST_ID = 0L
+    /** Timers are pseudo alarm ids >= this (never collide with real ids). */
+    const val TIMER_BASE = 1_000_000_000L
+    const val TRASH_DAYS = 30L
+
+    private lateinit var app: Context
+    private lateinit var db: AppDatabase
+    private lateinit var prefs: SharedPreferences
+
+    val dao: DayDao get() = db.dao()
+    internal val database: AppDatabase get() = db
+    internal val context: Context get() = app
+
+    var routineSeeded: Boolean
+        get() = prefs.getBoolean("seeded_routine", false)
+        set(v) { prefs.edit().putBoolean("seeded_routine", v).apply() }
+
+    var budgetSeeded: Boolean
+        get() = prefs.getBoolean("seeded_budget", false)
+        set(v) { prefs.edit().putBoolean("seeded_budget", v).apply() }
+
+    /** Account the last medicine purchase was paid from, -1 = not logged in the budget. */
+    var boughtAccount: Int
+        get() = prefs.getInt("bought_account", -1)
+        set(v) { prefs.edit().putInt("bought_account", v).apply() }
+
+    /** Sort and filters of the product list, by enum name; a null category shows all. */
+    var productSort: String
+        get() = prefs.getString("product_sort", "").orEmpty()
+        set(v) { prefs.edit().putString("product_sort", v).apply() }
+
+    var productStatus: String
+        get() = prefs.getString("product_status", "").orEmpty()
+        set(v) { prefs.edit().putString("product_status", v).apply() }
+
+    var productCategory: String?
+        get() = prefs.getString("product_category", null)
+        set(v) { prefs.edit().putString("product_category", v).apply() }
+
+    /** Highest limit step already notified; the key names the month and the limit. */
+    fun limitAlerted(key: String): Int = prefs.getInt("limit_alert_$key", 0)
+
+    fun setLimitAlerted(key: String, level: Int) = prefs.edit().putInt("limit_alert_$key", level).apply()
+
+    /** Newest month a salary or bill notice was sent for, 0 if none. */
+    fun reminderTold(id: Long): Int = prefs.getInt("money_told_$id", 0)
+
+    fun setReminderTold(id: Long, month: Int) = prefs.edit().putInt("money_told_$id", month).apply()
+
+    /** Tree Uri of the automatic backup folder, null while it is off. */
+    var backupFolder: String?
+        get() = prefs.getString("backup_folder", null)
+        set(v) { prefs.edit().putString("backup_folder", v).apply() }
+
+    /** Epoch ms of the last automatic backup, 0 if none. */
+    var backupSuccess: Long
+        get() = prefs.getLong("backup_success", 0)
+        set(v) { prefs.edit().putLong("backup_success", v).apply() }
+
+    /** Epoch day the automatic backup started failing, 0 while it works. */
+    var backupFailingSince: Long
+        get() = prefs.getLong("backup_failing_since", 0)
+        set(v) { prefs.edit().putLong("backup_failing_since", v).apply() }
+
+    var backupError: String
+        get() = prefs.getString("backup_error", "").orEmpty()
+        set(v) { prefs.edit().putString("backup_error", v).apply() }
+
+    /** The notice for the current failing spell has been sent. */
+    var backupWarned: Boolean
+        get() = prefs.getBoolean("backup_warned", false)
+        set(v) { prefs.edit().putBoolean("backup_warned", v).apply() }
+
+    fun init(ctx: Context) {
+        if (::db.isInitialized) return
+        app = ctx.applicationContext
+        db = Room.databaseBuilder(app, AppDatabase::class.java, "daygroups.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
+        prefs = app.getSharedPreferences("daygroups", Context.MODE_PRIVATE)
+    }
+
+    /** Routine reminder of a slot, in minutes after midnight. */
+    fun reminderTime(slot: Int): Int = prefs.getInt("reminder_time_$slot", intArrayOf(570, 930, 1380)[slot])
+
+    fun reminderOn(slot: Int): Boolean = prefs.getBoolean("reminder_on_$slot", true)
+
+    /** Epoch ms of the slot reminder waiting to be delivered, 0 if none. */
+    fun reminderArmed(slot: Int): Long = prefs.getLong("reminder_armed_$slot", 0)
+
+    fun setReminderArmed(slot: Int, at: Long) = prefs.edit().putLong("reminder_armed_$slot", at).apply()
+
+    fun setReminder(slot: Int, on: Boolean, minutes: Int) {
+        prefs.edit().putBoolean("reminder_on_$slot", on).putInt("reminder_time_$slot", minutes).apply()
+        setReminderArmed(slot, 0) // the old time must not fire late
+        Reminders.rescheduleAll(app)
+    }
+
+    /** Days (bit0 = Mon) on which only one group may ring at a time; see [Schedule.suppressedDays]. */
+    val exclusiveDays: Int
+        // Falls back to the old all-or-nothing flag so existing installs keep their setting.
+        get() = prefs.getInt("exclusive_days", if (prefs.getBoolean("exclusive", false)) Schedule.ALL_DAYS else 0)
+
+    /** Home list layout: false = one flat list, true = grouped under Mon..Sun headers. */
+    var groupByDay: Boolean
+        get() = prefs.getBoolean("group_by_day", false)
+        set(v) { prefs.edit().putBoolean("group_by_day", v).apply() }
+
+    private fun storedTimers() = Timers.parse(prefs.getString("timers", "").orEmpty())
+
+    private fun saveTimers(list: List<Timer>) =
+        prefs.edit().putString("timers", Timers.format(Timers.keep(list, System.currentTimeMillis()))).apply()
+
+    /** Running and paused timers. */
+    fun timers(): List<Timer> = Timers.live(storedTimers(), System.currentTimeMillis())
+
+    fun showTimers() = timers().forEach { TimerNotifications.show(app, it) }
+
+    fun startTimer(seconds: Int, name: String = ""): Long {
+        val id = TIMER_BASE + prefs.getLong("timer_seq", 0L) + 1
+        val ms = seconds * 1000L
+        val t = Timer(id, System.currentTimeMillis() + ms, total = ms, name = name)
+        prefs.edit().putLong("timer_seq", id - TIMER_BASE).apply()
+        saveTimers(storedTimers() + t)
+        AlarmScheduler.scheduleAt(app, id, t.end)
+        TimerNotifications.show(app, t)
+        return id
+    }
+
+    /** Does nothing once the timer has ended: a late tap must not bring it back. */
+    private fun changeTimer(id: Long, change: (Timer, Long) -> Timer) {
+        val now = System.currentTimeMillis()
+        val new = change(timers().find { it.id == id } ?: return, now)
+        saveTimers(storedTimers().map { if (it.id == id) new else it })
+        if (new.paused) AlarmScheduler.cancel(app, id) else AlarmScheduler.scheduleAt(app, id, new.end)
+        TimerNotifications.show(app, new)
+    }
+
+    fun pauseTimer(id: Long) = changeTimer(id) { t, now -> t.pause(now) }
+
+    fun resumeTimer(id: Long) = changeTimer(id) { t, now -> t.resume(now) }
+
+    fun addMinute(id: Long) = changeTimer(id) { t, _ -> t.plus(60_000) }
+
+    fun restartTimer(id: Long) = changeTimer(id) { t, now ->
+        if (t.total <= 0) t
+        else if (t.paused) t.copy(left = t.total, end = 0)
+        else t.copy(end = now + t.total, left = 0)
+    }
+
+    fun restoreTimer(t: Timer, remainingMs: Long? = null) {
+        val now = System.currentTimeMillis()
+        val restored = if (t.paused) {
+            t
+        } else {
+            val rem = remainingMs ?: t.remaining(now)
+            if (rem <= 0L) return
+            t.copy(end = now + rem, left = 0)
+        }
+        saveTimers(storedTimers().filter { it.id != restored.id } + restored)
+        if (restored.paused) AlarmScheduler.cancel(app, restored.id) else AlarmScheduler.scheduleAt(app, restored.id, restored.end)
+        TimerNotifications.show(app, restored)
+    }
+
+    fun cancelTimer(id: Long) {
+        TimerNotifications.cancel(app, id)
+        if (timers().none { it.id == id }) return
+        saveTimers(storedTimers().filter { it.id != id })
+        AlarmScheduler.cancel(app, id)
+    }
+
+    /** User-saved timers. */
+    var timerPresets: List<Preset>
+        get() = Timers.parsePresets(prefs.getString("timer_presets", "").orEmpty())
+        set(v) { prefs.edit().putString("timer_presets", Timers.formatPresets(v)).apply() }
+
+    // ---- snooze persistence -------------------------------------------------------------------
+
+    private fun saveSnoozedAlarms(list: List<Pair<Long, Long>>) {
+        prefs.edit().putString("snoozed_alarms", list.joinToString(";") { "${it.first},${it.second}" }).apply()
+    }
+
+    fun snoozedAlarms(): List<Pair<Long, Long>> {
+        val now = System.currentTimeMillis()
+        return prefs.getString("snoozed_alarms", "").orEmpty()
+            .split(';')
+            .mapNotNull { entry ->
+                val parts = entry.split(',')
+                if (parts.size != 2) return@mapNotNull null
+                val id = parts[0].toLongOrNull() ?: return@mapNotNull null
+                val triggerMs = parts[1].toLongOrNull() ?: return@mapNotNull null
+                if (triggerMs > now) id to triggerMs else null
+            }
+    }
+
+    fun addSnooze(id: Long, triggerMs: Long) {
+        saveSnoozedAlarms(snoozedAlarms().filter { it.first != id } + (id to triggerMs))
+    }
+
+    fun removeSnooze(id: Long) {
+        val raw = prefs.getString("snoozed_alarms", "").orEmpty()
+        if (raw.isEmpty()) return
+        saveSnoozedAlarms(snoozedAlarms().filter { it.first != id })
+    }
+
+    // ---- today-only preset override -----------------------------------------------------------
+
+    fun todayOverride(today: LocalDate = LocalDate.now()): Pair<LocalDate, Long>? {
+        val day = prefs.getLong("today_override_day", Long.MIN_VALUE)
+        val id = prefs.getLong("today_override_id", 0L)
+        return if (day == today.toEpochDay() && id > 0L) today to id else null
+    }
+
+    suspend fun setTodayOverride(groupId: Long?, today: LocalDate = LocalDate.now()) {
+        if (groupId != null) {
+            dao.setGroupEnabled(groupId, true)
+            prefs.edit()
+                .putLong("today_override_day", today.toEpochDay())
+                .putLong("today_override_id", groupId)
+                .apply()
+        } else {
+            prefs.edit()
+                .remove("today_override_day")
+                .remove("today_override_id")
+                .apply()
+        }
+        afterChange()
+    }
+
+    suspend fun setExclusiveDays(mask: Int) {
+        prefs.edit().putInt("exclusive_days", mask and Schedule.ALL_DAYS).apply()
+        afterChange()
+    }
+
+    /** Reschedule every alarm, refresh widget and Quick Settings tile. Call after any change. */
+    suspend fun afterChange() {
+        AlarmScheduler.rescheduleAll(app)
+        DayGroupsWidget.update(app)
+        TodayWidget.update(app)
+        DayGroupsTile.refresh(app)
+        RoutineRepo.settle()
+        Reminders.postLowStock(app)
+        MoneyDue.post(app) // before re-arming, so a late 10:00 alarm cannot be pushed past
+        Reminders.rescheduleAll(app)
+        BudgetAlerts.post(app)
+        AutoBackup.run(app) // does nothing unless today's is still owed
+    }
+
+    suspend fun activeNames(): String? =
+        dao.groups().filter { it.enabled }.joinToString(" + ") { it.name }.ifEmpty { null }
+
+    // ---- groups -------------------------------------------------------------------------------
+
+    suspend fun setGroupEnabled(id: Long, on: Boolean) {
+        if (on) dao.activateGroup(id, System.currentTimeMillis()) else dao.setGroupEnabled(id, false)
+        afterChange()
+    }
+
+    /** Widget / tile action: make the next group (in list order) the only active one. */
+    suspend fun cycleActiveGroup(): String? {
+        val gs = dao.groups()
+        if (gs.isEmpty()) return null
+        val cur = gs.indexOfFirst { it.enabled }
+        val next = gs[(cur + 1) % gs.size]
+        dao.activateGroup(next.id, System.currentTimeMillis())
+        dao.disableOthers(next.id)
+        afterChange()
+        return next.name
+    }
+
+    private suspend fun nextOrder() = (dao.groups().maxOfOrNull { it.sortOrder } ?: -1) + 1
+
+    suspend fun saveGroup(g: GroupEntity): Long {
+        val id = if (g.id == 0L) {
+            dao.insertGroup(g.copy(sortOrder = nextOrder(), activatedAt = System.currentTimeMillis()))
+        } else {
+            dao.updateGroup(g)
+            g.id
+        }
+        afterChange()
+        return id
+    }
+
+    /** Moves the group and its alarms to the trash (restorable for [TRASH_DAYS] days). */
+    suspend fun deleteGroup(g: GroupEntity) {
+        dao.alarmsOf(g.id).forEach {
+            AlarmScheduler.cancel(app, it.id)
+            removeSnooze(it.id)
+            AlarmService.cancelSnoozeNotification(app, it.id)
+        }
+        val t = System.currentTimeMillis()
+        dao.trashAlarmsOf(g.id, t)
+        dao.trashGroup(g.id, t)
+        afterChange()
+    }
+
+    /** Brings a trashed group back, switched off so it cannot clash with the active preset. */
+    suspend fun restoreGroup(id: Long) {
+        val t = dao.group(id)?.deletedAt ?: return
+        dao.untrashAlarmsOf(id, t)
+        dao.untrashGroup(id)
+        afterChange()
+    }
+
+    suspend fun duplicateGroup(id: Long) {
+        val g = dao.group(id) ?: return
+        val newId = dao.insertGroup(g.copy(id = 0, name = g.name + " (copy)", enabled = false, sortOrder = nextOrder(), activatedAt = 0))
+        dao.insertAlarms(dao.alarmsOf(id).map { it.copy(id = 0, groupId = newId) })
+        afterChange()
+    }
+
+    suspend fun reorderGroup(id: Long, up: Boolean) {
+        db.withTransaction {
+            val list = dao.groups().toMutableList()
+            val idx = list.indexOfFirst { it.id == id }
+            if (idx < 0) return@withTransaction
+            val target = if (up) idx - 1 else idx + 1
+            if (target !in list.indices) return@withTransaction
+            val moved = list[idx]
+            list[idx] = list[target]
+            list[target] = moved
+            list.forEachIndexed { index, g ->
+                if (g.sortOrder != index) dao.updateGroup(g.copy(sortOrder = index))
+            }
+        }
+        afterChange()
+    }
+
+    suspend fun shiftGroupToday(groupId: Long, deltaMinutes: Int) {
+        val g = dao.group(groupId) ?: return
+        val today = LocalDate.now().toEpochDay()
+        val next = if (deltaMinutes == 0) 0 else (if (g.shiftEpochDay == today) g.shiftMinutes else 0) + deltaMinutes
+        dao.updateGroup(
+            g.copy(
+                shiftMinutes = next,
+                shiftEpochDay = if (next == 0) null else today
+            )
+        )
+        afterChange()
+    }
+
+    suspend fun shiftGroupPermanent(groupId: Long, deltaMinutes: Int) {
+        db.withTransaction {
+            val g = dao.group(groupId) ?: return@withTransaction
+            for (a in dao.alarmsOf(groupId)) {
+                dao.updateAlarm(Schedule.shiftAlarmPermanent(a, deltaMinutes))
+            }
+            if (g.shiftMinutes != 0 || g.shiftEpochDay != null) {
+                dao.updateGroup(g.copy(shiftMinutes = 0, shiftEpochDay = null))
+            }
+        }
+        afterChange()
+    }
+
+    // ---- alarms -------------------------------------------------------------------------------
+
+    suspend fun saveAlarm(a: AlarmEntity) {
+        if (a.id == 0L) dao.insertAlarm(a) else dao.updateAlarm(a)
+        afterChange()
+    }
+
+    /** Skips only the next ring of an alarm (null/false clears a pending skip). */
+    suspend fun setSkipNext(a: AlarmEntity, skip: Boolean) {
+        val g = dao.group(a.groupId) ?: return
+        val groups = dao.groups()
+        val sup = Schedule.suppressedDays(groups, exclusiveDays)[g.id] ?: 0
+        val override = todayOverride()?.takeIf { (_, id) -> groups.any { it.id == id && it.enabled } }
+        val t = if (skip) Schedule.nextOccurrence(g, a, LocalDateTime.now(), sup, override) else null
+        dao.setSkip(a.id, t?.let { Schedule.epochSecond(it) })
+        afterChange()
+    }
+
+    /** Skips every alarm of the group that would still ring today. */
+    suspend fun skipGroupToday(groupId: Long) {
+        val g = dao.group(groupId) ?: return
+        val now = LocalDateTime.now()
+        val groups = dao.groups()
+        val sup = Schedule.suppressedDays(groups, exclusiveDays)[g.id] ?: 0
+        val override = todayOverride(now.toLocalDate())?.takeIf { (_, id) -> groups.any { it.id == id && it.enabled } }
+        for (a in dao.alarmsOf(groupId)) {
+            val t = Schedule.nextTrigger(g, a, now, sup, override) ?: continue
+            if (a.enabled && t.toLocalDate() == now.toLocalDate()) dao.setSkip(a.id, Schedule.epochSecond(t))
+        }
+        afterChange()
+    }
+
+    /** Makes [groupId] the one that rings today, turning today's weekday exclusive if it was not. */
+    suspend fun swapToday(groupId: Long, todayBit: Int) {
+        if ((exclusiveDays and todayBit) == 0) prefs.edit().putInt("exclusive_days", exclusiveDays or todayBit).apply()
+        dao.activateGroup(groupId, System.currentTimeMillis())
+        afterChange()
+    }
+
+    suspend fun setAlarmEnabled(id: Long, on: Boolean) {
+        dao.setAlarmEnabled(id, on)
+        afterChange()
+    }
+
+    suspend fun deleteAlarm(a: AlarmEntity) {
+        AlarmScheduler.cancel(app, a.id)
+        removeSnooze(a.id)
+        AlarmService.cancelSnoozeNotification(app, a.id)
+        dao.trashAlarm(a.id, System.currentTimeMillis())
+        afterChange()
+    }
+
+    suspend fun restoreAlarm(id: Long) {
+        dao.untrashAlarm(id)
+        afterChange()
+    }
+
+    suspend fun deleteForever(group: GroupEntity?, alarm: AlarmEntity?) {
+        group?.let { dao.hardDeleteGroup(it.id) }
+        alarm?.let { dao.hardDeleteAlarm(it.id) }
+    }
+
+    suspend fun emptyTrash() {
+        dao.emptyTrashAlarms()
+        dao.emptyTrashGroups()
+    }
+
+    suspend fun purgeTrash() {
+        val cutoff = System.currentTimeMillis() - TRASH_DAYS * 86_400_000L
+        dao.purgeAlarms(cutoff)
+        dao.purgeGroups(cutoff)
+    }
+
+    // ---- export / import ----------------------------------------------------------------------
+
+    suspend fun exportJson(): String {
+        val byGroup = dao.alarms().groupBy { it.groupId }
+        val groups = JSONArray()
+        for (g in dao.groups()) {
+            val alarms = JSONArray()
+            for (a in byGroup[g.id].orEmpty()) alarms.put(
+                JSONObject().put("hour", a.hour).put("minute", a.minute).put("nextDay", a.nextDay)
+                    .put("label", a.label).put("enabled", a.enabled).put("soundUri", a.soundUri ?: JSONObject.NULL)
+                    .put("vibration", a.vibration ?: JSONObject.NULL).put("snoozeMinutes", a.snoozeMinutes).put("recurrence", a.recurrence)
+                    .put("customDaysMask", a.customDaysMask).put("oneTimeEpochDay", a.oneTimeEpochDay ?: JSONObject.NULL)
+            )
+            groups.put(
+                JSONObject().put("name", g.name).put("description", g.description).put("enabled", g.enabled)
+                    .put("activatedAt", g.activatedAt).put("alwaysActive", g.alwaysActive).put("startEpochDay", g.startEpochDay ?: JSONObject.NULL)
+                    .put("endEpochDay", g.endEpochDay ?: JSONObject.NULL).put("daysMask", g.daysMask)
+                    .put("soundUri", g.soundUri ?: JSONObject.NULL).put("vibration", g.vibration)
+                    .put("alarms", alarms)
+            )
+        }
+        val root = JSONObject().put("app", "daygroups").put("version", 5).put("exclusiveDays", exclusiveDays).put("groups", groups)
+        RoutineRepo.exportInto(root)
+        BudgetRepo.exportInto(root)
+        return root.toString(2)
+    }
+
+    suspend fun hasBudgetEntries(): Boolean = database.budget().entries().isNotEmpty()
+
+    /**
+     * Merges a backup into the current data (nothing is overwritten unless [replaceBudget] is true). Returns how many
+     * groups, products and budget entries were added; -1 entries means the budget was left out because this phone already has one.
+     */
+    suspend fun importJson(text: String, replaceBudget: Boolean = false): Triple<Int, Int, Int> {
+        val root = JSONObject(text)
+        require(root.optString("app") == "daygroups") { "Not a Ledger backup" }
+        val groups = root.getJSONArray("groups")
+        val pictures = mutableListOf<java.io.File>()
+        val obsolete = mutableListOf<java.io.File>()
+        var entries = 0
+        val products = try {
+            db.withTransaction {
+                for (i in 0 until groups.length()) {
+                    val o = groups.getJSONObject(i)
+                    val gid = dao.insertGroup(
+                        GroupEntity(
+                            name = o.getString("name"), description = o.optString("description"),
+                            enabled = o.optBoolean("enabled", false), alwaysActive = o.optBoolean("alwaysActive", true),
+                            startEpochDay = if (o.isNull("startEpochDay")) null else o.getLong("startEpochDay"),
+                            endEpochDay = if (o.isNull("endEpochDay")) null else o.getLong("endEpochDay"),
+                            daysMask = o.optInt("daysMask") and Schedule.ALL_DAYS,
+                            soundUri = if (o.isNull("soundUri")) null else o.getString("soundUri"),
+                            vibration = o.optInt("vibration").coerceIn(0, 2), sortOrder = nextOrder(),
+                            // Old (v1) backups have no stamp: treat an enabled group as just switched on.
+                            activatedAt = o.optLong("activatedAt", if (o.optBoolean("enabled", false)) System.currentTimeMillis() else 0)
+                        )
+                    )
+                    val alarms = o.optJSONArray("alarms") ?: JSONArray()
+                    dao.insertAlarms((0 until alarms.length()).map { j ->
+                        val a = alarms.getJSONObject(j)
+                        AlarmEntity(
+                            groupId = gid, hour = a.getInt("hour").coerceIn(0, 23), minute = a.getInt("minute").coerceIn(0, 59),
+                            nextDay = a.optBoolean("nextDay"), label = a.optString("label"), enabled = a.optBoolean("enabled", true),
+                            soundUri = if (a.isNull("soundUri")) null else a.getString("soundUri"),
+                            vibration = if (a.isNull("vibration")) null else a.getInt("vibration"),
+                            snoozeMinutes = a.optInt("snoozeMinutes", 10).coerceAtLeast(1),
+                            recurrence = a.optInt("recurrence").coerceIn(0, 2),
+                            customDaysMask = a.optInt("customDaysMask") and Schedule.ALL_DAYS,
+                            oneTimeEpochDay = if (a.isNull("oneTimeEpochDay")) null else a.getLong("oneTimeEpochDay")
+                        )
+                    })
+                }
+                entries = BudgetRepo.importFrom(root, replaceBudget)
+                RoutineRepo.importFrom(root, pictures, obsolete)
+            }
+        } catch (e: Throwable) {
+            pictures.forEach { it.delete() }
+            throw e
+        }
+        obsolete.forEach { it.delete() }
+        // A fresh install gets the backup's exclusive days; an existing setting is never overwritten.
+        if (exclusiveDays == 0 && root.has("exclusiveDays")) {
+            prefs.edit().putInt("exclusive_days", root.getInt("exclusiveDays") and Schedule.ALL_DAYS).apply()
+        }
+        afterChange()
+        return Triple(groups.length(), products, entries)
+    }
+
+    // ---- ringing ------------------------------------------------------------------------------
+
+    suspend fun ringInfo(id: Long): RingInfo? {
+        val is24 = DateFormat.is24HourFormat(app)
+        if (id == TEST_ID) {
+            val n = java.time.LocalTime.now()
+            return RingInfo(TEST_ID, "Test alarm", "Ledger", Fmt.time(n.hour, n.minute, is24), null, true, 5)
+        }
+        if (id >= TIMER_BASE) {
+            val n = java.time.LocalTime.now()
+            val name = storedTimers().find { it.id == id }?.name.orEmpty()
+            return RingInfo(id, name.ifEmpty { "Timer" }, "Time is up", Fmt.time(n.hour, n.minute, is24), null, true, 1)
+        }
+        val a = dao.alarm(id) ?: return null
+        val g = dao.group(a.groupId) ?: return null
+        return RingInfo(
+            alarmId = id,
+            label = a.label.ifBlank { "Alarm" },
+            groupName = g.name,
+            timeText = Fmt.time(a.hour, a.minute, is24),
+            soundUri = a.soundUri ?: g.soundUri,
+            vibrate = (a.vibration ?: g.vibration) != VIB_OFF,
+            snoozeMinutes = a.snoozeMinutes
+        )
+    }
+
+    /** No built-in groups: a fresh install starts empty. */
+    suspend fun seedIfNeeded() {}
+}

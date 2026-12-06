@@ -1,0 +1,568 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.daygroups.app.ui
+
+import android.text.format.DateFormat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
+import com.daygroups.app.R
+import com.daygroups.app.domain.Schedule
+import com.daygroups.app.domain.Upcoming
+import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.util.Fmt
+import com.daygroups.app.util.Perms
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.launch
+
+@Composable
+fun HomeScreen(vm: MainViewModel, nav: NavController) {
+    val home by vm.home.collectAsStateWithLifecycle()
+    val byDay by vm.groupByDay.collectAsStateWithLifecycle()
+    val todayOverride by vm.todayOverride.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val is24 = remember { DateFormat.is24HourFormat(ctx) }
+    val scope = rememberCoroutineScope()
+    val undo = LocalUndo.current
+    var tick by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
+    val missing = remember(tick) { Perms.missing(ctx) }
+    val requestNotif = rememberNotifRequester()
+
+    var infoFor by remember { mutableStateOf<GroupUi?>(null) }
+    var shiftForId by remember { mutableStateOf<Long?>(null) }
+    var showToday by remember { mutableStateOf(false) }
+    var reordering by remember { mutableStateOf(false) }
+
+    val todayDate = remember(tick) { LocalDate.now() }
+    val today = todayDate.dayOfWeek.value - 1 // Mon = 0
+    val todayEpoch = todayDate.toEpochDay()
+    val row: @Composable (GroupUi, Int, Boolean, Boolean, Boolean, () -> Unit, () -> Unit, Modifier) -> Unit =
+        { g, day, isReordering, canUp, canDown, onUp, onDown, mod ->
+            GroupRow(
+                ui = g, is24 = is24, day = day, todayEpoch = todayEpoch,
+                reordering = isReordering, canMoveUp = canUp, canMoveDown = canDown,
+                onMoveUp = onUp, onMoveDown = onDown,
+                modifier = mod,
+                onToggle = { on ->
+                    if (on) requestNotif()
+                    vm.setGroupEnabled(g.group.id, on)
+                },
+                onOpen = { nav.navigate("group/${g.group.id}") },
+                onInfo = { infoFor = g },
+                onEdit = { nav.navigate("groupEdit/${g.group.id}") },
+                onShift = { shiftForId = g.group.id },
+                onDuplicate = { vm.duplicateGroup(g.group.id) },
+                onSkipToday = {
+                    vm.skipGroupToday(g.group.id)
+                    scope.launch {
+                        undo.state.currentSnackbarData?.dismiss()
+                        undo.state.showSnackbar("Skipped today's remaining alarms of \"${g.group.name}\"", duration = SnackbarDuration.Short)
+                    }
+                },
+                onDelete = {
+                    vm.deleteGroup(g.group)
+                    undo.offer("Moved \"${g.group.name}\" to trash", { vm.restoreGroup(g.group.id) })
+                }
+            )
+        }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(undo.state) },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { nav.navigate("groupEdit/0") },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = CircleShape
+            ) { Icon(painterResource(R.drawable.ic_add), "New group") }
+        }
+    ) { pad ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(pad),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp)
+        ) {
+            item(key = "title") { DayHeader({ nav.navigate("help") }) { nav.navigate("settings") } }
+            if (missing.isNotEmpty()) item(key = "setup") { SetupRow(missing) { nav.navigate("settings") } }
+            item(key = "next") { NextBlock(vm, is24) { showToday = true } }
+
+            val ui = home
+            if (ui != null) {
+                val todayBit = 1 shl today
+                val runsToday = ui.groups.filter { (it.group.daysMask and todayBit) != 0 }
+                val activeOverrideId = todayOverride?.takeIf { it.first == todayDate }?.second
+                if (runsToday.size > 1 || activeOverrideId != null) item(key = "swap") {
+                    SwapStrip(
+                        groups = runsToday,
+                        todayBit = todayBit,
+                        today = today,
+                        todayOverrideId = activeOverrideId,
+                        onPick = { vm.setTodayOverride(it) },
+                        onReset = { vm.setTodayOverride(null) }
+                    )
+                }
+                item(key = "header") {
+                    Column(Modifier.padding(top = 8.dp)) {
+                        val canReorder = !byDay && ui.groups.size > 1
+                        SectionTitle(
+                            text = "Groups",
+                            trailing = when {
+                                canReorder -> if (reordering) "Done" else "Reorder"
+                                ui.groups.isEmpty() -> null
+                                else -> "${ui.activeCount} active"
+                            },
+                            onTrailing = if (canReorder) { { reordering = !reordering } } else null
+                        )
+                        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = !byDay, onClick = { vm.setGroupByDay(false) }, label = { Text("All") })
+                            FilterChip(
+                                selected = byDay,
+                                onClick = { reordering = false; vm.setGroupByDay(true) },
+                                label = { Text("By day") }
+                            )
+                        }
+                    }
+                }
+                if (ui.groups.isEmpty()) item(key = "empty") {
+                    EmptyState(
+                        Icons.Default.Notifications, "No groups yet",
+                        "A group is a set of alarms for certain days. Tap + to make your first one."
+                    )
+                }
+                if (!byDay) {
+                    itemsIndexed(ui.groups, key = { _, g -> g.group.id }) { idx, g ->
+                        row(
+                            g, -1, reordering, idx > 0, idx < ui.groups.lastIndex,
+                            { vm.reorderGroup(g.group.id, up = true) },
+                            { vm.reorderGroup(g.group.id, up = false) },
+                            Modifier.animateItem()
+                        )
+                    }
+                } else {
+                    for (k in 0..6) {
+                        val d = (today + k) % 7
+                        val rows = ui.groups.filter { (it.group.daysMask and (1 shl d)) != 0 }
+                        if (rows.isEmpty()) continue
+                        item(key = "day$d") {
+                            Text(
+                                Fmt.DAY_FULL[d] + if (k == 0) ", today" else "",
+                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.sp),
+                                color = if (k == 0) MaterialTheme.colorScheme.primary else DgColors.Secondary,
+                                modifier = Modifier.animateItem().padding(top = 18.dp)
+                            )
+                        }
+                        items(rows, key = { "d${d}_${it.group.id}" }) { g ->
+                            row(g, d, false, false, false, {}, {}, Modifier.animateItem())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    infoFor?.let { u ->
+        val g = u.group
+        val sound = remember(g.soundUri) { soundTitle(ctx, g.soundUri, "Default alarm sound") }
+        LedgerSheet(
+            title = g.name,
+            onDismiss = { infoFor = null },
+            trailing = { TextButton(onClick = { infoFor = null }) { Text("Close") } }
+        ) {
+            if (g.description.isNotBlank()) DetailRow("Description", g.description)
+            DetailRow("Repeats", Fmt.days(g.daysMask))
+            DetailRow("Window", Fmt.window(g))
+            DetailRow("Sound", sound)
+            DetailRow("Vibration", Fmt.vib(g.vibration))
+            DetailRow("Alarms", "${u.count}")
+            DetailRow("Status", if (g.enabled) "On" else "Off")
+            if (g.shiftEpochDay == todayEpoch && g.shiftMinutes != 0) {
+                val sign = if (g.shiftMinutes > 0) "+" else ""
+                DetailRow("Today's shift", "$sign${g.shiftMinutes} min", MaterialTheme.colorScheme.primary)
+            }
+            if (u.isTodayOverride) {
+                DetailRow("Today", "Today-only preset override", MaterialTheme.colorScheme.primary)
+            }
+            u.overriddenTodayBy?.let {
+                DetailRow("Today", "Overridden by $it", DgColors.Secondary)
+            }
+            u.silencedBy?.let { DetailRow("Silenced", it, MaterialTheme.colorScheme.error) }
+        }
+    }
+
+    shiftForId?.let { id ->
+        val target = home?.groups?.find { it.group.id == id }?.group
+        if (target != null) {
+            ShiftGroupSheet(
+                group = target,
+                onDismiss = { shiftForId = null },
+                onShiftToday = { delta -> vm.shiftGroupToday(id, delta) },
+                onShiftPermanent = { delta -> vm.shiftGroupPermanent(id, delta) },
+                onClearToday = { vm.shiftGroupToday(id, 0) }
+            )
+        }
+    }
+
+    if (showToday) TodaySheet(vm, is24) { showToday = false }
+}
+
+/** Today's weekday as the screen title, with the date under it. */
+@Composable
+private fun DayHeader(onHelp: () -> Unit, onSettings: () -> Unit) {
+    val now by rememberMinute()
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                Fmt.DAY_FULL[now.dayOfWeek.value - 1], style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.semantics { heading() }
+            )
+            Text(
+                now.format(DateTimeFormatter.ofPattern("d MMMM")),
+                color = DgColors.Secondary, style = MaterialTheme.typography.bodySmall
+            )
+        }
+        IconButton(onClick = onHelp) { Icon(painterResource(R.drawable.ic_help), "Help", tint = DgColors.Secondary) }
+        IconButton(onClick = onSettings) { Icon(painterResource(R.drawable.ic_settings), "Settings", tint = DgColors.Secondary) }
+    }
+}
+
+@Composable
+private fun SetupRow(missing: List<String>, onFix: () -> Unit) {
+    RuledRow {
+        Icon(Icons.Default.Warning, null, tint = DgColors.Warn, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Alarms may not ring reliably", style = MaterialTheme.typography.titleSmall, color = DgColors.Warn)
+            Text(
+                "To set up: ${missing.joinToString(", ")}",
+                color = DgColors.Secondary, style = MaterialTheme.typography.bodySmall
+            )
+        }
+        TextButton(onClick = onFix) { Text("Fix") }
+    }
+}
+
+private fun untilText(trigger: LocalDateTime, now: LocalDateTime): String {
+    val m = ChronoUnit.MINUTES.between(now, trigger)
+    if (m <= 0) return "ringing now"
+    val h = m / 60
+    val mm = m % 60
+    return when {
+        h == 0L -> "in $mm min"
+        mm == 0L -> "in $h h"
+        else -> "in $h h $mm min"
+    }
+}
+
+/**
+ * The next alarm as a large figure, with up to three that follow today. The clock is only read by
+ * [Countdown], so the rest re-composes when the alarms change.
+ */
+@Composable
+private fun NextBlock(vm: MainViewModel, is24: Boolean, onClick: () -> Unit) {
+    val next by vm.upcoming.collectAsStateWithLifecycle()
+    val today by vm.today.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Show today's alarms", onClick = onClick)) {
+        val u = next
+        if (u == null) {
+            Column(Modifier.fillMaxWidth().hairline().padding(vertical = 24.dp)) {
+                Text("Nothing scheduled", style = MaterialTheme.typography.displaySmall)
+                Text("Turn a group on to see its next alarm here.", color = DgColors.Secondary)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().hairline().padding(top = 16.dp, bottom = 16.dp)) {
+                Countdown(u.trigger)
+                BigTime(Fmt.time(u.alarm.hour, u.alarm.minute, is24))
+                Text(
+                    u.alarm.label.ifBlank { "Alarm" }, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    u.group.name, color = DgColors.Muted, style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        for (l in Schedule.laterToday(today, u)) {
+            RuledRow {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        l.alarm.label.ifBlank { "Alarm" }, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        l.group.name, color = DgColors.Muted, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TimeText(Fmt.time(l.alarm.hour, l.alarm.minute, is24), size = 17.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Countdown(trigger: LocalDateTime) {
+    val now by rememberMinute()
+    val day = Fmt.badge(trigger, now)
+    Text(
+        "Next alarm, " + (if (trigger.isAfter(now) && day != "Today") "${day.replaceFirstChar { if (day == "Tomorrow") it.lowercaseChar() else it }}, " else "") +
+            untilText(trigger, now),
+        color = DgColors.Secondary, style = MaterialTheme.typography.bodySmall
+    )
+}
+
+@Composable
+private fun GroupRow(
+    ui: GroupUi,
+    is24: Boolean,
+    day: Int,
+    todayEpoch: Long,
+    reordering: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    modifier: Modifier = Modifier,
+    onToggle: (Boolean) -> Unit,
+    onOpen: () -> Unit,
+    onInfo: () -> Unit,
+    onEdit: () -> Unit,
+    onShift: () -> Unit,
+    onDuplicate: () -> Unit,
+    onSkipToday: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val g = ui.group
+    // In the by-day view a row is dimmed when its group is silenced on that particular day.
+    val live = g.enabled && !ui.fullySilenced && (day < 0 || (ui.silencedMask and (1 shl day)) == 0)
+    val alpha by animateFloatAsState(if (live) 1f else 0.6f, tween(180), label = "alpha")
+    var menu by remember { mutableStateOf(false) }
+
+    Column(
+        modifier
+            .fillMaxWidth()
+            // ModulateAlpha fades in place; the default would render every row into an offscreen buffer.
+            .graphicsLayer { this.alpha = alpha; compositingStrategy = CompositingStrategy.ModulateAlpha }
+            .clickable(enabled = !reordering, onClickLabel = "Open ${g.name}", onClick = onOpen)
+            .hairline()
+            .padding(vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    g.name, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                val alarms = "${ui.count} alarm${if (ui.count == 1) "" else "s"}"
+                Text(
+                    if (ui.count > 0) "${Fmt.key(ui.firstKey, is24)} to ${Fmt.key(ui.lastKey, is24)} · $alarms" else alarms,
+                    color = DgColors.Muted, style = MaterialTheme.typography.bodySmall
+                )
+            }
+            if (reordering) {
+                IconButton(onClick = onMoveUp, enabled = canMoveUp) {
+                    Icon(
+                        painterResource(R.drawable.ic_up),
+                        "Move ${g.name} up",
+                        tint = if (canMoveUp) DgColors.Secondary else DgColors.Track
+                    )
+                }
+                IconButton(onClick = onMoveDown, enabled = canMoveDown) {
+                    Icon(
+                        painterResource(R.drawable.ic_down),
+                        "Move ${g.name} down",
+                        tint = if (canMoveDown) DgColors.Secondary else DgColors.Track
+                    )
+                }
+            } else {
+                DgSwitch(checked = g.enabled, label = "${g.name} on or off", onChange = onToggle)
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Default.MoreVert, "More options for ${g.name}", tint = DgColors.Muted)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Info") }, onClick = { menu = false; onInfo() })
+                        DropdownMenuItem(text = { Text("Edit group") }, onClick = { menu = false; onEdit() })
+                        DropdownMenuItem(text = { Text("Shift times") }, onClick = { menu = false; onShift() })
+                        if (g.enabled) DropdownMenuItem(text = { Text("Skip today") }, onClick = { menu = false; onSkipToday() })
+                        DropdownMenuItem(text = { Text("Duplicate group") }, onClick = { menu = false; onDuplicate() })
+                        DropdownMenuItem(
+                            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                            onClick = { menu = false; onDelete() }
+                        )
+                    }
+                }
+            }
+        }
+        DayDots(g.daysMask, if (g.enabled) ui.silencedMask else 0, Modifier.padding(top = 6.dp))
+        if (g.shiftEpochDay == todayEpoch && g.shiftMinutes != 0) {
+            val sign = if (g.shiftMinutes > 0) "+" else ""
+            Text(
+                "Today's times shifted $sign${g.shiftMinutes} min",
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+        if (ui.isTodayOverride) {
+            Text(
+                "Today-only preset override",
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        } else if (ui.overriddenTodayBy != null) {
+            Text(
+                "Overridden today by ${ui.overriddenTodayBy}",
+                color = DgColors.Secondary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        if (g.enabled && ui.silencedBy != null) {
+            Text(
+                ui.silencedBy, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 6.dp).semantics { contentDescription = ui.silencedBy }
+            )
+        }
+    }
+}
+
+@Composable
+private fun TodaySheet(vm: MainViewModel, is24: Boolean, onDismiss: () -> Unit) {
+    val list by vm.today.collectAsStateWithLifecycle()
+    val now by rememberMinute()
+    val undo = LocalUndo.current
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Text("Today's alarms", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+            if (list.isEmpty()) Text("Nothing else rings today.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyColumn {
+                items(list, key = { it.alarm.id }) { u ->
+                    TodayRow(u, is24, now, onSkip = {
+                        vm.setSkipNext(u.alarm, true)
+                        undo.offer("Skipped ${Fmt.time(u.alarm.hour, u.alarm.minute, is24)}", {
+                            vm.setSkipNext(u.alarm, false)
+                        })
+                    })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayRow(u: Upcoming, is24: Boolean, now: LocalDateTime, onSkip: () -> Unit) {
+    RuledRow {
+        Column(Modifier.weight(1f)) {
+            Text(u.alarm.label.ifBlank { "Alarm" }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(u.group.name, style = MaterialTheme.typography.bodySmall, color = DgColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            TimeText(Fmt.time(u.alarm.hour, u.alarm.minute, is24), size = 18.sp)
+            Text(untilText(u.trigger, now), style = MaterialTheme.typography.bodySmall, color = DgColors.Muted)
+        }
+        TextButton(onClick = onSkip, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+            Text("Skip")
+        }
+    }
+}
+
+/** One-tap "which preset rings today". Only shown when two or more groups run today (or an override is active). */
+@Composable
+private fun SwapStrip(
+    groups: List<GroupUi>,
+    todayBit: Int,
+    today: Int,
+    todayOverrideId: Long?,
+    onPick: (Long) -> Unit,
+    onReset: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text(
+            "Today only · ${Fmt.DAY_NAMES[today]}",
+            style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary,
+            modifier = Modifier.padding(bottom = 2.dp)
+        )
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (u in groups) {
+                val selected = if (todayOverrideId != null) u.group.id == todayOverrideId
+                else u.group.enabled && (u.silencedMask and todayBit) == 0
+                FilterChip(
+                    selected = selected,
+                    onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPick(u.group.id) },
+                    label = { Text(u.group.name, maxLines = 1) }
+                )
+            }
+            if (todayOverrideId != null) {
+                FilterChip(
+                    selected = false,
+                    onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onReset() },
+                    label = { Text("Reset", maxLines = 1) }
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,56 @@
+package com.daygroups.app.ui
+
+import android.app.Application
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.daygroups.app.BudgetRepo
+import com.daygroups.app.Repo
+import com.daygroups.app.data.AccountEntity
+import com.daygroups.app.data.CategoryEntity
+import com.daygroups.app.data.EntryEntity
+import com.daygroups.app.data.MoneyReminderEntity
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+@Immutable
+data class BudgetData(
+    /** Newest first. */
+    val entries: List<EntryEntity>,
+    /** In the order added; the row with an empty name is the limit on all spending. */
+    val categories: List<CategoryEntity>,
+    /** Salary and bill reminders, by day of month. */
+    val reminders: List<MoneyReminderEntity>,
+    /** Ordered by sortOrder, id. */
+    val accounts: List<AccountEntity>
+)
+
+class BudgetViewModel(app: Application) : AndroidViewModel(app) {
+    private val dao = Repo.database.budget()
+
+    /** null until the first database emission. */
+    val data: StateFlow<BudgetData?> =
+        combine(dao.observeEntries(), dao.observeCategories(), dao.observeReminders(), dao.observeAccounts(), ::BudgetData)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private fun run(block: suspend () -> Unit) { viewModelScope.launch { block() } }
+
+    fun save(e: EntryEntity) = run { BudgetRepo.save(e) }
+    fun delete(id: Long, deleted: (EntryEntity) -> Unit) = run { BudgetRepo.delete(id)?.let(deleted) }
+    fun restore(e: EntryEntity) = run { BudgetRepo.restore(e) }
+    fun addCategory(name: String) = run { BudgetRepo.addCategory(name) }
+    fun deleteCategory(name: String) = run { BudgetRepo.deleteCategory(name) }
+    fun setLimit(name: String, amount: Int) = run { BudgetRepo.setLimit(name, amount) }
+    fun addAccount(name: String, tracksInvest: Boolean, startingBalance: Int) = run { BudgetRepo.addAccount(name, tracksInvest, startingBalance) }
+    fun updateAccount(id: Int, name: String, tracksInvest: Boolean) = run { BudgetRepo.updateAccount(id, name, tracksInvest) }
+    fun setAccountArchived(id: Int, archived: Boolean) = run { BudgetRepo.setAccountArchived(id, archived) }
+    fun moveAccount(id: Int, up: Boolean) = run { BudgetRepo.moveAccount(id, up) }
+    fun saveReminder(r: MoneyReminderEntity) = run { BudgetRepo.saveReminder(r) }
+    fun deleteReminder(id: Long) = run { BudgetRepo.deleteReminder(id) }
+    fun logDue(id: Long, month: Int, amount: Int) = run { BudgetRepo.answer(id, month, amount) }
+    fun skipDue(id: Long, month: Int, done: (BudgetRepo.Answer) -> Unit) = run { BudgetRepo.answer(id, month, null)?.let(done) }
+    fun unanswer(a: BudgetRepo.Answer) = run { BudgetRepo.unanswer(a) }
+}

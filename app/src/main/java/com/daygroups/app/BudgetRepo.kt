@@ -1,0 +1,305 @@
+package com.daygroups.app
+
+import androidx.room.withTransaction
+import com.daygroups.app.alarm.BudgetAlerts
+import com.daygroups.app.alarm.MoneyDue
+import com.daygroups.app.data.AccountEntity
+import com.daygroups.app.data.CategoryEntity
+import com.daygroups.app.data.EntryEntity
+import com.daygroups.app.data.MoneyReminderEntity
+import com.daygroups.app.data.TX_CORRECT
+import com.daygroups.app.domain.Budget
+import com.daygroups.app.domain.Due
+import com.daygroups.app.widget.TodayWidget
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.YearMonth
+
+/** Data and side effects of the Budget tab. */
+object BudgetRepo {
+    private const val NAME_CHARS = 30
+
+    private val db get() = Repo.database
+    private val dao get() = db.budget()
+
+    private suspend fun changed() {
+        BudgetAlerts.post(Repo.context)
+        TodayWidget.update(Repo.context)
+    }
+
+    suspend fun save(e: EntryEntity) {
+        require(Budget.valid(e, dao.accounts())) { "That entry is not possible" }
+        if (e.id == 0L) dao.insert(e) else if (dao.entry(e.id) != null) dao.update(e)
+        changed()
+    }
+
+    /** Returns what was removed, so it can be put back. */
+    suspend fun delete(id: Long): EntryEntity? = db.withTransaction {
+        dao.entry(id)?.also { dao.delete(id) }
+    }
+
+    suspend fun restore(e: EntryEntity) {
+        db.withTransaction { if (dao.entry(e.id) == null) dao.insert(e) }
+        changed()
+    }
+
+    suspend fun addCategory(name: String) {
+        val n = name.trim().take(NAME_CHARS)
+        if (n.isNotEmpty() && dao.categories().none { it.name.equals(n, ignoreCase = true) }) dao.addCategory(CategoryEntity(n))
+    }
+
+    /** Past entries keep the name. */
+    suspend fun deleteCategory(name: String) {
+        if (name != Budget.TOTAL) dao.deleteCategory(name)
+    }
+
+    /** 0 removes the limit; [Budget.TOTAL] is the limit on all spending. */
+    suspend fun setLimit(name: String, amount: Int) {
+        db.withTransaction {
+            if (name == Budget.TOTAL) dao.addCategory(CategoryEntity(name))
+            dao.setLimit(name, amount.coerceIn(0, Budget.MAX_AMOUNT))
+        }
+        changed()
+    }
+
+    suspend fun seedIfNeeded() {
+        db.withTransaction {
+            if (dao.accounts().isEmpty()) {
+                Budget.DEFAULT_ACCOUNTS.forEach { dao.insertAccount(it) }
+            }
+            if (!Repo.budgetSeeded) {
+                Budget.DEFAULT_CATEGORIES.forEach { dao.addCategory(CategoryEntity(it)) }
+                Repo.budgetSeeded = true
+            }
+        }
+    }
+
+    // ---- accounts -----------------------------------------------------------------------------
+
+    suspend fun addAccount(name: String, tracksInvest: Boolean, startingBalance: Int) {
+        val trimmed = name.trim().take(NAME_CHARS)
+        if (trimmed.isEmpty()) return
+        db.withTransaction {
+            val all = dao.accounts()
+            val id = (all.maxOfOrNull { it.id } ?: -1) + 1
+            val sortOrder = (all.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            dao.insertAccount(AccountEntity(id, trimmed, tracksInvest, sortOrder, false))
+            if (startingBalance != 0) {
+                dao.insert(
+                    EntryEntity(
+                        day = LocalDate.now().toEpochDay(),
+                        account = id,
+                        type = TX_CORRECT,
+                        amount = startingBalance.coerceIn(-Budget.MAX_AMOUNT, Budget.MAX_AMOUNT),
+                        note = "Starting balance"
+                    )
+                )
+            }
+        }
+        changed()
+    }
+
+    suspend fun updateAccount(id: Int, name: String, tracksInvest: Boolean) {
+        val trimmed = name.trim().take(NAME_CHARS)
+        if (trimmed.isEmpty()) return
+        db.withTransaction {
+            dao.account(id)?.let { dao.updateAccount(it.copy(name = trimmed, tracksInvest = tracksInvest)) }
+        }
+        changed()
+    }
+
+    suspend fun setAccountArchived(id: Int, archived: Boolean) {
+        db.withTransaction {
+            val all = dao.accounts()
+            val target = all.firstOrNull { it.id == id } ?: return@withTransaction
+            if (archived && all.count { !it.archived && it.id != id } < 1) return@withTransaction
+            dao.updateAccount(target.copy(archived = archived))
+        }
+    }
+
+    suspend fun moveAccount(id: Int, up: Boolean) {
+        db.withTransaction {
+            val active = dao.accounts().filter { !it.archived }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+            val idx = active.indexOfFirst { it.id == id }
+            if (idx < 0) return@withTransaction
+            val neighbor = if (up) idx - 1 else idx + 1
+            if (neighbor !in active.indices) return@withTransaction
+            val normalized = active.mapIndexed { i, acc -> acc.copy(sortOrder = i) }
+            val a = normalized[idx].copy(sortOrder = neighbor)
+            val b = normalized[neighbor].copy(sortOrder = idx)
+            normalized.forEachIndexed { i, acc ->
+                when (i) {
+                    idx -> dao.updateAccount(a)
+                    neighbor -> dao.updateAccount(b)
+                    else -> if (acc.sortOrder != active[i].sortOrder) dao.updateAccount(acc)
+                }
+            }
+        }
+    }
+
+    // ---- salary and bill reminders ------------------------------------------------------------
+
+    /** What one tap on a due month did, so it can be taken back. [entry] is 0 when the month was skipped. */
+    data class Answer(val reminder: Long, val month: Int, val previous: Int, val entry: Long)
+
+    suspend fun saveReminder(r: MoneyReminderEntity) {
+        require(Due.valid(r, dao.accounts())) { "That reminder is not possible" }
+        val today = LocalDate.now()
+        db.withTransaction {
+            if (r.id == 0L) dao.insert(r.copy(doneMonth = Due.startDone(r.dayOfMonth, today)))
+            else dao.reminder(r.id)?.let { old ->
+                // Moving the day must not make an already passed day due; months already due stay.
+                val done = if (r.dayOfMonth != old.dayOfMonth && Due.pending(old, today).isEmpty()) {
+                    maxOf(old.doneMonth, Due.startDone(r.dayOfMonth, today))
+                } else old.doneMonth
+                dao.update(r.copy(doneMonth = done))
+            }
+        }
+        if (r.id != 0L) MoneyDue.cancel(Repo.context, r.id) // it would still offer the old amount
+        MoneyDue.post(Repo.context)
+    }
+
+    suspend fun deleteReminder(id: Long) {
+        dao.deleteReminder(id)
+        MoneyDue.cancel(Repo.context, id)
+    }
+
+    /** Logs [amount] for a due month, or skips it when null. Null if that month is no longer the one to answer. */
+    suspend fun answer(id: Long, month: Int, amount: Int?): Answer? {
+        val done = db.withTransaction {
+            val r = dao.reminder(id) ?: return@withTransaction null
+            val today = LocalDate.now()
+            if (!Due.canAnswer(r, month, today)) return@withTransaction null
+            val accounts = dao.accounts()
+            val entry = if (amount == null) 0L else {
+                val e = Due.entry(r, month, amount, today)
+                require(Budget.valid(e, accounts)) { "That amount is not possible" }
+                dao.insert(e)
+            }
+            dao.update(r.copy(doneMonth = month))
+            Answer(id, month, r.doneMonth, entry)
+        }
+        MoneyDue.cancel(Repo.context, id)
+        if (done != null) changed()
+        return done
+    }
+
+    suspend fun unanswer(a: Answer) {
+        db.withTransaction {
+            val r = dao.reminder(a.reminder)
+            if (r != null && r.doneMonth == a.month) dao.update(r.copy(doneMonth = a.previous))
+            if (a.entry != 0L) dao.delete(a.entry)
+        }
+        changed()
+    }
+
+    // ---- export / import ----------------------------------------------------------------------
+
+    suspend fun exportInto(root: JSONObject) = db.withTransaction {
+        val accounts = JSONArray()
+        for (a in dao.accounts()) accounts.put(
+            JSONObject().put("id", a.id).put("name", a.name).put("tracksInvest", a.tracksInvest)
+                .put("sortOrder", a.sortOrder).put("archived", a.archived)
+        )
+        val entries = JSONArray()
+        for (e in dao.entries()) entries.put(
+            JSONObject().put("day", e.day).put("account", e.account).put("type", e.type).put("amount", e.amount)
+                .put("toAccount", e.toAccount).put("category", e.category).put("note", e.note)
+        )
+        val categories = JSONArray()
+        dao.categories().forEach { categories.put(JSONObject().put("name", it.name).put("monthLimit", it.monthLimit)) }
+        val reminders = JSONArray()
+        for (r in dao.reminders()) reminders.put(
+            JSONObject().put("name", r.name).put("amount", r.amount).put("account", r.account).put("type", r.type)
+                .put("category", r.category).put("dayOfMonth", r.dayOfMonth).put("doneMonth", r.doneMonth)
+        )
+        root.put(
+            "budget",
+            JSONObject().put("accounts", accounts).put("entries", entries).put("categories", categories).put("reminders", reminders)
+        )
+    }
+
+    /**
+     * Restores the budget of a backup, only while this phone has no entries of its own (unless [replaceBudget] is true),
+     * so money is never counted twice. Returns the entries added, or -1 if the backup's budget was left out.
+     * Must run inside a transaction so that a bad row rolls the whole import back.
+     */
+    suspend fun importFrom(root: JSONObject, replaceBudget: Boolean = false): Int {
+        val budget = root.optJSONObject("budget") ?: return 0
+        val entries = budget.getJSONArray("entries")
+        if (!replaceBudget && dao.entries().isNotEmpty()) {
+            importReminders(budget.optJSONArray("reminders"), dao.accounts())
+            return if (entries.length() > 0) -1 else 0
+        }
+        if (replaceBudget) {
+            dao.clearEntries()
+            dao.clearCategories()
+            dao.clearAccounts()
+            dao.reminders().forEach { dao.deleteReminder(it.id) }
+        }
+        val accountsArr = budget.optJSONArray("accounts")
+        if (accountsArr != null && accountsArr.length() > 0) {
+            for (i in 0 until accountsArr.length()) {
+                val o = accountsArr.getJSONObject(i)
+                val id = o.getInt("id")
+                val name = o.getString("name").trim().take(NAME_CHARS).ifEmpty { "Account #$id" }
+                dao.insertAccount(
+                    AccountEntity(
+                        id = id,
+                        name = name,
+                        tracksInvest = o.optBoolean("tracksInvest", false),
+                        sortOrder = o.optInt("sortOrder", i),
+                        archived = o.optBoolean("archived", false)
+                    )
+                )
+            }
+        } else if (dao.accounts().isEmpty()) {
+            Budget.DEFAULT_ACCOUNTS.forEach { dao.insertAccount(it) }
+        }
+        val accounts = dao.accounts()
+        importReminders(budget.optJSONArray("reminders"), accounts)
+        val categories = budget.getJSONArray("categories")
+        if (categories.length() > 0) dao.clearCategories()
+        for (i in 0 until categories.length()) {
+            val o = categories.getJSONObject(i)
+            dao.addCategory(
+                CategoryEntity(o.getString("name").trim().take(NAME_CHARS), o.optInt("monthLimit").coerceIn(0, Budget.MAX_AMOUNT))
+            )
+        }
+        if (replaceBudget && dao.categories().isEmpty()) {
+            Budget.DEFAULT_CATEGORIES.forEach { dao.addCategory(CategoryEntity(it)) }
+        }
+        val today = LocalDate.now().toEpochDay()
+        for (i in 0 until entries.length()) {
+            val o = entries.getJSONObject(i)
+            val amount = o.getLong("amount")
+            require(amount in -Budget.MAX_AMOUNT..Budget.MAX_AMOUNT) { "The backup has a bad budget entry" }
+            val e = EntryEntity(
+                // A wild date would crash every screen that formats it.
+                day = o.getLong("day").coerceIn(0, today), account = o.getInt("account"), type = o.getInt("type"),
+                amount = amount.toInt(), toAccount = o.optInt("toAccount", -1),
+                category = o.optString("category"), note = o.optString("note")
+            )
+            require(Budget.valid(e, accounts)) { "The backup has a bad budget entry" }
+            dao.insert(e)
+        }
+        return entries.length()
+    }
+
+    /** Only while this phone has none, whatever it has in the log: a reminder alone never counts money. */
+    private suspend fun importReminders(list: JSONArray?, accounts: List<AccountEntity>) {
+        if (list == null || dao.reminders().isNotEmpty()) return
+        val now = Due.index(YearMonth.now())
+        for (i in 0 until list.length()) {
+            val o = list.getJSONObject(i)
+            val r = MoneyReminderEntity(
+                name = o.getString("name").trim().take(NAME_CHARS), amount = o.getInt("amount"), account = o.getInt("account"),
+                type = o.getInt("type"), category = o.optString("category"), dayOfMonth = o.getInt("dayOfMonth"),
+                doneMonth = o.optInt("doneMonth").coerceIn(now - 12, now)
+            )
+            require(Due.valid(r, accounts)) { "The backup has a bad reminder" }
+            dao.insert(r)
+        }
+    }
+}
