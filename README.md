@@ -8,7 +8,7 @@ An Android app that keeps per-day group alarms, a routine logger, a budget track
 - **Routine logger**, **budget tracker** (accounts, categories, budget alerts, money-due reminders) and **timers**.
 - Reminders, home-screen widgets, trash with undo, and a daily automatic backup to a folder you pick.
 
-Kotlin, Jetpack Compose, Room. No accounts, no ads, no network.
+Kotlin, Jetpack Compose, Room. No accounts, no ads. The only network use is the manual "Check for updates" button.
 
 ## Install
 
@@ -18,12 +18,13 @@ Needs Android 8.0 (API 26) or newer.
 2. Open it on your phone and allow "install unknown apps" for your browser/file manager when asked.
 3. Optional: check it against `SHA256SUMS` (`sha256sum -c SHA256SUMS`).
 
-Updating: the release feed is [`latest.json`](https://github.com/PABLO-EXT0/ledger/releases/latest/download/latest.json) (version, download URL, SHA-256). Installs update in place because every release is signed with the same key.
+Updating: Settings > Check for updates reads the release feed, [`latest.json`](https://github.com/PABLO-EXT0/ledger/releases/latest/download/latest.json) (version, download URL, SHA-256). it opens the download if a newer build exists. Installs update in place because every release is signed with the same key.
 
 ## Permissions
 
 | Permission | Why |
 |---|---|
+| Internet | the manual update check only |
 | Notifications | alarm, timer, reminder and backup-failure notices |
 | Exact alarms / full-screen intent | alarms fire on time and can ring over the lock screen |
 | Foreground service (media playback), wake lock, vibrate | ring the alarm sound |

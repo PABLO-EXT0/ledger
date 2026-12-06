@@ -6,6 +6,9 @@ import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.domain.Backups
 import com.daygroups.app.alarm.AutoBackup
 import android.net.Uri
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.daygroups.app.util.Updater
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,6 +66,7 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
     val ctx = LocalContext.current
     val exclusive by vm.exclusiveDays.collectAsStateWithLifecycle()
     val toast = { m: String -> Toast.makeText(ctx, m, Toast.LENGTH_LONG).show() }
+    val scope = rememberCoroutineScope()
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
         if (u != null) vm.exportTo(u, toast)
     }
@@ -114,6 +118,14 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
                     NavRow("Trash") { nav.navigate("trash") }
                 }
                 AutoBackupRows(vm, tick, toast) { tick++ }
+            }
+
+            SettingsSection("Updates") {
+                Text(
+                    "Checks GitHub for a newer release when you tap the button. Nothing is sent except the request for the version file.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                NavRow("Check for updates") { scope.launch { toast(Updater.check(ctx)) } }
             }
 
             SettingsSection("Reliability checklist") {
