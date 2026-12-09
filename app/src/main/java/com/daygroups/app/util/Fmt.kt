@@ -28,7 +28,21 @@ object Fmt {
 
     fun money(amount: Long): String = "%,d".format(amount)
 
-    fun egp(amount: Int): String = "%,d EGP".format(amount)
+    val CURRENCIES = listOf("EGP", "USD", "EUR", "GBP", "SAR", "AED", "KWD", "QAR", "TRY", "INR", "JPY", "CNY", "CAD", "AUD")
+
+    /** Label only, no conversion. Repo sets it from the saved preference at startup. */
+    @Volatile var currency = "EGP"
+
+    fun cur(amount: Int): String = "%,d $currency".format(amount)
+
+    /** Log day heading: "Today", "Yesterday", then "Mon 7 Dec" (with the year when not this year). */
+    fun dayHeader(day: Long, today: LocalDate): String = when (day) {
+        today.toEpochDay() -> "Today"
+        today.toEpochDay() - 1 -> "Yesterday"
+        else -> LocalDate.ofEpochDay(day).let {
+            it.format(DateTimeFormatter.ofPattern(if (it.year == today.year) "EEE d MMM" else "EEE d MMM yyyy", Locale.getDefault()))
+        }
+    }
 
     fun days(mask: Int): String = when (mask and 127) {
         0 -> "No days"

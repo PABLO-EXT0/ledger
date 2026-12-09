@@ -404,7 +404,7 @@ private fun MoneyBlock(effective: List<ProductEntity>, d: RoutineData, today: Lo
         ).forEach { (label, amount) ->
             RuledRow {
                 Text(label, Modifier.weight(1f), color = DgColors.Secondary)
-                Text(Fmt.egp(amount), style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp))
+                Text(Fmt.cur(amount), style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp))
             }
         }
     }
@@ -416,7 +416,7 @@ private fun ProductRow(p: ProductEntity, onOpen: () -> Unit) {
         Thumbnail(p.picture, 40.dp)
         Column(Modifier.weight(1f)) {
             Text(p.name, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
-            val sub = listOf(p.category, Fmt.egp(p.price)).filter { it.isNotBlank() }.joinToString(" · ")
+            val sub = listOf(p.category, Fmt.cur(p.price)).filter { it.isNotBlank() }.joinToString(" · ")
             Text(sub, style = MaterialTheme.typography.bodySmall, color = DgColors.Muted)
         }
         StockPill(p)

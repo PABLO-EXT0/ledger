@@ -119,7 +119,7 @@ fun ShoppingScreen(vm: RoutineViewModel, nav: NavController) {
             }
             return@Scaffold
         }
-        val total = Fmt.egp(list.sumOf { it.price })
+        val total = Fmt.cur(list.sumOf { it.price })
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)
@@ -131,7 +131,7 @@ fun ShoppingScreen(vm: RoutineViewModel, nav: NavController) {
                         Text(p.name, style = MaterialTheme.typography.titleSmall)
                         Text("${daysText(Routine.daysLeft(p)!!)} left", style = MaterialTheme.typography.bodySmall, color = DgColors.Muted)
                     }
-                    Text(Fmt.egp(p.price), style = MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp))
+                    Text(Fmt.cur(p.price), style = MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp))
                     TextButton(onClick = { buying = p }) { Text("Bought") }
                 }
             }
@@ -144,7 +144,7 @@ fun ShoppingScreen(vm: RoutineViewModel, nav: NavController) {
             item {
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton("Share list") {
-                    val text = list.joinToString("\n") { "- ${it.name}: ${Fmt.egp(it.price)} (${daysText(Routine.daysLeft(it)!!)} left)" }
+                    val text = list.joinToString("\n") { "- ${it.name}: ${Fmt.cur(it.price)} (${daysText(Routine.daysLeft(it)!!)} left)" }
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Shopping list\n$text\nTotal: $total")
                     try {
                         ctx.startActivity(Intent.createChooser(send, "Share shopping list"))
@@ -296,7 +296,7 @@ fun PricesScreen(vm: RoutineViewModel, nav: NavController) {
                     list.forEach { b ->
                         RuledRow {
                             Text(Fmt.date(b.day), Modifier.weight(1f), color = DgColors.Secondary)
-                            Text("${b.qty} x ${Fmt.egp(b.unitPrice)}")
+                            Text("${b.qty} x ${Fmt.cur(b.unitPrice)}")
                         }
                     }
                 }

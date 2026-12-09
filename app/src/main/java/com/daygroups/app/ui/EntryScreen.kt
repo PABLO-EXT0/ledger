@@ -539,7 +539,7 @@ private fun HeroAmount(expr: String, type: Int, negative: Boolean, accountName: 
                 modifier = Modifier.alignByBaseline()
             )
             Text(
-                "EGP",
+                Fmt.currency,
                 style = MaterialTheme.typography.labelLarge,
                 color = DgColors.Secondary,
                 modifier = Modifier.alignByBaseline()

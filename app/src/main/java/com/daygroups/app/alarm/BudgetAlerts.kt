@@ -48,7 +48,7 @@ object BudgetAlerts {
                 NotificationCompat.Builder(ctx, CHANNEL)
                     .setSmallIcon(R.drawable.ic_budget)
                     .setContentTitle(if (a.level >= 2) "$name: limit reached" else "$name: 80% of limit used")
-                    .setContentText("${Fmt.money(a.spent)} of ${Fmt.egp(a.limit)} this month")
+                    .setContentText("${Fmt.money(a.spent)} of ${Fmt.cur(a.limit)} this month")
                     .setContentIntent(tap)
                     .setAutoCancel(true)
                     .build()

@@ -148,6 +148,15 @@ object Budget {
     private fun of(entries: List<EntryEntity>, type: Int, month: YearMonth) =
         entries.filter { it.type == type && YearMonth.from(LocalDate.ofEpochDay(it.day)) == month }
 
+    fun spentOn(entries: List<EntryEntity>, day: LocalDate): Long =
+        entries.filter { it.type == TX_PAY && it.day == day.toEpochDay() }.sumOf { it.amount.toLong() }
+
+    /** Entries grouped by day, newest day first, with that day's spent total. */
+    fun byDay(entries: List<EntryEntity>): List<Triple<Long, Long, List<EntryEntity>>> =
+        entries.groupBy { it.day }.toSortedMap(reverseOrder()).map { (day, list) ->
+            Triple(day, list.filter { it.type == TX_PAY }.sumOf { it.amount.toLong() }, list)
+        }
+
     fun spent(entries: List<EntryEntity>, month: YearMonth): Long = of(entries, TX_PAY, month).sumOf { it.amount.toLong() }
 
     fun salary(entries: List<EntryEntity>, month: YearMonth): Long = of(entries, TX_SALARY, month).sumOf { it.amount.toLong() }

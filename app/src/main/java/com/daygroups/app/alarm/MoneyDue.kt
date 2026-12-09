@@ -71,7 +71,7 @@ object MoneyDue {
             val due = Fmt.date(Due.date(month, r.dayOfMonth).toEpochDay())
             NotificationManagerCompat.from(ctx).notify(
                 TAG, r.id.toInt(),
-                builder(ctx, r.name, "${Fmt.egp(r.amount)} · ${Budget.accountName(r.account, accounts)} · due $due")
+                builder(ctx, r.name, "${Fmt.cur(r.amount)} · ${Budget.accountName(r.account, accounts)} · due $due")
                     .addAction(0, "Log it", PendingIntent.getBroadcast(ctx, 0, log, FLAGS))
                     .build()
             )
@@ -87,7 +87,7 @@ object MoneyDue {
         if (BudgetRepo.answer(id, i.getIntExtra(EXTRA_MONTH, 0), amount) == null || !canPost(ctx)) return
         NotificationManagerCompat.from(ctx).notify(
             TAG, id.toInt(),
-            builder(ctx, "Logged", Fmt.egp(amount)).setOnlyAlertOnce(true).setTimeoutAfter(LOGGED_MS).build()
+            builder(ctx, "Logged", Fmt.cur(amount)).setOnlyAlertOnce(true).setTimeoutAfter(LOGGED_MS).build()
         )
     }
 }

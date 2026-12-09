@@ -106,6 +106,8 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var filterAccountId by rememberSaveable { mutableStateOf<Int?>(null) }
     var filterCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var filterDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pickingDay by remember { mutableStateOf(false) }
 
     val month = YearMonth.from(today).minusMonths(back.toLong())
     val routineRestock = remember(routineData, routineToday) {
@@ -184,8 +186,9 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
 
         val shown = remember(d.entries, month) { d.entries.filter { YearMonth.from(LocalDate.ofEpochDay(it.day)) == month } }
         val q = searchQuery.trim()
-        val filtered = remember(shown, filterAccountId, filterCategory, q, d.accounts) {
+        val filtered = remember(shown, filterAccountId, filterCategory, filterDay, q, d.accounts) {
             shown.filter { e ->
+                (filterDay == null || e.day == filterDay) &&
                 (filterAccountId == null || e.account == filterAccountId || e.toAccount == filterAccountId) &&
                     (filterCategory == null || e.category == filterCategory) &&
                     (q.isEmpty() ||
@@ -195,7 +198,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                         (e.toAccount >= 0 && Budget.accountName(e.toAccount, d.accounts).contains(q, ignoreCase = true)))
             }
         }
-        val hasFilter = filterAccountId != null || filterCategory != null || q.isNotEmpty()
+        val hasFilter = filterAccountId != null || filterCategory != null || filterDay != null || q.isNotEmpty()
 
         LazyColumn(
             state = listState,
@@ -207,7 +210,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                 val totalInvested = money.values.sumOf { it.invested }
                 val freeToSpend = totalBalance - upcomingTotal
                 Column(Modifier.padding(top = 8.dp)) {
-                    Text("Total balance, EGP", style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary)
+                    Text("Total balance, ${Fmt.currency}", style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary)
                     Text(
                         Fmt.money(totalBalance), style = MaterialTheme.typography.displayMedium,
                         color = if (totalBalance < 0) DgColors.Error else MaterialTheme.colorScheme.primary
@@ -244,7 +247,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                             Column(Modifier.weight(1f)) {
                                 Text(r.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    "${Fmt.egp(r.amount)} · ${Budget.accountName(r.account, d.accounts)} · due $on$more",
+                                    "${Fmt.cur(r.amount)} · ${Budget.accountName(r.account, d.accounts)} · due $on$more",
                                     style = MaterialTheme.typography.bodySmall, color = DgColors.Warn
                                 )
                             }
@@ -312,6 +315,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                     }
                     val c = remember(d.entries, month, today) { Budget.compare(d.entries, month, today) }
                     MoneyRow("Spent", c.spent)
+                    if (back == 0) MoneyRow("Spent today", remember(d.entries, today) { Budget.spentOn(d.entries, today) })
                     if (c.lastTotal > 0) {
                         val before = monthName(month.minusMonths(1))
                         if (back == 0) MoneyRow("By this day in $before", c.sameDays)
@@ -329,7 +333,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                 }
                 val totalLimit = limits.firstOrNull { it.name == Budget.TOTAL }?.monthLimit ?: 0
                 val dailyLeftText = if (back == 0 && totalLimit > 0) {
-                    Budget.dailyBudgetLeft(totalSpent, totalLimit, today)?.let { "${Fmt.egp(it.toInt())}/day left" }
+                    Budget.dailyBudgetLeft(totalSpent, totalLimit, today)?.let { "${Fmt.cur(it.toInt())}/day left" }
                 } else null
                 val marker = if (back == 0) today.dayOfMonth.toFloat() / month.lengthOfMonth() else null
                 val limitedNames = remember(limits) { limits.map { it.name }.toSet() }
@@ -451,12 +455,20 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                             }
                         }
                     }
-                    if (filterAccountId != null || filterCategory != null) {
-                        FlowRow(
-                            Modifier.fillMaxWidth().padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FilterChip(
+                            selected = filterDay != null,
+                            onClick = { if (filterDay == null) pickingDay = true else filterDay = null },
+                            label = { Text(filterDay?.let { "Day: ${Fmt.dayHeader(it, today)} ✕" } ?: "Day") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DgColors.GoldDim,
+                                selectedLabelColor = DgColors.Gold
+                            )
+                        )
                             filterAccountId?.let { id ->
                                 FilterChip(
                                     selected = true,
@@ -479,7 +491,6 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                                     )
                                 )
                             }
-                        }
                     }
                 }
             }
@@ -493,9 +504,19 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                     color = DgColors.Secondary, modifier = Modifier.padding(vertical = 16.dp)
                 )
             }
-            items(filtered, key = { it.id }) { e -> EntryRow(e, d.accounts, today) { nav.navigate("entry/${e.id}") } }
+            Budget.byDay(filtered).forEach { (day, spentThatDay, list) ->
+                item(key = "day$day") {
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
+                        Text(Fmt.dayHeader(day, today), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = DgColors.Secondary)
+                        if (spentThatDay > 0) Text(Fmt.money(spentThatDay), style = MaterialTheme.typography.labelLarge, color = DgColors.Muted)
+                    }
+                }
+                items(list, key = { it.id }) { e -> EntryRow(e, d.accounts, today) { nav.navigate("entry/${e.id}") } }
+            }
         }
     }
+
+    if (pickingDay) DateDialog(filterDay ?: today.toEpochDay(), { pickingDay = false }, maxEpochDay = today.toEpochDay()) { filterDay = it }
 
     val accounts = data?.accounts.orEmpty()
     logging?.let { (r, dueMonth) ->
@@ -508,7 +529,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                 style = MaterialTheme.typography.bodySmall,
                 color = DgColors.Secondary
             )
-            LedgerNumberField(amount, "Amount, EGP", 9) { amount = it }
+            LedgerNumberField(amount, "Amount, ${Fmt.currency}", 9) { amount = it }
             PrimaryButton("Log it", enabled = value > 0) {
                 vm.logDue(r.id, dueMonth, value)
                 logging = null
