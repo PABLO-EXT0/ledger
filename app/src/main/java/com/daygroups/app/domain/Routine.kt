@@ -163,11 +163,14 @@ object Routine {
             .sortedBy { daysLeft(it) }
 
     fun monthlyAverage(products: List<ProductEntity>): Int =
-        products.filter { it.status == ST_ACTIVE && it.restock && packDays(it) > 0 }
+        products.filter { it.health && it.status == ST_ACTIVE && it.restock && packDays(it) > 0 }
             .sumOf { it.price * 30.0 / packDays(it) }.roundToInt()
 
-    fun spentIn(purchases: List<PurchaseEntity>, month: YearMonth): Int =
-        purchases.filter { YearMonth.from(LocalDate.ofEpochDay(it.day)) == month }.sumOf { it.qty * it.unitPrice }
+    /** Only purchases of Health products; ones whose product was deleted no longer count. */
+    fun spentIn(purchases: List<PurchaseEntity>, products: List<ProductEntity>, month: YearMonth): Int {
+        val health = products.filter { it.health }.map { it.id }.toSet()
+        return purchases.filter { it.productId in health && YearMonth.from(LocalDate.ofEpochDay(it.day)) == month }.sumOf { it.qty * it.unitPrice }
+    }
 
     /** A day that is not [over] yet cannot be missed. */
     fun dayMark(due: Int, done: Int, over: Boolean): DayMark = when {

@@ -154,13 +154,16 @@ class RoutineTest {
     }
 
     @Test fun moneySums() {
-        val p = daily(upp = 60.0).copy(price = 150)
-        assertEquals(75, Routine.monthlyAverage(listOf(p, p.copy(restock = false), p.copy(status = ST_PAUSED), p.copy(usesPerPack = 0.0))))
+        val p = daily(upp = 60.0).copy(price = 150, health = true)
+        assertEquals(75, Routine.monthlyAverage(listOf(p, p.copy(restock = false), p.copy(status = ST_PAUSED), p.copy(usesPerPack = 0.0), p.copy(health = false))))
         val buys = listOf(
             PurchaseEntity(productId = 1, name = "a", qty = 2, unitPrice = 150, day = t),
             PurchaseEntity(productId = 1, name = "a", qty = 1, unitPrice = 99, day = LocalDate.of(2026, 11, 30).toEpochDay())
         )
-        assertEquals(300, Routine.spentIn(buys, YearMonth.of(2026, 12)))
+        val prods = listOf(p.copy(id = 1))
+        assertEquals(300, Routine.spentIn(buys, prods, YearMonth.of(2026, 12)))
+        assertEquals(0, Routine.spentIn(buys, listOf(p.copy(id = 1, health = false)), YearMonth.of(2026, 12)))
+        assertEquals(0, Routine.spentIn(buys, listOf(p.copy(id = 2)), YearMonth.of(2026, 12)))
     }
 
     @Test fun needToBuyIsSoonestFirstWithinThirtyDays() {

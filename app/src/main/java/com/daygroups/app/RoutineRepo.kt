@@ -256,7 +256,7 @@ object RoutineRepo {
                     .put("nightDays", p.nightDays).put("usesPerPack", p.usesPerPack).put("optional", p.optional)
                     .put("restock", p.restock).put("status", p.status).put("usesLeft", p.usesLeft ?: JSONObject.NULL)
                     .put("used", p.used).put("spares", p.spares).put("settledDay", p.settledDay).put("warned", p.warned)
-                    .put("timerSeconds", p.timerSeconds)
+                    .put("timerSeconds", p.timerSeconds).put("health", p.health)
                     .put("logs", ticks)
             )
         }
@@ -317,7 +317,8 @@ object RoutineRepo {
                 // At most a year is caught up, so a bad value cannot loop for ever.
                 settledDay = o.optLong("settledDay", today).coerceIn(today - 366, today),
                 warned = o.optBoolean("warned"),
-                timerSeconds = o.optInt("timerSeconds").coerceIn(0, 3600)
+                timerSeconds = o.optInt("timerSeconds").coerceIn(0, 3600),
+                health = o.optBoolean("health")
             )
             val id = if (target == null) {
                 dao.insertProduct(product)

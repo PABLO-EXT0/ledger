@@ -105,7 +105,7 @@ interface DayDao {
 @Database(
     entities = [GroupEntity::class, AlarmEntity::class, ProductEntity::class, LogEntity::class, PurchaseEntity::class, DayRecordEntity::class,
         EntryEntity::class, CategoryEntity::class, MoneyReminderEntity::class, AccountEntity::class],
-    version = 9, exportSchema = false
+    version = 10, exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): DayDao
@@ -205,5 +205,12 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
         db.execSQL("ALTER TABLE products ADD COLUMN timerSeconds INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE alarm_groups ADD COLUMN shiftMinutes INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE alarm_groups ADD COLUMN shiftEpochDay INTEGER")
+    }
+}
+
+/** v9 -> v10: products can be flagged as Health. */
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE products ADD COLUMN health INTEGER NOT NULL DEFAULT 0")
     }
 }

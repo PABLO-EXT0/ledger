@@ -131,6 +131,7 @@ private fun ProductForm(
     var spares by remember(stored.spares) { mutableStateOf(stored.spares.toString()) }
     var optional by remember { mutableStateOf(stored.optional) }
     var restock by remember { mutableStateOf(stored.restock) }
+    var health by remember { mutableStateOf(stored.health) }
     var status by remember(stored.status) { mutableIntStateOf(stored.status) }
     var ask by remember { mutableStateOf<Ask?>(null) }
     var saved by remember { mutableStateOf(false) }
@@ -257,6 +258,7 @@ private fun ProductForm(
             LedgerNumberField(spares, "Spare packs", 3) { spares = it }
             Toggle("Optional", "Never counts against progress; uses stock only when ticked.", optional) { optional = it }
             Toggle("Warn before running out", "Warns 10 days before the last pack runs out and includes it in forecasts.", restock) { restock = it }
+            Toggle("Health", "Counts toward Spent this month and Average per month in Routine.", health) { health = it }
             Text("Status", style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(ST_ACTIVE to "Active", ST_PAUSED to "Paused", ST_RETIRED to "Retired").forEach { (v, l) ->
@@ -272,7 +274,7 @@ private fun ProductForm(
                     name = name.trim(), category = category.trim(), price = price.toIntOrNull() ?: 0, picture = picture,
                     instructions = instructions.trim(), morningDays = morning, showerDays = shower, nightDays = night,
                     optional = optional, restock = restock, status = status, spares = spares.toIntOrNull() ?: 0,
-                    timerSeconds = timerSeconds
+                    timerSeconds = timerSeconds, health = health
                 ),
                 if (!isNew && days == shownDays) null else days.toInt()
             )

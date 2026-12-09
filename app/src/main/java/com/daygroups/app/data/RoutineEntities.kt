@@ -43,7 +43,9 @@ data class ProductEntity(
     /** Every day before this epoch day is accounted for. */
     val settledDay: Long = 0,
     val warned: Boolean = false,
-    val timerSeconds: Int = 0
+    val timerSeconds: Int = 0,
+    /** Counts toward the Routine money totals. */
+    val health: Boolean = false
 ) {
     fun daysFor(slot: Int): Int = when (slot) {
         SLOT_MORNING -> morningDays
