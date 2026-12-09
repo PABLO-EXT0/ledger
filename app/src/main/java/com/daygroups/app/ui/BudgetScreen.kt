@@ -506,9 +506,9 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
             }
             Budget.byDay(filtered).forEach { (day, spentThatDay, list) ->
                 item(key = "day$day") {
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
-                        Text(Fmt.dayHeader(day, today), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = DgColors.Secondary)
-                        if (spentThatDay > 0) Text(Fmt.money(spentThatDay), style = MaterialTheme.typography.labelLarge, color = DgColors.Muted)
+                    Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp).hairline(), verticalAlignment = Alignment.Bottom) {
+                        Text(Fmt.dayHeader(day, today), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = DgColors.Text)
+                        if (spentThatDay > 0) Text(Fmt.money(spentThatDay), style = MaterialTheme.typography.titleSmall, color = DgColors.Secondary)
                     }
                 }
                 items(list, key = { it.id }) { e -> EntryRow(e, d.accounts, today) { nav.navigate("entry/${e.id}") } }
