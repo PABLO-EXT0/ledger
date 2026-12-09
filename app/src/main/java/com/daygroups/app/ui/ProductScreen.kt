@@ -218,7 +218,7 @@ private fun ProductForm(
                     }
                 }
             }
-            LedgerNumberField(price, "Price (EGP)", 6) { price = it }
+            LedgerNumberField(price, "Price (${Fmt.currency})", 6) { price = it }
             LedgerField(instructions, "Instructions", { instructions = it }, singleLine = false)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Thumbnail(picture, 64.dp)
@@ -362,7 +362,7 @@ internal fun PurchaseSheet(product: ProductEntity, vm: RoutineViewModel, onDismi
         onDismiss = onDismiss,
         trailing = {
             Text(
-                "Total ${Fmt.egp(total)}",
+                "Total ${Fmt.cur(total)}",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -387,7 +387,7 @@ internal fun PurchaseSheet(product: ProductEntity, vm: RoutineViewModel, onDismi
                 StepButton("+", "Increase quantity", enabled = qty < 999) { if (qty < 999) qty++ }
             }
             Box(Modifier.weight(1f)) {
-                LedgerNumberField(each, "Price per pack (EGP)", 6) { each = it }
+                LedgerNumberField(each, "Price per pack (${Fmt.currency})", 6) { each = it }
             }
         }
         Text("Paid from", style = MaterialTheme.typography.titleSmall)

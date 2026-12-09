@@ -147,7 +147,7 @@ fun RemindersScreen(vm: BudgetViewModel, nav: NavController) {
                             )
                         }
                         Text(
-                            (if (isIncome) "+" else "−") + Fmt.egp(r.amount),
+                            (if (isIncome) "+" else "−") + Fmt.cur(r.amount),
                             color = if (isIncome) DgColors.Sage else DgColors.Text,
                             style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
                         )
@@ -275,7 +275,7 @@ private fun ReminderSheet(
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.weight(1f)) {
-                LedgerNumberField(amount, "Amount (EGP)", 9) { amount = it }
+                LedgerNumberField(amount, "Amount (${Fmt.currency})", 9) { amount = it }
             }
             Box(Modifier.weight(1f)) {
                 LedgerNumberField(day, "Day (1–31)", 2) { day = it }

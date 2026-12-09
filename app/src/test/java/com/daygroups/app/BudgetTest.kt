@@ -240,4 +240,27 @@ class BudgetTest {
         assertEquals(listOf(4L), ids(ProductSort.NAME, status = StatusFilter.PAUSED))
         assertEquals(listOf(5L), ids(ProductSort.NAME, status = StatusFilter.RETIRED))
     }
+
+    @Test fun todayAndDayGrouping() {
+        val y = today.minusDays(1)
+        val list = listOf(
+            e(1, TX_PAY, 100), e(2, TX_PAY, 50), e(3, TX_SALARY, 999),
+            e(4, TX_PAY, 70, date = y)
+        )
+        assertEquals(150L, Budget.spentOn(list, today))
+        val g = Budget.byDay(list.shuffled())
+        assertEquals(listOf(today.toEpochDay(), y.toEpochDay()), g.map { it.first })
+        assertEquals(listOf(150L, 70L), g.map { it.second })
+        assertEquals(3, g[0].third.size)
+    }
+
+    @Test fun dayHeadersAndCurrency() {
+        assertEquals("Today", com.daygroups.app.util.Fmt.dayHeader(today.toEpochDay(), today))
+        assertEquals("Yesterday", com.daygroups.app.util.Fmt.dayHeader(today.toEpochDay() - 1, today))
+        assertTrue(com.daygroups.app.util.Fmt.dayHeader(today.toEpochDay() - 3, today).contains("Dec"))
+        val f = com.daygroups.app.util.Fmt
+        assertEquals("1,200 EGP", f.cur(1200))
+        f.currency = "USD"
+        try { assertEquals("1,200 USD", f.cur(1200)) } finally { f.currency = "EGP" }
+    }
 }

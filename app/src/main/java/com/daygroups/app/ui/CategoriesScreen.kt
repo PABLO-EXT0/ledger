@@ -107,7 +107,7 @@ fun CategoriesScreen(vm: BudgetViewModel, nav: NavController) {
                 }
             } else null
         ) {
-            LedgerNumberField(limit, "Monthly limit, EGP (empty for none)", 9) { limit = it }
+            LedgerNumberField(limit, "Monthly limit, ${Fmt.currency} (empty for none)", 9) { limit = it }
             PrimaryButton("Save") {
                 vm.setLimit(c.name, limit.toIntOrNull() ?: 0)
                 editing = null

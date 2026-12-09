@@ -16,6 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +30,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -103,6 +107,28 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 CompactDayRow(exclusive) { vm.setExclusiveDays(it) }
+            }
+
+            var currency by remember { mutableStateOf(Fmt.currency) }
+            SettingsSection("Currency") {
+                Text(
+                    "Only the label changes. Amounts are not converted.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Fmt.CURRENCIES.forEach { c ->
+                        FilterChip(
+                            selected = c == currency,
+                            onClick = { currency = c; Repo.setCurrency(c) },
+                            label = { Text(c) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DgColors.GoldDim,
+                                selectedLabelColor = DgColors.Gold
+                            )
+                        )
+                    }
+                }
             }
 
             ReminderSection(routine)
