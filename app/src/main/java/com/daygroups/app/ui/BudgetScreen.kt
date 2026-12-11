@@ -2,6 +2,12 @@
 
 package com.daygroups.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.ui.semantics.stateDescription
+import com.daygroups.app.domain.Selection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -119,11 +125,57 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
         data?.reminders.orEmpty().mapNotNull { r -> Due.pending(r, today).takeIf { it.isNotEmpty() }?.let { r to it } }
     }
 
+    val dNow = data
+    val shown = remember(dNow?.entries, month) { dNow?.entries.orEmpty().filter { YearMonth.from(LocalDate.ofEpochDay(it.day)) == month } }
+    val q = searchQuery.trim()
+    val filtered = remember(shown, filterAccountId, filterCategory, filterDay, q, dNow?.accounts) {
+        shown.filter { e ->
+            (filterDay == null || e.day == filterDay) &&
+            (filterAccountId == null || e.account == filterAccountId || e.toAccount == filterAccountId) &&
+                (filterCategory == null || e.category == filterCategory) &&
+                Search.entry(e, dNow?.accounts.orEmpty(), q)
+        }
+    }
+    val hasFilter = filterAccountId != null || filterCategory != null || filterDay != null || q.isNotEmpty()
+
+    val visibleIds = remember(filtered) { filtered.map { it.id } }
+    var sel by remember { mutableStateOf(Selection()) }
+    val selection = sel.within(visibleIds)
+    var categoryPicker by remember { mutableStateOf(false) }
+    BackHandler(enabled = selection.active) { sel = Selection() }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(LocalUndo.current.state) },
         topBar = {
-            TopAppBar(
+            if (selection.active) TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = { sel = Selection() }) { Icon(Icons.Default.Close, "Close selection") }
+                },
+                title = { Text("${selection.count} selected", style = MaterialTheme.typography.titleLarge) },
+                actions = {
+                    TextButton(
+                        onClick = { sel = if (selection.allSelected(visibleIds)) Selection() else selection.selectAll(visibleIds) },
+                        modifier = Modifier.semantics { contentDescription = "Select all ${visibleIds.size} shown entries" }
+                    ) { Text("All") }
+                    IconButton(onClick = { categoryPicker = true }) {
+                        Icon(Icons.Default.Edit, "Change category of ${selection.count} selected", tint = DgColors.Secondary)
+                    }
+                    IconButton(onClick = {
+                        val ids = selection.ids
+                        sel = Selection()
+                        vm.deleteMany(ids) { removed ->
+                            if (removed.isNotEmpty()) undo.offer(
+                                "Deleted ${removed.size} ${if (removed.size == 1) "entry" else "entries"}",
+                                { vm.restoreMany(removed) }
+                            )
+                        }
+                    }) {
+                        Icon(Icons.Default.Delete, "Delete ${selection.count} selected", tint = MaterialTheme.colorScheme.error)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+            ) else TopAppBar(
                 title = {
                     Column {
                         Text("Budget", style = MaterialTheme.typography.headlineMedium)
@@ -185,17 +237,6 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
         }
         val upcomingTotal = upcomingBills + routineRestock
 
-        val shown = remember(d.entries, month) { d.entries.filter { YearMonth.from(LocalDate.ofEpochDay(it.day)) == month } }
-        val q = searchQuery.trim()
-        val filtered = remember(shown, filterAccountId, filterCategory, filterDay, q, d.accounts) {
-            shown.filter { e ->
-                (filterDay == null || e.day == filterDay) &&
-                (filterAccountId == null || e.account == filterAccountId || e.toAccount == filterAccountId) &&
-                    (filterCategory == null || e.category == filterCategory) &&
-                    Search.entry(e, d.accounts, q)
-            }
-        }
-        val hasFilter = filterAccountId != null || filterCategory != null || filterDay != null || q.isNotEmpty()
 
         LazyColumn(
             state = listState,
@@ -508,7 +549,36 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                         if (spentThatDay > 0) Text(Fmt.money(spentThatDay), style = MaterialTheme.typography.titleSmall, color = DgColors.Secondary)
                     }
                 }
-                items(list, key = { it.id }) { e -> EntryRow(e, d.accounts, today) { nav.navigate("entry/${e.id}") } }
+                items(list, key = { it.id }) { e ->
+                    EntryRow(
+                        e, d.accounts, today,
+                        selecting = selection.active,
+                        selected = e.id in selection,
+                        onLongClick = { sel = selection.add(e.id) }
+                    ) { if (selection.active) sel = selection.toggle(e.id) else nav.navigate("entry/${e.id}") }
+                }
+            }
+        }
+    }
+
+    if (categoryPicker) {
+        val names = data?.categories.orEmpty().map { it.name }.filter { it.isNotBlank() }
+        LedgerSheet(title = "Category for ${selection.count} selected", onDismiss = { categoryPicker = false }) {
+            Text("Applies to expenses and added money; other entry types are left as they are.", style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary)
+            (listOf("") + names).forEach { name ->
+                RuledRow(onClick = {
+                    categoryPicker = false
+                    val ids = selection.ids
+                    sel = Selection()
+                    vm.setCategoryMany(ids, name) { prev ->
+                        if (prev.isNotEmpty()) undo.offer(
+                            "Changed category of ${prev.size} ${if (prev.size == 1) "entry" else "entries"}",
+                            { vm.restoreCategories(prev) }
+                        )
+                    }
+                }, onClickLabel = "Set category to ${name.ifEmpty { "Uncategorized" }}") {
+                    Text(name.ifEmpty { "Uncategorized" }, Modifier.weight(1f))
+                }
             }
         }
     }
@@ -556,7 +626,10 @@ private fun MoneyRow(label: String, amount: Long) {
 }
 
 @Composable
-private fun EntryRow(e: EntryEntity, accounts: List<AccountEntity>, today: LocalDate, onClick: () -> Unit) {
+private fun EntryRow(
+    e: EntryEntity, accounts: List<AccountEntity>, today: LocalDate,
+    selecting: Boolean, selected: Boolean, onLongClick: () -> Unit, onClick: () -> Unit
+) {
     val account = Budget.accountName(e.account, accounts)
     val kind = when (e.type) {
         TX_PAY -> e.category.ifEmpty { "Pay" }
@@ -577,7 +650,17 @@ private fun EntryRow(e: EntryEntity, accounts: List<AccountEntity>, today: Local
         TX_ADD -> DgColors.Sage
         else -> DgColors.Text
     }
-    RuledRow(onClick = onClick, onClickLabel = "Edit entry") {
+    RuledRow(
+        modifier = if (selected) Modifier.background(DgColors.GoldDim).semantics { stateDescription = "Selected" } else Modifier,
+        onClick = onClick,
+        onClickLabel = if (selecting) (if (selected) "Deselect entry" else "Select entry") else "Edit entry",
+        onLongClick = onLongClick,
+        onLongClickLabel = "Select entries"
+    ) {
+        if (selecting) Icon(
+            Icons.Default.CheckCircle, null,
+            tint = if (selected) DgColors.Gold else DgColors.Track
+        )
         Column(Modifier.weight(1f)) {
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = DgColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)

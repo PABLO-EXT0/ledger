@@ -7,7 +7,9 @@ import com.daygroups.app.data.AccountEntity
 import com.daygroups.app.data.CategoryEntity
 import com.daygroups.app.data.EntryEntity
 import com.daygroups.app.data.MoneyReminderEntity
+import com.daygroups.app.data.TX_ADD
 import com.daygroups.app.data.TX_CORRECT
+import com.daygroups.app.data.TX_PAY
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Due
 import com.daygroups.app.domain.Restore
@@ -42,6 +44,44 @@ object BudgetRepo {
 
     suspend fun restore(e: EntryEntity) {
         db.withTransaction { if (dao.entry(e.id) == null) dao.insert(e) }
+        changed()
+    }
+
+    /** Bulk delete in one transaction; returns what was removed so one Undo can put it all back. */
+    suspend fun deleteMany(ids: Collection<Long>): List<EntryEntity> {
+        val removed = db.withTransaction {
+            ids.mapNotNull { id -> dao.entry(id)?.also { dao.delete(id) } }
+        }
+        changed()
+        return removed
+    }
+
+    /** Puts back everything [deleteMany] returned, in one transaction. */
+    suspend fun restoreMany(list: List<EntryEntity>) {
+        db.withTransaction { list.forEach { e -> if (dao.entry(e.id) == null) dao.insert(e) } }
+        changed()
+    }
+
+    /** Sets the category of Pay and Add entries among [ids]; returns their old categories (id to category) for Undo. */
+    suspend fun setCategoryMany(ids: Collection<Long>, category: String): Map<Long, String> {
+        val before = db.withTransaction {
+            ids.mapNotNull { id ->
+                val e = dao.entry(id)
+                if (e != null && (e.type == TX_PAY || e.type == TX_ADD) && e.category != category) {
+                    dao.update(e.copy(category = category))
+                    id to e.category
+                } else null
+            }.toMap()
+        }
+        changed()
+        return before
+    }
+
+    /** Puts back categories returned by [setCategoryMany]. */
+    suspend fun restoreCategories(previous: Map<Long, String>) {
+        db.withTransaction {
+            previous.forEach { (id, c) -> dao.entry(id)?.let { dao.update(it.copy(category = c)) } }
+        }
         changed()
     }
 

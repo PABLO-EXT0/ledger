@@ -41,6 +41,11 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     fun save(e: EntryEntity) = run { BudgetRepo.save(e) }
     fun delete(id: Long, deleted: (EntryEntity) -> Unit) = run { BudgetRepo.delete(id)?.let(deleted) }
     fun restore(e: EntryEntity) = run { BudgetRepo.restore(e) }
+    fun deleteMany(ids: Collection<Long>, deleted: (List<EntryEntity>) -> Unit) = run { deleted(BudgetRepo.deleteMany(ids)) }
+    fun restoreMany(list: List<EntryEntity>) = run { BudgetRepo.restoreMany(list) }
+    fun setCategoryMany(ids: Collection<Long>, category: String, changed: (Map<Long, String>) -> Unit) =
+        run { changed(BudgetRepo.setCategoryMany(ids, category)) }
+    fun restoreCategories(previous: Map<Long, String>) = run { BudgetRepo.restoreCategories(previous) }
     fun addCategory(name: String) = run { BudgetRepo.addCategory(name) }
     fun deleteCategory(name: String, deleted: (CategoryEntity, Int) -> Unit) = run { BudgetRepo.deleteCategory(name)?.let { (c, i) -> deleted(c, i) } }
     fun restoreCategory(c: CategoryEntity, index: Int) = run { BudgetRepo.restoreCategory(c, index) }
