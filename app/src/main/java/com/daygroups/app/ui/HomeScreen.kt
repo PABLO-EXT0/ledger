@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.R
+import com.daygroups.app.Repo
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.domain.Upcoming
 import com.daygroups.app.ui.theme.DgColors
@@ -115,10 +116,9 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
                 onShift = { shiftForId = g.group.id },
                 onDuplicate = { vm.duplicateGroup(g.group.id) },
                 onSkipToday = {
-                    vm.skipGroupToday(g.group.id)
                     scope.launch {
-                        undo.state.currentSnackbarData?.dismiss()
-                        undo.state.showSnackbar("Skipped today's remaining alarms of \"${g.group.name}\"", duration = SnackbarDuration.Short)
+                        val prev = Repo.skipGroupToday(g.group.id)
+                        undo.offer("Skipped today's remaining alarms of \"${g.group.name}\"", { scope.launch { Repo.restoreSkips(prev) } })
                     }
                 },
                 onDelete = {

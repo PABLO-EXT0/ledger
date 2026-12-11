@@ -429,8 +429,9 @@ object Repo {
     }
 
     /** Skips every alarm of the group that would still ring today. */
-    suspend fun skipGroupToday(groupId: Long) {
-        val g = dao.group(groupId) ?: return
+    suspend fun skipGroupToday(groupId: Long): Map<Long, Long?> {
+        val g = dao.group(groupId) ?: return emptyMap()
+        val before = dao.alarmsOf(groupId).associate { it.id to it.skipTrigger }
         val now = LocalDateTime.now()
         val groups = dao.groups()
         val sup = Schedule.suppressedDays(groups, exclusiveDays)[g.id] ?: 0
@@ -439,6 +440,14 @@ object Repo {
             val t = Schedule.nextTrigger(g, a, now, sup, override) ?: continue
             if (a.enabled && t.toLocalDate() == now.toLocalDate()) dao.setSkip(a.id, Schedule.epochSecond(t))
         }
+        val after = dao.alarmsOf(groupId).associate { it.id to it.skipTrigger }
+        afterChange()
+        return com.daygroups.app.domain.Restore.changed(before, after)
+    }
+
+    /** Puts back the skip marks that [skipGroupToday] returned. */
+    suspend fun restoreSkips(previous: Map<Long, Long?>) {
+        previous.forEach { (id, t) -> dao.setSkip(id, t) }
         afterChange()
     }
 

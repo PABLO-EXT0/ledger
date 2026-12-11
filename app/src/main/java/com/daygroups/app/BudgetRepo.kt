@@ -10,6 +10,7 @@ import com.daygroups.app.data.MoneyReminderEntity
 import com.daygroups.app.data.TX_CORRECT
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Due
+import com.daygroups.app.domain.Restore
 import com.daygroups.app.widget.TodayWidget
 import org.json.JSONArray
 import org.json.JSONObject
@@ -50,8 +51,24 @@ object BudgetRepo {
     }
 
     /** Past entries keep the name. */
-    suspend fun deleteCategory(name: String) {
-        if (name != Budget.TOTAL) dao.deleteCategory(name)
+    suspend fun deleteCategory(name: String): Pair<CategoryEntity, Int>? = db.withTransaction {
+        if (name == Budget.TOTAL) return@withTransaction null
+        val all = dao.categories()
+        val i = all.indexOfFirst { it.name == name }
+        if (i < 0) null else (all[i] to i).also { dao.deleteCategory(name) }
+    }
+
+    /** Puts a deleted category back with its limit and its old place in the list. */
+    suspend fun restoreCategory(c: CategoryEntity, index: Int) {
+        db.withTransaction {
+            val all = dao.categories()
+            if (all.any { it.name == c.name }) return@withTransaction
+            // The list is ordered by rowid, so everything that followed it is re-added after it.
+            val tail = all.drop(index.coerceIn(0, all.size))
+            tail.forEach { dao.deleteCategory(it.name) }
+            Restore.insertAt(tail, c, 0).forEach { dao.addCategory(it) }
+        }
+        changed()
     }
 
     /** 0 removes the limit; [Budget.TOTAL] is the limit on all spending. */
@@ -160,9 +177,17 @@ object BudgetRepo {
         MoneyDue.post(Repo.context)
     }
 
-    suspend fun deleteReminder(id: Long) {
+    suspend fun deleteReminder(id: Long): MoneyReminderEntity? {
+        val old = dao.reminder(id)
         dao.deleteReminder(id)
         MoneyDue.cancel(Repo.context, id)
+        return old
+    }
+
+    /** Puts a deleted reminder back exactly as it was, including which months were answered. */
+    suspend fun restoreReminder(r: MoneyReminderEntity) {
+        db.withTransaction { if (dao.reminder(r.id) == null) dao.insert(r) }
+        MoneyDue.post(Repo.context)
     }
 
     /** Logs [amount] for a due month, or skips it when null. Null if that month is no longer the one to answer. */

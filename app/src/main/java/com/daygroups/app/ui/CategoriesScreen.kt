@@ -48,6 +48,7 @@ import java.time.YearMonth
 
 @Composable
 fun CategoriesScreen(vm: BudgetViewModel, nav: NavController) {
+    val undo = LocalUndo.current
     val data by vm.data.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<CategoryEntity?>(null) }
     var removing by remember { mutableStateOf<String?>(null) }
@@ -123,7 +124,9 @@ fun CategoriesScreen(vm: BudgetViewModel, nav: NavController) {
             destructive = true,
             onDismiss = { removing = null },
             onConfirm = {
-                vm.deleteCategory(name)
+                vm.deleteCategory(name) { c, i ->
+                    undo.offer("Deleted \"${c.name}\"", { vm.restoreCategory(c, i) })
+                }
                 removing = null
             }
         )

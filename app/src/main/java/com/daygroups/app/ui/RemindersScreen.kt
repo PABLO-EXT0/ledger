@@ -64,6 +64,7 @@ import com.daygroups.app.util.Fmt
 /** The salary and bill reminders themselves; the ones due are answered on the Budget tab. */
 @Composable
 fun RemindersScreen(vm: BudgetViewModel, nav: NavController) {
+    val undo = LocalUndo.current
     val data by vm.data.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<MoneyReminderEntity?>(null) }
     var removing by remember { mutableStateOf<MoneyReminderEntity?>(null) }
@@ -181,7 +182,9 @@ fun RemindersScreen(vm: BudgetViewModel, nav: NavController) {
             destructive = true,
             onDismiss = { removing = null },
             onConfirm = {
-                vm.deleteReminder(r.id)
+                vm.deleteReminder(r.id) { old ->
+                    undo.offer("Deleted \"${old.name}\"", { vm.restoreReminder(old) })
+                }
                 removing = null
             }
         )
