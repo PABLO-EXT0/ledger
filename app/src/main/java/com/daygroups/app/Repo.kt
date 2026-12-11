@@ -596,7 +596,4 @@ object Repo {
             snoozeMinutes = a.snoozeMinutes
         )
     }
-
-    /** No built-in groups: a fresh install starts empty. */
-    suspend fun seedIfNeeded() {}
 }

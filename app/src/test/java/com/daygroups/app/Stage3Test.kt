@@ -85,6 +85,38 @@ class Stage3Test {
     }
 
     @Test
+    fun newBackupsUseLedgerPrefix() {
+        assertEquals("ledger-auto-2026-12-05.json", Backups.name(d("2026-12-05")))
+        assertTrue(Backups.isOurs(Backups.name(d("2026-12-05"))))
+    }
+
+    @Test
+    fun oldHabitTrackerBackupsStillRecognized() {
+        assertTrue(Backups.isOurs("habit-tracker-auto-2026-11-30.json"))
+        assertTrue(Backups.isOurs("ledger-auto-2026-11-30.json"))
+        assertFalse(Backups.isOurs("habit-tracker-2026-11-30.json"))
+    }
+
+    @Test
+    fun unrelatedFilesAreIgnored() {
+        val others = listOf("notes.json", "habit-tracker-auto-2026-12-01 (1).json", "habit-tracker-2026-11-01.json",
+            "ledger-auto-2026-12-01.json.bak", "my-ledger-auto-2026-12-01.json", "ledger-auto-latest.json")
+        others.forEach { assertFalse(it, Backups.isOurs(it)) }
+        assertEquals(emptyList<String>(), Backups.toDelete(others))
+    }
+
+    @Test
+    fun rotationCountsOldAndNewNamesTogetherByDate() {
+        val old = (21..24).map { "habit-tracker-auto-2026-11-$it.json" }
+        val new = (1..5).map { Backups.name(d("2026-12-0$it")) }
+        assertEquals(old.take(2), Backups.toDelete((new + old).shuffled()))
+        assertEquals(emptyList<String>(), Backups.toDelete(old.take(2) + new))
+        // An old-prefix file dated after the new ones must still be ordered by date, not by prefix.
+        val newer = listOf("habit-tracker-auto-2026-12-09.json") + (1..8).map { Backups.name(d("2026-12-0$it")) }
+        assertEquals(listOf(Backups.name(d("2026-12-01")), Backups.name(d("2026-12-02"))), Backups.toDelete(newer.shuffled()))
+    }
+
+    @Test
     fun backupDueAfterTheDailyTime() {
         assertTrue(Backups.due(null, t("2026-12-05T08:00")))
         assertFalse(Backups.due(t("2026-12-04T21:00"), t("2026-12-05T20:59")))

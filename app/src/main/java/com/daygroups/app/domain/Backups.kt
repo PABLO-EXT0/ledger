@@ -10,14 +10,16 @@ object Backups {
     /** Minutes after midnight of the daily backup. */
     const val TIME = 21 * 60
     private const val WARN_DAYS = 3L
-    private val NAME = Regex("""habit-tracker-auto-\d{4}-\d{2}-\d{2}\.json""")
+    /** Both prefixes: old `habit-tracker-auto-*` files must keep rotating after the rename. */
+    private val NAME = Regex("""(ledger|habit-tracker)-auto-\d{4}-\d{2}-\d{2}\.json""")
 
-    fun name(day: LocalDate): String = "habit-tracker-auto-$day.json"
+    fun name(day: LocalDate): String = "ledger-auto-$day.json"
 
     fun isOurs(name: String): Boolean = NAME.matches(name)
 
     /** The automatic backups beyond the newest [KEEP]. Any other file in the folder is left alone. */
-    fun toDelete(names: List<String>): List<String> = names.filter(::isOurs).distinct().sorted().dropLast(KEEP)
+    fun toDelete(names: List<String>): List<String> = names.filter(::isOurs).distinct()
+        .sortedWith(compareBy<String>({ it.substringAfter("-auto-") }, { it })).dropLast(KEEP)
 
     /** True if the latest daily time has no successful backup after it. */
     fun due(lastSuccess: LocalDateTime?, now: LocalDateTime): Boolean {
