@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -189,11 +190,8 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                     IconButton(onClick = {
                         hidden = !hidden
                         Repo.budgetHidden = hidden
-                    }) {
-                        Text(
-                            if (hidden) "🙈" else "👁",
-                            modifier = Modifier.semantics { contentDescription = if (hidden) "Show amounts" else "Hide amounts" }
-                        )
+                    }, modifier = Modifier.semantics { contentDescription = if (hidden) "Show amounts" else "Hide amounts" }) {
+                        Text(if (hidden) "🙈" else "👁")
                     }
                     IconButton(onClick = {
                         val opening = !searching
@@ -400,7 +398,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                 }
 
                 Column {
-                    SectionTitle("Limits & spending", dailyLeftText)
+                    SectionTitle("Limits & spending", dailyLeftText, trailingDescription = if (hidden) dailyLeftText?.let { hiddenDesc(it) } else null)
                     limits.forEach { c ->
                         val isTotal = c.name == Budget.TOTAL
                         val s = if (isTotal) totalSpent else spent[c.name] ?: 0L
@@ -492,7 +490,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                     }
                 }
                 Column {
-                    SectionTitle("Log", logTrailing)
+                    SectionTitle("Log", logTrailing, trailingDescription = if (hidden) logTrailing?.let { hiddenDesc(it) } else null)
                     if (searching) {
                         Row(
                             Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -641,7 +639,9 @@ private fun Figure(text: String, hidden: Boolean, color: Color = DgColors.Text) 
 
 /** Screen readers hear "Amount hidden" instead of the dots while amounts are masked. */
 private fun Modifier.amountDesc(hidden: Boolean, shown: String): Modifier =
-    if (!hidden) this else semantics { contentDescription = shown.replace(Fmt.masked("", true), Fmt.HIDDEN_DESC) }
+    if (!hidden) this else clearAndSetSemantics { contentDescription = hiddenDesc(shown) }
+
+private fun hiddenDesc(shown: String): String = shown.replace(Fmt.masked("", true), Fmt.HIDDEN_DESC)
 
 @Composable
 private fun MoneyRow(label: String, amount: Long, hidden: Boolean) {
