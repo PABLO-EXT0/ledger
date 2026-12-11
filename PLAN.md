@@ -30,4 +30,4 @@ Each task is followed by a haiku **verifier** (build + unit tests, short report)
 Haiku fails -> Sonnet. Sonnet fails -> re-plan once. Then manager takes over. No loops. Any escalation is reported to PABLO.
 
 ## Status
-Batch 1 (T1, T2, T6) done and verified: build OK, 115 unit tests pass (SDK at /home/user/android-sdk, local.properties excluded). Batch 2 (T4, T5) running. T7, T3 not started.
+All tasks T1-T7 done and verified: 136 unit tests pass, assembleDebug OK. T5/T6 reviewed (1 blocker + 2 should-fix fixed in a498cb6). Open: migration 10->11 never run on a device; contrast issues flagged (Muted on Raised 4.28, on GoldDim 3.54); CompactDayRow circles 36dp not enlarged.
