@@ -37,7 +37,12 @@ data class EntryEntity(
     val toAccount: Int = -1,
     /** Pay only. Kept even if the category is later deleted. */
     val category: String = "",
-    val note: String = ""
+    val note: String = "",
+    /**
+     * Set only on entries posted from a recurring reminder: "r<reminderId>:<month>" (see Due.key).
+     * At most one entry may carry a given key, which is what makes posting idempotent. Null otherwise.
+     */
+    val sourceKey: String? = null
 )
 
 /** A spending category and its monthly limit (0 = none). The blank name holds the limit for total spending. */
@@ -60,5 +65,7 @@ data class MoneyReminderEntity(
     /** 1 to 31. */
     val dayOfMonth: Int,
     /** Last month answered (logged or skipped), as year * 12 + month - 1. */
-    val doneMonth: Int = 0
+    val doneMonth: Int = 0,
+    /** True: each due month is posted as an entry by itself at 10:00, instead of waiting for "Log it". */
+    val autoPost: Boolean = false
 )

@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -122,7 +123,7 @@ fun RemindersScreen(vm: BudgetViewModel, nav: NavController) {
                             color = DgColors.Text
                         )
                         Text(
-                            "A notice at ${Due.HOUR}:00 on the day, with Log it. Nothing is logged until you tap.",
+                            "A notice at ${Due.HOUR}:00 on the day, with Log it. Only reminders set to post automatically log themselves.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DgColors.Secondary,
                             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
@@ -208,6 +209,7 @@ private fun ReminderSheet(
     var type by remember(r.id) { mutableIntStateOf(if (r.type == TX_SALARY || r.type == TX_ADD) r.type else TX_PAY) }
     var category by remember(r.id) { mutableStateOf(if (r.id == 0L) ordered.firstOrNull().orEmpty() else r.category) }
     var day by remember(r.id) { mutableStateOf(if (r.dayOfMonth > 0) r.dayOfMonth.toString() else "") }
+    var autoPost by remember(r.id) { mutableStateOf(r.autoPost) }
 
     val accountOptions = remember(d.accounts, account) {
         d.accounts.filter { !it.archived || it.id == account }
@@ -220,7 +222,8 @@ private fun ReminderSheet(
         account = account,
         type = type,
         category = if (type == TX_PAY) category else if (type == TX_ADD) "Other" else "",
-        dayOfMonth = parsedDay
+        dayOfMonth = parsedDay,
+        autoPost = autoPost
     )
     val isValid = Due.valid(made, d.accounts)
     val dayInvalid = day.isNotEmpty() && parsedDay !in 1..31
@@ -315,6 +318,21 @@ private fun ReminderSheet(
                     }
                 }
             }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Switch) { autoPost = !autoPost },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Post automatically")
+                Text(
+                    "Log it at ${Due.HOUR}:00 on the day, once per month. Off: you tap Log it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DgColors.Secondary
+                )
+            }
+            Switch(checked = autoPost, onCheckedChange = null)
         }
 
         PrimaryButton("Save reminder", enabled = isValid) { onSave(made) }

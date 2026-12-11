@@ -105,7 +105,7 @@ interface DayDao {
 @Database(
     entities = [GroupEntity::class, AlarmEntity::class, ProductEntity::class, LogEntity::class, PurchaseEntity::class, DayRecordEntity::class,
         EntryEntity::class, CategoryEntity::class, MoneyReminderEntity::class, AccountEntity::class],
-    version = 10, exportSchema = false
+    version = 11, exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): DayDao
@@ -212,5 +212,16 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
 val MIGRATION_9_10 = object : Migration(9, 10) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE products ADD COLUMN health INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/**
+ * v10 -> v11: recurring reminders. [MoneyReminderEntity.autoPost] defaults to off and [EntryEntity.sourceKey] to null,
+ * so every existing row keeps its meaning. No data is touched; the SQL must match what Room generates.
+ */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE money_reminders ADD COLUMN autoPost INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE budget_entries ADD COLUMN sourceKey TEXT")
     }
 }
