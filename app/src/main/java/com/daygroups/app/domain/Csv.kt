@@ -74,6 +74,23 @@ object Csv {
         return rows
     }
 
+    // ---- spreadsheet formula guard -------------------------------------------------------------
+
+    private const val DANGER = "=+@-"
+    private val NUMERIC = Regex("-?\\d+")
+
+    /** Text a spreadsheet would run as a formula gets a leading quote. A text that already has quotes before such a character gets one more. */
+    fun guard(s: String): String {
+        if (s.isEmpty() || NUMERIC.matches(s)) return s
+        val first = s[0]
+        val risky = first in DANGER || (first == '\'' && s.trimStart('\'').firstOrNull()?.let { it in DANGER } == true)
+        return if (risky) "'$s" else s
+    }
+
+    /** Undoes [guard]: one leading quote goes only when quotes then a formula character follow. */
+    fun unguard(s: String): String =
+        if (s.startsWith('\'') && s.trimStart('\'').firstOrNull()?.let { it in DANGER } == true) s.substring(1) else s
+
     // ---- export --------------------------------------------------------------------------------
 
     fun export(entries: List<EntryEntity>, accounts: List<AccountEntity>): String {
@@ -83,8 +100,8 @@ object Csv {
         for (e in entries.sortedWith(compareBy({ it.day }, { it.id }))) {
             rows.add(
                 listOf(
-                    LocalDate.ofEpochDay(e.day).toString(), name[e.account] ?: "#${e.account}", TYPES[e.type] ?: e.type.toString(),
-                    e.amount.toString(), if (e.toAccount >= 0) name[e.toAccount] ?: "#${e.toAccount}" else "", e.category, e.note
+                    LocalDate.ofEpochDay(e.day).toString(), guard(name[e.account] ?: "#${e.account}"), TYPES[e.type] ?: e.type.toString(),
+                    e.amount.toString(), if (e.toAccount >= 0) guard(name[e.toAccount] ?: "#${e.toAccount}") else "", guard(e.category), guard(e.note)
                 )
             )
         }
@@ -141,7 +158,8 @@ object Csv {
 
         // Multiset of what is already logged, consumed as duplicates are met.
         val have = HashMap<EntryEntity, Int>()
-        for (e in existing) { val k = e.copy(id = 0); have[k] = (have[k] ?: 0) + 1 }
+        // Keys of recurring entries are not in the file, so they must not take part in the comparison.
+        for (e in existing) { val k = e.copy(id = 0, sourceKey = null); have[k] = (have[k] ?: 0) + 1 }
 
         val add = ArrayList<EntryEntity>()
         val rejected = ArrayList<Rejected>()
@@ -155,7 +173,7 @@ object Csv {
             val date = try { LocalDate.parse(cell("date").trim()) } catch (e: Exception) { reject("bad date \"${cell("date")}\" (use yyyy-mm-dd)"); continue }
             if (date.isAfter(today)) { reject("date is in the future"); continue }
             if (date.toEpochDay() < 0) { reject("date is too early"); continue }
-            val accText = cell("account")
+            val accText = unguard(cell("account"))
             val accBad = accountProblem(accText)
             if (accBad != null) { reject(accBad); continue }
             val acc = account(accText)!!
@@ -164,21 +182,21 @@ object Csv {
             val amount = cell("amount").trim().let { s ->
                 if (!Regex("-?\\d{1,9}").matches(s)) { reject("amount must be a whole number"); null } else s.toInt()
             } ?: continue
-            val toText = cell("to_account")
+            val toText = unguard(cell("to_account"))
             var to = -1
             if (type == TX_TRANSFER) {
                 val toBad = accountProblem(toText)
                 if (toBad != null) { reject("to_account: $toBad"); continue }
                 to = account(toText)!!.id
             } else if (toText.isNotBlank()) { reject("to_account only applies to transfers"); continue }
-            var category = cell("category").trim()
+            var category = unguard(cell("category").trim())
             if (category.length > NAME_CHARS) { reject("category is longer than $NAME_CHARS characters"); continue }
-            val note = cell("note")
+            val note = unguard(cell("note"))
             if (note.length > NOTE_CHARS) { reject("note is longer than $NOTE_CHARS characters"); continue }
             (knownCats[category.lowercase()] ?: newCats[category.lowercase()])?.let { category = it }
             val e = EntryEntity(0, date.toEpochDay(), acc.id, type, amount, to, category, note)
             if (!Budget.valid(e, accounts)) { reject("not possible for account \"${acc.name}\" (type, amount or accounts)"); continue }
-            val left = have[e] ?: 0
+            val left = have[e] ?: 0  // e has no key either
             if (left > 0) { have[e] = left - 1; dupes++; continue }
             if (category.isNotEmpty() && category.lowercase() !in knownCats) newCats.putIfAbsent(category.lowercase(), category)
             add.add(e)

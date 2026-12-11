@@ -20,4 +20,10 @@ class RestoreTest {
         assertEquals(mapOf(1L to null, 3L to 700L), Restore.changed(before, after))
         assertEquals(emptyMap<Long, Long?>(), Restore.changed(before, before))
     }
+
+    @Test fun keysSurviveOnlyWhenRemindersCameAlong() {
+        assertEquals("r1:2026-12", Restore.keyToKeep("r1:2026-12", true))
+        assertEquals(null, Restore.keyToKeep("r1:2026-12", false))
+        assertEquals(null, Restore.keyToKeep(null, true))
+    }
 }

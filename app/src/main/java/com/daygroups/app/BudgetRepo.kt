@@ -355,7 +355,7 @@ object BudgetRepo {
             Budget.DEFAULT_ACCOUNTS.forEach { dao.insertAccount(it) }
         }
         val accounts = dao.accounts()
-        importReminders(budget.optJSONArray("reminders"), accounts)
+        val remindersImported = importReminders(budget.optJSONArray("reminders"), accounts)
         val categories = budget.getJSONArray("categories")
         if (categories.length() > 0) dao.clearCategories()
         for (i in 0 until categories.length()) {
@@ -379,7 +379,7 @@ object BudgetRepo {
                 amount = amount.toInt(), toAccount = o.optInt("toAccount", -1),
                 category = o.optString("category"), note = o.optString("note"),
                 // Old backups have no key; a repeated key inside one backup is the same occurrence, so it is kept once.
-                sourceKey = if (o.isNull("sourceKey")) null else o.optString("sourceKey").ifEmpty { null }
+                sourceKey = Restore.keyToKeep(if (o.isNull("sourceKey")) null else o.optString("sourceKey").ifEmpty { null }, remindersImported)
             )
             require(Budget.valid(e, accounts)) { "The backup has a bad budget entry" }
             if (e.sourceKey != null && (!seenKeys.add(e.sourceKey) || dao.countKey(e.sourceKey) > 0)) continue
@@ -389,8 +389,8 @@ object BudgetRepo {
     }
 
     /** Only while this phone has none, whatever it has in the log: a reminder alone never counts money. */
-    private suspend fun importReminders(list: JSONArray?, accounts: List<AccountEntity>) {
-        if (list == null || dao.reminders().isNotEmpty()) return
+    private suspend fun importReminders(list: JSONArray?, accounts: List<AccountEntity>): Boolean {
+        if (list == null || dao.reminders().isNotEmpty()) return false
         val now = Due.index(YearMonth.now())
         for (i in 0 until list.length()) {
             val o = list.getJSONObject(i)
@@ -405,5 +405,6 @@ object BudgetRepo {
             require(Due.valid(r, accounts)) { "The backup has a bad reminder" }
             dao.insert(r)
         }
+        return true
     }
 }

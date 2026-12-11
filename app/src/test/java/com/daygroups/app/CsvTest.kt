@@ -76,6 +76,25 @@ class CsvTest {
         assertEquals(entries[0], p.toAdd[0])
     }
 
+    @Test fun keyedExistingEntryStillCountsAsDuplicate() {
+        val posted = e(today, TX_PAY, 10, cat = "Food", note = "Rent").copy(id = 3, sourceKey = "r1:2026-12")
+        val csv = Csv.export(listOf(posted), accounts)
+        val p = plan(csv, existing = listOf(posted))
+        assertEquals(1, p.duplicates)
+        assertTrue(p.toAdd.isEmpty())
+    }
+
+    @Test fun formulaLikeTextIsQuotedOnExportAndRestoredOnImport() {
+        val notes = listOf("=1+1", "+x", "@sum", "-cmd", "'=odd", "-5", "'plain", "ok")
+        val entries = notes.map { e(today, TX_PAY, 10, cat = "Food", note = it) }
+        val csv = Csv.export(entries, accounts)
+        assertTrue(csv.contains("'=1+1"))
+        assertTrue(csv.contains(",-5\r\n"))
+        val p = plan(csv)
+        assertTrue(p.rejected.toString(), p.rejected.isEmpty())
+        assertEquals(notes, p.toAdd.map { it.note })
+    }
+
     @Test fun matchesAccountsAndCategoriesByNameIgnoringCase() {
         val csv = "date,account,type,amount,to_account,category,note\n2026-12-01, ${bank.name.uppercase()} ,pay,50,,food,\n" +
             "2026-12-01,${bank.name},transfer,20,${cash.name.lowercase()},,\n"

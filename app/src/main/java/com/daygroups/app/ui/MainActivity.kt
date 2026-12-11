@@ -303,8 +303,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = runCatching {
                 withContext(Dispatchers.IO) {
-                    val bytes = getApplication<Application>().contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                    require(bytes.size <= 20_000_000) { "The file is too large" }
+                    val bytes = getApplication<Application>().contentResolver.openInputStream(uri)!!.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            require(out.size() <= 20_000_000) { "The file is too large" }
+                        }
+                        out.toByteArray()
+                    }
                     val text = String(bytes, Charsets.UTF_8)
                     text to csvPlan(text)
                 }
