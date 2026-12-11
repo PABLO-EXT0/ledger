@@ -95,7 +95,9 @@ data class GroupUi(
     val silencedMask: Int,
     val silencedBy: String?,
     val isTodayOverride: Boolean = false,
-    val overriddenTodayBy: String? = null
+    val overriddenTodayBy: String? = null,
+    /** Non-blank alarm labels, used by Home search. */
+    val labels: List<String> = emptyList()
 ) {
     val fullySilenced get() = group.daysMask != 0 && (silencedMask and group.daysMask) == group.daysMask
 }
@@ -142,7 +144,8 @@ private fun buildHome(
             silencedMask = mask,
             silencedBy = why,
             isTodayOverride = isOv,
-            overriddenTodayBy = ovBy
+            overriddenTodayBy = ovBy,
+            labels = list.map { it.label }.filter { it.isNotBlank() }
         )
     }
     return HomeUi(ui, ui.count { it.group.enabled && !it.fullySilenced })

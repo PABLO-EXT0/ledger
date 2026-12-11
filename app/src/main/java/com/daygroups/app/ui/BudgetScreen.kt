@@ -76,6 +76,7 @@ import com.daygroups.app.domain.Money
 import com.daygroups.app.domain.Routine
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Fmt
+import com.daygroups.app.util.Search
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -191,11 +192,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                 (filterDay == null || e.day == filterDay) &&
                 (filterAccountId == null || e.account == filterAccountId || e.toAccount == filterAccountId) &&
                     (filterCategory == null || e.category == filterCategory) &&
-                    (q.isEmpty() ||
-                        e.note.contains(q, ignoreCase = true) ||
-                        e.category.contains(q, ignoreCase = true) ||
-                        Budget.accountName(e.account, d.accounts).contains(q, ignoreCase = true) ||
-                        (e.toAccount >= 0 && Budget.accountName(e.toAccount, d.accounts).contains(q, ignoreCase = true)))
+                    Search.entry(e, d.accounts, q)
             }
         }
         val hasFilter = filterAccountId != null || filterCategory != null || filterDay != null || q.isNotEmpty()

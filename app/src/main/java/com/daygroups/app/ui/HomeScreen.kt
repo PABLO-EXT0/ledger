@@ -22,8 +22,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,6 +47,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +74,7 @@ import com.daygroups.app.domain.Upcoming
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Fmt
 import com.daygroups.app.util.Perms
+import com.daygroups.app.util.Search
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -95,6 +99,8 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
     var shiftForId by remember { mutableStateOf<Long?>(null) }
     var showToday by remember { mutableStateOf(false) }
     var reordering by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
 
     val todayDate = remember(tick) { LocalDate.now() }
     val today = todayDate.dayOfWeek.value - 1 // Mon = 0
@@ -140,17 +146,38 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
             ) { Icon(painterResource(R.drawable.ic_add), "New group") }
         }
     ) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad)) {
+        if (searching) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    LedgerField(query, "Search alarm groups", { query = it }, placeholder = "Group or alarm label")
+                }
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Default.Close, "Clear alarm search", tint = DgColors.Secondary)
+                    }
+                }
+            }
+        }
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(pad),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp)
         ) {
-            item(key = "title") { DayHeader({ nav.navigate("help") }) { nav.navigate("settings") } }
+            item(key = "title") {
+                DayHeader(
+                    searching = searching,
+                    onSearch = { searching = !searching; if (!searching) query = "" },
+                    onHelp = { nav.navigate("help") },
+                    onSettings = { nav.navigate("settings") }
+                )
+            }
             if (missing.isNotEmpty()) item(key = "setup") { SetupRow(missing) { nav.navigate("settings") } }
             item(key = "next") { NextBlock(vm, is24) { showToday = true } }
 
             val ui = home
             if (ui != null) {
                 val todayBit = 1 shl today
+                val shownGroups = if (query.isBlank()) ui.groups else ui.groups.filter { Search.group(it, query) }
                 val runsToday = ui.groups.filter { (it.group.daysMask and todayBit) != 0 }
                 val activeOverrideId = todayOverride?.takeIf { it.first == todayDate }?.second
                 if (runsToday.size > 1 || activeOverrideId != null) item(key = "swap") {
@@ -165,7 +192,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
                 }
                 item(key = "header") {
                     Column(Modifier.padding(top = 8.dp)) {
-                        val canReorder = !byDay && ui.groups.size > 1
+                        val canReorder = !byDay && query.isBlank() && ui.groups.size > 1
                         SectionTitle(
                             text = "Groups",
                             trailing = when {
@@ -190,11 +217,13 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
                         Icons.Default.Notifications, "No groups yet",
                         "A group is a set of alarms for certain days. Tap + to make your first one."
                     )
+                } else if (shownGroups.isEmpty()) item(key = "noResults") {
+                    EmptyState(Icons.Default.Search, "No results", "No group or alarm label matches \"${query.trim()}\".")
                 }
                 if (!byDay) {
-                    itemsIndexed(ui.groups, key = { _, g -> g.group.id }) { idx, g ->
+                    itemsIndexed(shownGroups, key = { _, g -> g.group.id }) { idx, g ->
                         row(
-                            g, -1, reordering, idx > 0, idx < ui.groups.lastIndex,
+                            g, -1, reordering, idx > 0, idx < shownGroups.lastIndex,
                             { vm.reorderGroup(g.group.id, up = true) },
                             { vm.reorderGroup(g.group.id, up = false) },
                             Modifier.animateItem()
@@ -203,7 +232,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
                 } else {
                     for (k in 0..6) {
                         val d = (today + k) % 7
-                        val rows = ui.groups.filter { (it.group.daysMask and (1 shl d)) != 0 }
+                        val rows = shownGroups.filter { (it.group.daysMask and (1 shl d)) != 0 }
                         if (rows.isEmpty()) continue
                         item(key = "day$d") {
                             Text(
@@ -219,6 +248,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
                     }
                 }
             }
+        }
         }
     }
 
@@ -269,7 +299,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
 
 /** Today's weekday as the screen title, with the date under it. */
 @Composable
-private fun DayHeader(onHelp: () -> Unit, onSettings: () -> Unit) {
+private fun DayHeader(searching: Boolean, onSearch: () -> Unit, onHelp: () -> Unit, onSettings: () -> Unit) {
     val now by rememberMinute()
     Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -280,6 +310,13 @@ private fun DayHeader(onHelp: () -> Unit, onSettings: () -> Unit) {
             Text(
                 now.format(DateTimeFormatter.ofPattern("d MMMM")),
                 color = DgColors.Secondary, style = MaterialTheme.typography.bodySmall
+            )
+        }
+        IconButton(onClick = onSearch) {
+            Icon(
+                Icons.Default.Search,
+                if (searching) "Close alarm search" else "Search alarm groups",
+                tint = if (searching) MaterialTheme.colorScheme.primary else DgColors.Secondary
             )
         }
         IconButton(onClick = onHelp) { Icon(painterResource(R.drawable.ic_help), "Help", tint = DgColors.Secondary) }
