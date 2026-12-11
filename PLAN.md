@@ -30,4 +30,4 @@ Each task is followed by a haiku **verifier** (build + unit tests, short report)
 Haiku fails -> Sonnet. Sonnet fails -> re-plan once. Then manager takes over. No loops. Any escalation is reported to PABLO.
 
 ## Status
-All tasks: not started (waiting for plan approval).
+Batch 1 (T1, T2, T6) done and verified: build OK, 115 unit tests pass (SDK at /home/user/android-sdk, local.properties excluded). Batch 2 (T4, T5) running. T7, T3 not started.
