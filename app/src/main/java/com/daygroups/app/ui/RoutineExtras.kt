@@ -3,6 +3,8 @@
 package com.daygroups.app.ui
 
 import android.content.ActivityNotFoundException
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -74,7 +76,7 @@ private fun ExtraScreen(title: String, nav: NavController, content: @Composable 
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(title) },
+                title = { Text(title, modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
@@ -103,7 +105,7 @@ fun ShoppingScreen(vm: RoutineViewModel, nav: NavController) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Shopping list") },
+                title = { Text("Shopping list", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
@@ -269,7 +271,7 @@ fun PricesScreen(vm: RoutineViewModel, nav: NavController) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Price history") },
+                title = { Text("Price history", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },

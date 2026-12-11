@@ -3,7 +3,12 @@
 package com.daygroups.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -64,6 +70,7 @@ import com.daygroups.app.util.Fmt
 /** The salary and bill reminders themselves; the ones due are answered on the Budget tab. */
 @Composable
 fun RemindersScreen(vm: BudgetViewModel, nav: NavController) {
+    val undo = LocalUndo.current
     val data by vm.data.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<MoneyReminderEntity?>(null) }
     var removing by remember { mutableStateOf<MoneyReminderEntity?>(null) }
@@ -73,7 +80,7 @@ fun RemindersScreen(vm: BudgetViewModel, nav: NavController) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Salary and bills") },
+                title = { Text("Salary and bills", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
@@ -121,7 +128,7 @@ fun RemindersScreen(vm: BudgetViewModel, nav: NavController) {
                             color = DgColors.Text
                         )
                         Text(
-                            "A notice at ${Due.HOUR}:00 on the day, with Log it. Nothing is logged until you tap.",
+                            "A notice at ${Due.HOUR}:00 on the day, with Log it. Only reminders set to post automatically log themselves.",
                             style = MaterialTheme.typography.bodySmall,
                             color = DgColors.Secondary,
                             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
@@ -181,7 +188,9 @@ fun RemindersScreen(vm: BudgetViewModel, nav: NavController) {
             destructive = true,
             onDismiss = { removing = null },
             onConfirm = {
-                vm.deleteReminder(r.id)
+                vm.deleteReminder(r.id) { old ->
+                    undo.offer("Deleted \"${old.name}\"", { vm.restoreReminder(old) })
+                }
                 removing = null
             }
         )
@@ -205,6 +214,7 @@ private fun ReminderSheet(
     var type by remember(r.id) { mutableIntStateOf(if (r.type == TX_SALARY || r.type == TX_ADD) r.type else TX_PAY) }
     var category by remember(r.id) { mutableStateOf(if (r.id == 0L) ordered.firstOrNull().orEmpty() else r.category) }
     var day by remember(r.id) { mutableStateOf(if (r.dayOfMonth > 0) r.dayOfMonth.toString() else "") }
+    var autoPost by remember(r.id) { mutableStateOf(r.autoPost) }
 
     val accountOptions = remember(d.accounts, account) {
         d.accounts.filter { !it.archived || it.id == account }
@@ -217,7 +227,8 @@ private fun ReminderSheet(
         account = account,
         type = type,
         category = if (type == TX_PAY) category else if (type == TX_ADD) "Other" else "",
-        dayOfMonth = parsedDay
+        dayOfMonth = parsedDay,
+        autoPost = autoPost
     )
     val isValid = Due.valid(made, d.accounts)
     val dayInvalid = day.isNotEmpty() && parsedDay !in 1..31
@@ -314,6 +325,23 @@ private fun ReminderSheet(
             }
         }
 
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics(mergeDescendants = true) { stateDescription = if (autoPost) "On" else "Off" }
+                .clickable(role = Role.Switch) { autoPost = !autoPost },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Post automatically")
+                Text(
+                    "Log it at ${Due.HOUR}:00 on the day, once per month. Off: you tap Log it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DgColors.Secondary
+                )
+            }
+            Switch(checked = autoPost, onCheckedChange = null)
+        }
+
         PrimaryButton("Save reminder", enabled = isValid) { onSave(made) }
     }
 }
@@ -332,6 +360,8 @@ private fun ReminderSegment(
             .clip(RoundedCornerShape(10.dp))
             .background(if (active) activeBg else Color.Transparent)
             .clickable(role = Role.Tab, onClick = onClick)
+            .semantics { selected = active }
+            .heightIn(min = 48.dp)
             .padding(vertical = 10.dp, horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {

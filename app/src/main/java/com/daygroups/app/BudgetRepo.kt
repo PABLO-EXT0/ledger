@@ -7,9 +7,12 @@ import com.daygroups.app.data.AccountEntity
 import com.daygroups.app.data.CategoryEntity
 import com.daygroups.app.data.EntryEntity
 import com.daygroups.app.data.MoneyReminderEntity
+import com.daygroups.app.data.TX_ADD
 import com.daygroups.app.data.TX_CORRECT
+import com.daygroups.app.data.TX_PAY
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Due
+import com.daygroups.app.domain.Restore
 import com.daygroups.app.widget.TodayWidget
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,14 +47,68 @@ object BudgetRepo {
         changed()
     }
 
+    /** Bulk delete in one transaction; returns what was removed so one Undo can put it all back. */
+    suspend fun deleteMany(ids: Collection<Long>): List<EntryEntity> {
+        val removed = db.withTransaction {
+            ids.mapNotNull { id -> dao.entry(id)?.also { dao.delete(id) } }
+        }
+        changed()
+        return removed
+    }
+
+    /** Puts back everything [deleteMany] returned, in one transaction. */
+    suspend fun restoreMany(list: List<EntryEntity>) {
+        db.withTransaction { list.forEach { e -> if (dao.entry(e.id) == null) dao.insert(e) } }
+        changed()
+    }
+
+    /** Sets the category of Pay and Add entries among [ids]; returns their old categories (id to category) for Undo. */
+    suspend fun setCategoryMany(ids: Collection<Long>, category: String): Map<Long, String> {
+        val before = db.withTransaction {
+            ids.mapNotNull { id ->
+                val e = dao.entry(id)
+                if (e != null && (e.type == TX_PAY || e.type == TX_ADD) && e.category != category) {
+                    dao.update(e.copy(category = category))
+                    id to e.category
+                } else null
+            }.toMap()
+        }
+        changed()
+        return before
+    }
+
+    /** Puts back categories returned by [setCategoryMany]. */
+    suspend fun restoreCategories(previous: Map<Long, String>) {
+        db.withTransaction {
+            previous.forEach { (id, c) -> dao.entry(id)?.let { dao.update(it.copy(category = c)) } }
+        }
+        changed()
+    }
+
     suspend fun addCategory(name: String) {
         val n = name.trim().take(NAME_CHARS)
         if (n.isNotEmpty() && dao.categories().none { it.name.equals(n, ignoreCase = true) }) dao.addCategory(CategoryEntity(n))
     }
 
     /** Past entries keep the name. */
-    suspend fun deleteCategory(name: String) {
-        if (name != Budget.TOTAL) dao.deleteCategory(name)
+    suspend fun deleteCategory(name: String): Pair<CategoryEntity, Int>? = db.withTransaction {
+        if (name == Budget.TOTAL) return@withTransaction null
+        val all = dao.categories()
+        val i = all.indexOfFirst { it.name == name }
+        if (i < 0) null else (all[i] to i).also { dao.deleteCategory(name) }
+    }
+
+    /** Puts a deleted category back with its limit and its old place in the list. */
+    suspend fun restoreCategory(c: CategoryEntity, index: Int) {
+        db.withTransaction {
+            val all = dao.categories()
+            if (all.any { it.name == c.name }) return@withTransaction
+            // The list is ordered by rowid, so everything that followed it is re-added after it.
+            val tail = all.drop(index.coerceIn(0, all.size))
+            tail.forEach { dao.deleteCategory(it.name) }
+            Restore.insertAt(tail, c, 0).forEach { dao.addCategory(it) }
+        }
+        changed()
     }
 
     /** 0 removes the limit; [Budget.TOTAL] is the limit on all spending. */
@@ -153,16 +210,27 @@ object BudgetRepo {
                 val done = if (r.dayOfMonth != old.dayOfMonth && Due.pending(old, today).isEmpty()) {
                     maxOf(old.doneMonth, Due.startDone(r.dayOfMonth, today))
                 } else old.doneMonth
-                dao.update(r.copy(doneMonth = done))
+                // Turning auto-post on must not post a backlog of old months at once: only the newest due one is left.
+                val pend = Due.pending(old.copy(doneMonth = done), today)
+                val capped = if (r.autoPost && !old.autoPost && pend.size > 1) pend.last() - 1 else done
+                dao.update(r.copy(doneMonth = capped))
             }
         }
         if (r.id != 0L) MoneyDue.cancel(Repo.context, r.id) // it would still offer the old amount
         MoneyDue.post(Repo.context)
     }
 
-    suspend fun deleteReminder(id: Long) {
+    suspend fun deleteReminder(id: Long): MoneyReminderEntity? {
+        val old = dao.reminder(id)
         dao.deleteReminder(id)
         MoneyDue.cancel(Repo.context, id)
+        return old
+    }
+
+    /** Puts a deleted reminder back exactly as it was, including which months were answered. */
+    suspend fun restoreReminder(r: MoneyReminderEntity) {
+        db.withTransaction { if (dao.reminder(r.id) == null) dao.insert(r) }
+        MoneyDue.post(Repo.context)
     }
 
     /** Logs [amount] for a due month, or skips it when null. Null if that month is no longer the one to answer. */
@@ -175,7 +243,8 @@ object BudgetRepo {
             val entry = if (amount == null) 0L else {
                 val e = Due.entry(r, month, amount, today)
                 require(Budget.valid(e, accounts)) { "That amount is not possible" }
-                dao.insert(e)
+                // Already posted under this key (e.g. by auto-post): only advance the month, never add a second entry.
+                if (e.sourceKey != null && dao.countKey(e.sourceKey) > 0) 0L else dao.insert(e)
             }
             dao.update(r.copy(doneMonth = month))
             Answer(id, month, r.doneMonth, entry)
@@ -183,6 +252,33 @@ object BudgetRepo {
         MoneyDue.cancel(Repo.context, id)
         if (done != null) changed()
         return done
+    }
+
+    /**
+     * Posts every due, unanswered month of the reminders set to auto-post, once each. Runs inside one transaction and
+     * checks the [Due.key] first, so a restart, a second call or a restored backup can never add a month twice.
+     * Returns what was posted, for a notice.
+     */
+    suspend fun autoPostDue(now: java.time.LocalDateTime = java.time.LocalDateTime.now()): List<EntryEntity> {
+        val posted = db.withTransaction {
+            val out = ArrayList<EntryEntity>()
+            val accounts = dao.accounts()
+            for (r in dao.reminders()) {
+                var done = r.doneMonth
+                for (month in Due.autoDue(r, now)) {
+                    val e = Due.entry(r, month, r.amount, now.toLocalDate())
+                    if (e.sourceKey != null && dao.countKey(e.sourceKey) > 0) { done = month; continue }
+                    if (!Budget.valid(e, accounts)) break // leave it for the user to answer by hand
+                    dao.insert(e)
+                    out += e
+                    done = month
+                }
+                if (done != r.doneMonth) dao.update(r.copy(doneMonth = done))
+            }
+            out
+        }
+        if (posted.isNotEmpty()) changed()
+        return posted
     }
 
     suspend fun unanswer(a: Answer) {
@@ -206,12 +302,13 @@ object BudgetRepo {
         for (e in dao.entries()) entries.put(
             JSONObject().put("day", e.day).put("account", e.account).put("type", e.type).put("amount", e.amount)
                 .put("toAccount", e.toAccount).put("category", e.category).put("note", e.note)
+                .put("sourceKey", e.sourceKey ?: JSONObject.NULL)
         )
         val categories = JSONArray()
         dao.categories().forEach { categories.put(JSONObject().put("name", it.name).put("monthLimit", it.monthLimit)) }
         val reminders = JSONArray()
         for (r in dao.reminders()) reminders.put(
-            JSONObject().put("name", r.name).put("amount", r.amount).put("account", r.account).put("type", r.type)
+            JSONObject().put("id", r.id).put("autoPost", r.autoPost).put("name", r.name).put("amount", r.amount).put("account", r.account).put("type", r.type)
                 .put("category", r.category).put("dayOfMonth", r.dayOfMonth).put("doneMonth", r.doneMonth)
         )
         root.put(
@@ -258,7 +355,7 @@ object BudgetRepo {
             Budget.DEFAULT_ACCOUNTS.forEach { dao.insertAccount(it) }
         }
         val accounts = dao.accounts()
-        importReminders(budget.optJSONArray("reminders"), accounts)
+        val remindersImported = importReminders(budget.optJSONArray("reminders"), accounts)
         val categories = budget.getJSONArray("categories")
         if (categories.length() > 0) dao.clearCategories()
         for (i in 0 until categories.length()) {
@@ -271,6 +368,7 @@ object BudgetRepo {
             Budget.DEFAULT_CATEGORIES.forEach { dao.addCategory(CategoryEntity(it)) }
         }
         val today = LocalDate.now().toEpochDay()
+        val seenKeys = HashSet<String>()
         for (i in 0 until entries.length()) {
             val o = entries.getJSONObject(i)
             val amount = o.getLong("amount")
@@ -279,21 +377,27 @@ object BudgetRepo {
                 // A wild date would crash every screen that formats it.
                 day = o.getLong("day").coerceIn(0, today), account = o.getInt("account"), type = o.getInt("type"),
                 amount = amount.toInt(), toAccount = o.optInt("toAccount", -1),
-                category = o.optString("category"), note = o.optString("note")
+                category = o.optString("category"), note = o.optString("note"),
+                // Old backups have no key; a repeated key inside one backup is the same occurrence, so it is kept once.
+                sourceKey = Restore.keyToKeep(if (o.isNull("sourceKey")) null else o.optString("sourceKey").ifEmpty { null }, remindersImported)
             )
             require(Budget.valid(e, accounts)) { "The backup has a bad budget entry" }
+            if (e.sourceKey != null && (!seenKeys.add(e.sourceKey) || dao.countKey(e.sourceKey) > 0)) continue
             dao.insert(e)
         }
         return entries.length()
     }
 
     /** Only while this phone has none, whatever it has in the log: a reminder alone never counts money. */
-    private suspend fun importReminders(list: JSONArray?, accounts: List<AccountEntity>) {
-        if (list == null || dao.reminders().isNotEmpty()) return
+    private suspend fun importReminders(list: JSONArray?, accounts: List<AccountEntity>): Boolean {
+        if (list == null || dao.reminders().isNotEmpty()) return false
         val now = Due.index(YearMonth.now())
         for (i in 0 until list.length()) {
             val o = list.getJSONObject(i)
             val r = MoneyReminderEntity(
+                // The old id is kept when the backup has one, so the keys of its entries still point at this reminder.
+                id = o.optLong("id", 0).coerceAtLeast(0),
+                autoPost = o.optBoolean("autoPost", false),
                 name = o.getString("name").trim().take(NAME_CHARS), amount = o.getInt("amount"), account = o.getInt("account"),
                 type = o.getInt("type"), category = o.optString("category"), dayOfMonth = o.getInt("dayOfMonth"),
                 doneMonth = o.optInt("doneMonth").coerceIn(now - 12, now)
@@ -301,5 +405,6 @@ object BudgetRepo {
             require(Due.valid(r, accounts)) { "The backup has a bad reminder" }
             dao.insert(r)
         }
+        return true
     }
 }

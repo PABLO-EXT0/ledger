@@ -3,6 +3,7 @@
 package com.daygroups.app.ui
 
 import android.widget.Toast
+import androidx.compose.ui.semantics.heading
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -80,7 +81,7 @@ fun ProductScreen(vm: RoutineViewModel, nav: NavController, productId: Long) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(if (productId == 0L) "Add product" else "Edit product") },
+                title = { Text(if (productId == 0L) "Add product" else "Edit product", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },

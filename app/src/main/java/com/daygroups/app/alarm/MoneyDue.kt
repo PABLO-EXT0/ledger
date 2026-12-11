@@ -26,6 +26,7 @@ object MoneyDue {
     private const val EXTRA_AMOUNT = "amount"
     private const val CHANNEL = "money"
     private const val TAG = "money-due"
+    private const val AUTO_NOTICE_ID = Int.MAX_VALUE
     private const val LOGGED_MS = 10_000L
     private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
@@ -58,6 +59,7 @@ object MoneyDue {
     /** One notice each time a month comes due. Nothing is marked as told while notices cannot be shown. */
     @SuppressLint("MissingPermission")
     suspend fun post(ctx: Context) {
+        autoPost(ctx) // before the notices, so a reminder that posted itself is not announced as waiting
         if (!canPost(ctx)) return
         val now = LocalDateTime.now()
         val accounts = Repo.database.budget().accounts()
@@ -77,6 +79,17 @@ object MoneyDue {
             )
             Repo.setReminderTold(r.id, newest)
         }
+    }
+
+    /** Posts the months of auto-post reminders that are due, once each, and says so. */
+    @SuppressLint("MissingPermission")
+    private suspend fun autoPost(ctx: Context) {
+        val posted = BudgetRepo.autoPostDue()
+        if (posted.isEmpty() || !canPost(ctx)) return
+        val text = posted.joinToString("\n") { "${it.note} · ${Fmt.cur(it.amount)}" }
+        NotificationManagerCompat.from(ctx).notify(
+            TAG, AUTO_NOTICE_ID, builder(ctx, "Posted automatically", text).build()
+        )
     }
 
     /** The "Log it" button: logs the month and amount the notice showed. */

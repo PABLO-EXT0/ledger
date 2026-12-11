@@ -3,8 +3,13 @@
 package com.daygroups.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,7 +66,7 @@ fun AccountsScreen(vm: BudgetViewModel, nav: NavController) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Accounts") },
+                title = { Text("Accounts", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
@@ -206,11 +211,13 @@ private fun AccountSheet(
             ) {
                 Box(
                     Modifier
+                        .clickable(role = Role.Button) { negative = !negative }
+                        .semantics { contentDescription = "Amount sign"; stateDescription = if (negative) "Negative, minus" else "Positive, plus" }
+                        .minimumInteractiveComponentSize()
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(if (negative) DgColors.ErrorDim else DgColors.SageDim)
-                        .border(1.dp, if (negative) DgColors.Error else DgColors.Sage, CircleShape)
-                        .clickable(role = Role.Button) { negative = !negative },
+                        .border(1.dp, if (negative) DgColors.Error else DgColors.Sage, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

@@ -41,15 +41,22 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     fun save(e: EntryEntity) = run { BudgetRepo.save(e) }
     fun delete(id: Long, deleted: (EntryEntity) -> Unit) = run { BudgetRepo.delete(id)?.let(deleted) }
     fun restore(e: EntryEntity) = run { BudgetRepo.restore(e) }
+    fun deleteMany(ids: Collection<Long>, deleted: (List<EntryEntity>) -> Unit) = run { deleted(BudgetRepo.deleteMany(ids)) }
+    fun restoreMany(list: List<EntryEntity>) = run { BudgetRepo.restoreMany(list) }
+    fun setCategoryMany(ids: Collection<Long>, category: String, changed: (Map<Long, String>) -> Unit) =
+        run { changed(BudgetRepo.setCategoryMany(ids, category)) }
+    fun restoreCategories(previous: Map<Long, String>) = run { BudgetRepo.restoreCategories(previous) }
     fun addCategory(name: String) = run { BudgetRepo.addCategory(name) }
-    fun deleteCategory(name: String) = run { BudgetRepo.deleteCategory(name) }
+    fun deleteCategory(name: String, deleted: (CategoryEntity, Int) -> Unit) = run { BudgetRepo.deleteCategory(name)?.let { (c, i) -> deleted(c, i) } }
+    fun restoreCategory(c: CategoryEntity, index: Int) = run { BudgetRepo.restoreCategory(c, index) }
     fun setLimit(name: String, amount: Int) = run { BudgetRepo.setLimit(name, amount) }
     fun addAccount(name: String, tracksInvest: Boolean, startingBalance: Int) = run { BudgetRepo.addAccount(name, tracksInvest, startingBalance) }
     fun updateAccount(id: Int, name: String, tracksInvest: Boolean) = run { BudgetRepo.updateAccount(id, name, tracksInvest) }
     fun setAccountArchived(id: Int, archived: Boolean) = run { BudgetRepo.setAccountArchived(id, archived) }
     fun moveAccount(id: Int, up: Boolean) = run { BudgetRepo.moveAccount(id, up) }
     fun saveReminder(r: MoneyReminderEntity) = run { BudgetRepo.saveReminder(r) }
-    fun deleteReminder(id: Long) = run { BudgetRepo.deleteReminder(id) }
+    fun deleteReminder(id: Long, deleted: (MoneyReminderEntity) -> Unit) = run { BudgetRepo.deleteReminder(id)?.let(deleted) }
+    fun restoreReminder(r: MoneyReminderEntity) = run { BudgetRepo.restoreReminder(r) }
     fun logDue(id: Long, month: Int, amount: Int) = run { BudgetRepo.answer(id, month, amount) }
     fun skipDue(id: Long, month: Int, done: (BudgetRepo.Answer) -> Unit) = run { BudgetRepo.answer(id, month, null)?.let(done) }
     fun unanswer(a: BudgetRepo.Answer) = run { BudgetRepo.unanswer(a) }

@@ -5,6 +5,14 @@ package com.daygroups.app.ui
 import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.ui.semantics.stateDescription
+import com.daygroups.app.domain.Selection
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,8 +30,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,6 +55,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,11 +76,13 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.R
+import com.daygroups.app.Repo
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.domain.Upcoming
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Fmt
 import com.daygroups.app.util.Perms
+import com.daygroups.app.util.Search
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -94,6 +107,14 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
     var shiftForId by remember { mutableStateOf<Long?>(null) }
     var showToday by remember { mutableStateOf(false) }
     var reordering by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var sel by remember { mutableStateOf(Selection()) }
+    val visibleGroups = remember(home, query) {
+        home?.groups.orEmpty().let { gs -> if (query.isBlank()) gs else gs.filter { Search.group(it, query) } }
+    }
+    val selection = sel.within(visibleGroups.map { it.group.id })
+    BackHandler(enabled = selection.active) { sel = Selection() }
 
     val todayDate = remember(tick) { LocalDate.now() }
     val today = todayDate.dayOfWeek.value - 1 // Mon = 0
@@ -102,6 +123,9 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
         { g, day, isReordering, canUp, canDown, onUp, onDown, mod ->
             GroupRow(
                 ui = g, is24 = is24, day = day, todayEpoch = todayEpoch,
+                selecting = selection.active, selected = g.group.id in selection,
+                onSelect = { sel = selection.add(g.group.id) },
+                onToggleSelect = { sel = selection.toggle(g.group.id) },
                 reordering = isReordering, canMoveUp = canUp, canMoveDown = canDown,
                 onMoveUp = onUp, onMoveDown = onDown,
                 modifier = mod,
@@ -115,10 +139,9 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
                 onShift = { shiftForId = g.group.id },
                 onDuplicate = { vm.duplicateGroup(g.group.id) },
                 onSkipToday = {
-                    vm.skipGroupToday(g.group.id)
                     scope.launch {
-                        undo.state.currentSnackbarData?.dismiss()
-                        undo.state.showSnackbar("Skipped today's remaining alarms of \"${g.group.name}\"", duration = SnackbarDuration.Short)
+                        val prev = Repo.skipGroupToday(g.group.id)
+                        undo.offer("Skipped today's remaining alarms of \"${g.group.name}\"", { scope.launch { Repo.restoreSkips(prev) } })
                     }
                 },
                 onDelete = {
@@ -127,6 +150,12 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
                 }
             )
         }
+
+    fun applyEnabled(ids: Set<Long>, on: Boolean) {
+        sel = Selection()
+        if (on) requestNotif()
+        scope.launch { ids.forEach { Repo.setGroupEnabled(it, on) } }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -140,17 +169,70 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
             ) { Icon(painterResource(R.drawable.ic_add), "New group") }
         }
     ) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad)) {
+        if (selection.active) SelectionBar(
+            count = selection.count,
+            allSelected = selection.allSelected(visibleGroups.map { it.group.id }),
+            onClose = { sel = Selection() },
+            onSelectAll = {
+                val ids = visibleGroups.map { it.group.id }
+                sel = if (selection.allSelected(ids)) Selection() else selection.selectAll(ids)
+            },
+            onEnable = { on -> applyEnabled(selection.ids, on) },
+            onSkip = {
+                val ids = selection.ids
+                sel = Selection()
+                scope.launch {
+                    val prev = ids.fold(emptyMap<Long, Long?>()) { acc, id ->
+                        if (visibleGroups.firstOrNull { it.group.id == id }?.group?.enabled == true) acc + Repo.skipGroupToday(id) else acc
+                    }
+                    if (prev.isEmpty()) undo.offer("Nothing left to skip today in the selected groups", {})
+                    else undo.offer("Skipped today's remaining alarms of ${ids.size} groups", { scope.launch { Repo.restoreSkips(prev) } })
+                }
+            },
+            onDelete = {
+                val groups = visibleGroups.filter { it.group.id in selection.ids }.map { it.group }
+                sel = Selection()
+                scope.launch {
+                    groups.forEach { Repo.deleteGroup(it) }
+                    undo.offer(
+                        "Moved ${groups.size} ${if (groups.size == 1) "group" else "groups"} to trash",
+                        { scope.launch { groups.forEach { Repo.restoreGroup(it.id) } } }
+                    )
+                }
+            }
+        )
+        if (searching) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    LedgerField(query, "Search alarm groups", { query = it }, placeholder = "Group or alarm label")
+                }
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Default.Close, "Clear alarm search", tint = DgColors.Secondary)
+                    }
+                }
+            }
+        }
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(pad),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp)
         ) {
-            item(key = "title") { DayHeader({ nav.navigate("help") }) { nav.navigate("settings") } }
+            item(key = "title") {
+                DayHeader(
+                    searching = searching,
+                    onSearch = { searching = !searching; if (!searching) query = "" },
+                    onHelp = { nav.navigate("help") },
+                    onSettings = { nav.navigate("settings") }
+                )
+            }
             if (missing.isNotEmpty()) item(key = "setup") { SetupRow(missing) { nav.navigate("settings") } }
             item(key = "next") { NextBlock(vm, is24) { showToday = true } }
 
             val ui = home
             if (ui != null) {
                 val todayBit = 1 shl today
+                val shownGroups = if (query.isBlank()) ui.groups else ui.groups.filter { Search.group(it, query) }
                 val runsToday = ui.groups.filter { (it.group.daysMask and todayBit) != 0 }
                 val activeOverrideId = todayOverride?.takeIf { it.first == todayDate }?.second
                 if (runsToday.size > 1 || activeOverrideId != null) item(key = "swap") {
@@ -165,7 +247,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
                 }
                 item(key = "header") {
                     Column(Modifier.padding(top = 8.dp)) {
-                        val canReorder = !byDay && ui.groups.size > 1
+                        val canReorder = !byDay && query.isBlank() && ui.groups.size > 1 && !selection.active
                         SectionTitle(
                             text = "Groups",
                             trailing = when {
@@ -190,11 +272,13 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
                         Icons.Default.Notifications, "No groups yet",
                         "A group is a set of alarms for certain days. Tap + to make your first one."
                     )
+                } else if (shownGroups.isEmpty()) item(key = "noResults") {
+                    EmptyState(Icons.Default.Search, "No results", "No group or alarm label matches \"${query.trim()}\".")
                 }
                 if (!byDay) {
-                    itemsIndexed(ui.groups, key = { _, g -> g.group.id }) { idx, g ->
+                    itemsIndexed(shownGroups, key = { _, g -> g.group.id }) { idx, g ->
                         row(
-                            g, -1, reordering, idx > 0, idx < ui.groups.lastIndex,
+                            g, -1, reordering && !selection.active, idx > 0, idx < shownGroups.lastIndex,
                             { vm.reorderGroup(g.group.id, up = true) },
                             { vm.reorderGroup(g.group.id, up = false) },
                             Modifier.animateItem()
@@ -203,7 +287,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
                 } else {
                     for (k in 0..6) {
                         val d = (today + k) % 7
-                        val rows = ui.groups.filter { (it.group.daysMask and (1 shl d)) != 0 }
+                        val rows = shownGroups.filter { (it.group.daysMask and (1 shl d)) != 0 }
                         if (rows.isEmpty()) continue
                         item(key = "day$d") {
                             Text(
@@ -219,6 +303,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
                     }
                 }
             }
+        }
         }
     }
 
@@ -269,7 +354,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavController) {
 
 /** Today's weekday as the screen title, with the date under it. */
 @Composable
-private fun DayHeader(onHelp: () -> Unit, onSettings: () -> Unit) {
+private fun DayHeader(searching: Boolean, onSearch: () -> Unit, onHelp: () -> Unit, onSettings: () -> Unit) {
     val now by rememberMinute()
     Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -280,6 +365,13 @@ private fun DayHeader(onHelp: () -> Unit, onSettings: () -> Unit) {
             Text(
                 now.format(DateTimeFormatter.ofPattern("d MMMM")),
                 color = DgColors.Secondary, style = MaterialTheme.typography.bodySmall
+            )
+        }
+        IconButton(onClick = onSearch) {
+            Icon(
+                Icons.Default.Search,
+                if (searching) "Close alarm search" else "Search alarm groups",
+                tint = if (searching) MaterialTheme.colorScheme.primary else DgColors.Secondary
             )
         }
         IconButton(onClick = onHelp) { Icon(painterResource(R.drawable.ic_help), "Help", tint = DgColors.Secondary) }
@@ -372,12 +464,17 @@ private fun Countdown(trigger: LocalDateTime) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GroupRow(
     ui: GroupUi,
     is24: Boolean,
     day: Int,
     todayEpoch: Long,
+    selecting: Boolean,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onToggleSelect: () -> Unit,
     reordering: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
@@ -404,7 +501,16 @@ private fun GroupRow(
             .fillMaxWidth()
             // ModulateAlpha fades in place; the default would render every row into an offscreen buffer.
             .graphicsLayer { this.alpha = alpha; compositingStrategy = CompositingStrategy.ModulateAlpha }
-            .clickable(enabled = !reordering, onClickLabel = "Open ${g.name}", onClick = onOpen)
+            .then(if (selected) Modifier.background(DgColors.GoldDim).semantics { stateDescription = "Selected" } else Modifier)
+            .then(
+                if (reordering) Modifier
+                else Modifier.combinedClickable(
+                    onClickLabel = if (selecting) (if (selected) "Deselect ${g.name}" else "Select ${g.name}") else "Open ${g.name}",
+                    onClick = if (selecting) onToggleSelect else onOpen,
+                    onLongClickLabel = "Select groups",
+                    onLongClick = onSelect
+                )
+            )
             .hairline()
             .padding(vertical = 12.dp)
     ) {
@@ -420,7 +526,13 @@ private fun GroupRow(
                     color = DgColors.Muted, style = MaterialTheme.typography.bodySmall
                 )
             }
-            if (reordering) {
+            if (selecting) {
+                Icon(
+                    Icons.Default.CheckCircle, null,
+                    tint = if (selected) DgColors.Gold else DgColors.Track,
+                    modifier = Modifier.padding(end = 12.dp)
+                )
+            } else if (reordering) {
                 IconButton(onClick = onMoveUp, enabled = canMoveUp) {
                     Icon(
                         painterResource(R.drawable.ic_up),
@@ -490,13 +602,50 @@ private fun GroupRow(
 }
 
 @Composable
+private fun SelectionBar(
+    count: Int,
+    allSelected: Boolean,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    onEnable: (Boolean) -> Unit,
+    onSkip: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close selection") }
+        Text(
+            "$count selected", Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
+        )
+        TextButton(
+            onClick = onSelectAll,
+            modifier = Modifier.semantics { contentDescription = if (allSelected) "Deselect all groups" else "Select all shown groups" }
+        ) { Text("All") }
+        IconButton(onClick = onDelete) {
+            Icon(Icons.Default.Delete, "Delete $count selected groups", tint = MaterialTheme.colorScheme.error)
+        }
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Default.MoreVert, "More actions for selected groups", tint = DgColors.Secondary)
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Turn on") }, onClick = { menu = false; onEnable(true) })
+                DropdownMenuItem(text = { Text("Turn off") }, onClick = { menu = false; onEnable(false) })
+                DropdownMenuItem(text = { Text("Skip today") }, onClick = { menu = false; onSkip() })
+            }
+        }
+    }
+}
+
+@Composable
 private fun TodaySheet(vm: MainViewModel, is24: Boolean, onDismiss: () -> Unit) {
     val list by vm.today.collectAsStateWithLifecycle()
     val now by rememberMinute()
     val undo = LocalUndo.current
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Text("Today's alarms", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+            Text("Today's alarms", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
             if (list.isEmpty()) Text("Nothing else rings today.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn {
                 items(list, key = { it.alarm.id }) { u ->

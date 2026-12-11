@@ -3,6 +3,7 @@
 package com.daygroups.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -177,7 +178,7 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, d:
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(if (existing == null) "New entry" else "Edit entry") },
+                title = { Text(if (existing == null) "New entry" else "Edit entry", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },

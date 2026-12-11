@@ -351,7 +351,4 @@ object RoutineRepo {
         })
         return newIds.size
     }
-
-    /** No built-in products: a fresh install starts empty. */
-    suspend fun seedIfNeeded() {}
 }

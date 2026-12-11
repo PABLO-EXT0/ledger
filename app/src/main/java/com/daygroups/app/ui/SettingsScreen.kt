@@ -3,6 +3,7 @@
 package com.daygroups.app.ui
 
 import com.daygroups.app.ui.theme.DgColors
+import androidx.compose.ui.semantics.heading
 import com.daygroups.app.domain.Backups
 import com.daygroups.app.alarm.AutoBackup
 import android.net.Uri
@@ -80,6 +81,15 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
             if (conflict) pendingImport = u else vm.importFrom(u, false, toast)
         }
     }
+    val csvExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { u ->
+        if (u != null) vm.exportCsvTo(u, toast)
+    }
+    var csvPreview by remember { mutableStateOf<Pair<String, com.daygroups.app.domain.Csv.Plan>?>(null) }
+    val csvImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) vm.previewCsv(u) { text, plan, err ->
+            if (text != null && plan != null) csvPreview = text to plan else toast(err)
+        }
+    }
     var tick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
     val ok = remember(tick) { listOf(Perms.notifications(ctx), Perms.exact(ctx), Perms.fullScreen(ctx), Perms.battery(ctx)) }
@@ -88,7 +98,7 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { Text("Settings", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
@@ -143,6 +153,14 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
                     NavRow("Import backup") { importer.launch(arrayOf("*/*")) }
                     NavRow("Trash") { nav.navigate("trash") }
                 }
+                Text(
+                    "CSV saves your budget transactions as a spreadsheet file, with accounts and categories by name. Importing a CSV only adds transactions: it shows what it found first, skips lines already in your log, and changes nothing if any line is wrong.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Column {
+                    NavRow("Export transactions (CSV)") { csvExport.launch("ledger-transactions.csv") }
+                    NavRow("Import transactions (CSV)") { csvImporter.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "*/*")) }
+                }
                 AutoBackupRows(vm, tick, toast) { tick++ }
             }
 
@@ -180,6 +198,35 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
                 Toast.makeText(ctx, "Test alarm in 1 minute. Lock your phone and wait.", Toast.LENGTH_LONG).show()
             }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    csvPreview?.let { (text, plan) ->
+        LedgerSheet("Import transactions", { csvPreview = null }) {
+            val body = when {
+                plan.fileError != null -> plan.fileError
+                else -> buildString {
+                    append("${plan.toAdd.size} new transaction${if (plan.toAdd.size == 1) "" else "s"} to add")
+                    append("\n${plan.duplicates} already in your log (skipped)")
+                    if (plan.newCategories.isNotEmpty()) append("\nNew categories: ${plan.newCategories.joinToString(", ")}")
+                    append("\n${plan.rejected.size} rejected line${if (plan.rejected.size == 1) "" else "s"}")
+                    plan.rejected.take(8).forEach { append("\n  Line ${it.row}: ${it.reason}") }
+                    if (plan.rejected.size > 8) append("\n  and ${plan.rejected.size - 8} more")
+                    if (plan.rejected.isNotEmpty()) append("\nFix these lines and import again. Nothing has been changed.")
+                    else if (plan.toAdd.isEmpty()) append("\nNothing to add.")
+                    else append("\nNothing is deleted. Apply adds these transactions.")
+                }
+            }
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = DgColors.Secondary)
+            if (plan.canApply) {
+                PrimaryButton("Add ${plan.toAdd.size} transaction${if (plan.toAdd.size == 1) "" else "s"}") {
+                    csvPreview = null
+                    vm.applyCsv(text, toast)
+                }
+            }
+            TextButton(onClick = { csvPreview = null }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (plan.canApply) "Cancel" else "Close", color = DgColors.Muted)
+            }
         }
     }
 

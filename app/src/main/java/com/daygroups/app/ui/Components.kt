@@ -3,6 +3,8 @@
 package com.daygroups.app.ui
 
 import android.Manifest
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -16,6 +18,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -243,11 +246,11 @@ fun DateDialog(initialEpochDay: Long?, onDismiss: () -> Unit, maxEpochDay: Long?
 fun SectionTitle(text: String, trailing: String? = null, onTrailing: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(text, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), modifier = Modifier.weight(1f))
+            Text(text, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), modifier = Modifier.weight(1f).semantics { heading() })
             if (trailing != null) Text(
                 trailing, style = MaterialTheme.typography.titleLarge.copy(fontSize = 14.sp), color = DgColors.Muted,
                 modifier = if (onTrailing == null) Modifier else
-                    Modifier.clickable(role = Role.Button, onClick = onTrailing).padding(start = 20.dp, top = 16.dp)
+                    Modifier.clickable(role = Role.Button, onClick = onTrailing).heightIn(min = 48.dp).padding(start = 20.dp, top = 16.dp)
             )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.primary)
@@ -261,16 +264,28 @@ fun Modifier.hairline(): Modifier = drawBehind {
 }
 
 /** A list line: at least 56dp tall, ruled underneath, tappable when [onClick] is given. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun RuledRow(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     Row(
         modifier.fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+            .then(
+                when {
+                    onClick != null && onLongClick != null -> Modifier.combinedClickable(
+                        onClickLabel = onClickLabel, onClick = onClick,
+                        onLongClickLabel = onLongClickLabel, onLongClick = onLongClick
+                    )
+                    onClick != null -> Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick)
+                    else -> Modifier
+                }
+            )
             .hairline().heightIn(min = 56.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -474,7 +489,7 @@ fun CompactDayRow(mask: Int, onChange: (Int) -> Unit) {
                     .background(if (selected) DgColors.GoldDim else Color.Transparent)
                     .border(1.dp, if (selected) DgColors.Gold else DgColors.Hairline, CircleShape)
                     .clickable(role = Role.Checkbox) { onChange(mask xor bit) }
-                    .semantics { contentDescription = Fmt.DAY_FULL[i] },
+                    .semantics { contentDescription = Fmt.DAY_FULL[i]; stateDescription = if (selected) "Selected" else "Not selected" },
                 contentAlignment = Alignment.Center
             ) {
                 Text(

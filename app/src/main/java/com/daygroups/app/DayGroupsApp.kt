@@ -21,10 +21,8 @@ class DayGroupsApp : Application() {
         AutoBackup.ensureChannel(this)
         // Seed on first run, and re-arm every alarm whenever the process starts.
         CoroutineScope(Dispatchers.IO).launch {
-            Repo.seedIfNeeded()
             Repo.purgeTrash()
             Repo.afterChange()
-            RoutineRepo.seedIfNeeded() // after the alarms are armed, so it can never hold them up
             BudgetRepo.seedIfNeeded()
         }
     }

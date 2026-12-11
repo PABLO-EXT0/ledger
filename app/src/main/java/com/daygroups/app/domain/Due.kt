@@ -42,10 +42,18 @@ object Due {
     /** Months are answered oldest first, so a second tap on the same one does nothing. */
     fun canAnswer(r: MoneyReminderEntity, month: Int, today: LocalDate): Boolean = pending(r, today).firstOrNull() == month
 
+    /** The one key an occurrence of [reminder] for [month] can ever be posted under. Stable across restarts and restores. */
+    fun key(reminder: Long, month: Int): String = "r$reminder:$month"
+
+    /** Months an auto-posting reminder must post now: due, unanswered, and past 10:00 of their day. Oldest first. */
+    fun autoDue(r: MoneyReminderEntity, now: LocalDateTime): List<Int> =
+        if (!r.autoPost) emptyList()
+        else pending(r, now.toLocalDate()).filter { !date(it, r.dayOfMonth).atTime(HOUR, 0).isAfter(now) }
+
     fun entry(r: MoneyReminderEntity, month: Int, amount: Int, today: LocalDate): EntryEntity = EntryEntity(
         day = (if (month == index(YearMonth.from(today))) today else date(month, r.dayOfMonth)).toEpochDay(),
         account = r.account, type = r.type, amount = amount,
-        category = if (r.type == TX_PAY) r.category else if (r.type == TX_ADD) "Other" else "", note = r.name
+        category = if (r.type == TX_PAY) r.category else if (r.type == TX_ADD) "Other" else "", note = r.name, sourceKey = key(r.id, month)
     )
 
     fun valid(r: MoneyReminderEntity, accounts: List<AccountEntity> = Budget.DEFAULT_ACCOUNTS): Boolean {

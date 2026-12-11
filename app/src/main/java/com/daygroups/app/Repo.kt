@@ -24,6 +24,7 @@ import com.daygroups.app.data.MIGRATION_5_6
 import com.daygroups.app.data.MIGRATION_6_7
 import com.daygroups.app.data.MIGRATION_7_8
 import com.daygroups.app.data.MIGRATION_8_9
+import com.daygroups.app.data.MIGRATION_10_11
 import com.daygroups.app.data.MIGRATION_9_10
 import androidx.room.withTransaction
 import org.json.JSONArray
@@ -128,7 +129,7 @@ object Repo {
     fun init(ctx: Context) {
         if (::db.isInitialized) return
         app = ctx.applicationContext
-        db = Room.databaseBuilder(app, AppDatabase::class.java, "daygroups.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
+        db = Room.databaseBuilder(app, AppDatabase::class.java, "daygroups.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build()
         prefs = app.getSharedPreferences("daygroups", Context.MODE_PRIVATE)
         com.daygroups.app.util.Fmt.currency = prefs.getString("currency", "EGP") ?: "EGP"
     }
@@ -429,8 +430,9 @@ object Repo {
     }
 
     /** Skips every alarm of the group that would still ring today. */
-    suspend fun skipGroupToday(groupId: Long) {
-        val g = dao.group(groupId) ?: return
+    suspend fun skipGroupToday(groupId: Long): Map<Long, Long?> {
+        val g = dao.group(groupId) ?: return emptyMap()
+        val before = dao.alarmsOf(groupId).associate { it.id to it.skipTrigger }
         val now = LocalDateTime.now()
         val groups = dao.groups()
         val sup = Schedule.suppressedDays(groups, exclusiveDays)[g.id] ?: 0
@@ -439,6 +441,14 @@ object Repo {
             val t = Schedule.nextTrigger(g, a, now, sup, override) ?: continue
             if (a.enabled && t.toLocalDate() == now.toLocalDate()) dao.setSkip(a.id, Schedule.epochSecond(t))
         }
+        val after = dao.alarmsOf(groupId).associate { it.id to it.skipTrigger }
+        afterChange()
+        return com.daygroups.app.domain.Restore.changed(before, after)
+    }
+
+    /** Puts back the skip marks that [skipGroupToday] returned. */
+    suspend fun restoreSkips(previous: Map<Long, Long?>) {
+        previous.forEach { (id, t) -> dao.setSkip(id, t) }
         afterChange()
     }
 
@@ -596,7 +606,4 @@ object Repo {
             snoozeMinutes = a.snoozeMinutes
         )
     }
-
-    /** No built-in groups: a fresh install starts empty. */
-    suspend fun seedIfNeeded() {}
 }

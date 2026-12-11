@@ -3,6 +3,7 @@
 package com.daygroups.app.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,7 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -89,6 +92,7 @@ import com.daygroups.app.data.ST_RETIRED
 import com.daygroups.app.domain.Routine
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Fmt
+import com.daygroups.app.util.Search
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +109,8 @@ fun RoutineScreen(vm: RoutineViewModel, nav: NavController) {
     var sort by remember { mutableStateOf(ProductSort.entries.firstOrNull { it.name == Repo.productSort } ?: ProductSort.DAYS) }
     var status by remember { mutableStateOf(StatusFilter.entries.firstOrNull { it.name == Repo.productStatus } ?: StatusFilter.ALL) }
     var category by remember { mutableStateOf(Repo.productCategory) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(Unit) { requestNotif() }
     LaunchedEffect(today) { vm.settle() }
@@ -115,8 +121,18 @@ fun RoutineScreen(vm: RoutineViewModel, nav: NavController) {
         snackbarHost = { SnackbarHost(undo.state) },
         topBar = {
             TopAppBar(
-                title = { Text("Routine", style = MaterialTheme.typography.headlineMedium) },
+                title = { Text("Routine", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() }) },
                 actions = {
+                    IconButton(onClick = {
+                        searching = !searching
+                        if (!searching) query = ""
+                    }) {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = if (searching) "Close product search" else "Search products",
+                            tint = if (searching) MaterialTheme.colorScheme.primary else DgColors.Secondary
+                        )
+                    }
                     IconButton(onClick = { nav.navigate("settings") }) {
                         Icon(painterResource(R.drawable.ic_settings), "Settings", tint = DgColors.Secondary)
                     }
@@ -142,10 +158,25 @@ fun RoutineScreen(vm: RoutineViewModel, nav: NavController) {
         val categories = effective.map { it.category }.filter { it.isNotBlank() }.distinct().sortedBy { it.lowercase() }
         // A remembered category that no product has any more must not hide the whole list.
         val picked = category?.takeIf { it in categories }
-        val listed = remember(effective, sort, picked, status) { Routine.listed(effective, sort, picked, status) }
+        val listed = remember(effective, sort, picked, status, query) {
+            Routine.listed(effective, sort, picked, status).filter { Search.product(it, query) }
+        }
 
+        Column(Modifier.fillMaxSize().padding(pad)) {
+        if (searching) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    LedgerField(query, "Search products", { query = it }, placeholder = "Name or category")
+                }
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Default.Close, "Clear product search", tint = DgColors.Secondary)
+                    }
+                }
+            }
+        }
         LazyColumn(
-            Modifier.fillMaxSize().padding(pad),
+            Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 104.dp)
         ) {
             if (low.isNotEmpty()) item {
@@ -243,9 +274,15 @@ fun RoutineScreen(vm: RoutineViewModel, nav: NavController) {
                         }
                     }
                 }
-                if (listed.isEmpty()) item { Text("No products match these filters.", color = DgColors.Secondary) }
+                if (listed.isEmpty()) item {
+                    Text(
+                        if (query.isNotBlank()) "No products match \"${query.trim()}\"." else "No products match these filters.",
+                        color = DgColors.Secondary
+                    )
+                }
                 items(listed, key = { it.id }) { p -> ProductRow(p) { open(p.id) } }
             }
+        }
         }
     }
 }

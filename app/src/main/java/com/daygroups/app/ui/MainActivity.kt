@@ -50,6 +50,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.daygroups.app.Repo
+import androidx.room.withTransaction
 import com.daygroups.app.data.AlarmEntity
 import com.daygroups.app.data.GroupEntity
 import com.daygroups.app.domain.Schedule
@@ -94,7 +95,9 @@ data class GroupUi(
     val silencedMask: Int,
     val silencedBy: String?,
     val isTodayOverride: Boolean = false,
-    val overriddenTodayBy: String? = null
+    val overriddenTodayBy: String? = null,
+    /** Non-blank alarm labels, used by Home search. */
+    val labels: List<String> = emptyList()
 ) {
     val fullySilenced get() = group.daysMask != 0 && (silencedMask and group.daysMask) == group.daysMask
 }
@@ -141,7 +144,8 @@ private fun buildHome(
             silencedMask = mask,
             silencedBy = why,
             isTodayOverride = isOv,
-            overriddenTodayBy = ovBy
+            overriddenTodayBy = ovBy,
+            labels = list.map { it.label }.filter { it.isNotBlank() }
         )
     }
     return HomeUi(ui, ui.count { it.group.enabled && !it.fullySilenced })
@@ -275,6 +279,69 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }.getOrDefault(false)
             onResult(hasConflict)
+        }
+    }
+
+    fun exportCsvTo(uri: Uri, done: (String) -> Unit) = io({ "Export failed: ${it.message}" }, {
+        val dao = Repo.database.budget()
+        val entries = dao.entries()
+        val csv = com.daygroups.app.domain.Csv.export(entries, dao.accounts())
+        // A byte order mark helps Excel read non-English notes.
+        getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use { it.write(("\uFEFF" + csv).toByteArray()) }
+        "Saved ${entries.size} transactions (CSV)"
+    }, done)
+
+    private suspend fun csvPlan(text: String): com.daygroups.app.domain.Csv.Plan {
+        val dao = Repo.database.budget()
+        return com.daygroups.app.domain.Csv.plan(
+            text, dao.accounts(), dao.entries(), dao.categories().map { it.name }.filter { it.isNotEmpty() }, LocalDate.now()
+        )
+    }
+
+    /** Reads and checks the file; writes nothing. */
+    fun previewCsv(uri: Uri, done: (String?, com.daygroups.app.domain.Csv.Plan?, String) -> Unit) {
+        viewModelScope.launch {
+            val r = runCatching {
+                withContext(Dispatchers.IO) {
+                    val bytes = getApplication<Application>().contentResolver.openInputStream(uri)!!.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            require(out.size() <= 20_000_000) { "The file is too large" }
+                        }
+                        out.toByteArray()
+                    }
+                    val text = String(bytes, Charsets.UTF_8)
+                    text to csvPlan(text)
+                }
+            }
+            r.onSuccess { done(it.first, it.second, "") }.onFailure { done(null, null, "Could not read that file: ${it.message}") }
+        }
+    }
+
+    /** Checks again against the data as it is now, then adds everything in one transaction or nothing at all. Never deletes. */
+    fun applyCsv(text: String, done: (String) -> Unit) {
+        viewModelScope.launch {
+            val msg = runCatching {
+                withContext(Dispatchers.IO) {
+                    val db = Repo.database
+                    val n = db.withTransaction {
+                        val plan = csvPlan(text)
+                        check(plan.canApply) { "The data changed since the preview. Nothing was imported" }
+                        val dao = db.budget()
+                        plan.newCategories.forEach { dao.addCategory(com.daygroups.app.data.CategoryEntity(it)) }
+                        plan.toAdd.forEach { dao.insert(it) }
+                        plan.toAdd.size
+                    }
+                    com.daygroups.app.alarm.BudgetAlerts.post(Repo.context)
+                    com.daygroups.app.widget.TodayWidget.update(Repo.context)
+                    "Imported $n transaction${if (n == 1) "" else "s"}"
+                }
+            }.getOrElse { "Import failed: ${it.message}. Nothing was changed" }
+            done(msg)
         }
     }
 

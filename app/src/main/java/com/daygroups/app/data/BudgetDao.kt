@@ -19,6 +19,9 @@ interface BudgetDao {
     @Query("SELECT * FROM budget_entries ORDER BY id")
     suspend fun entries(): List<EntryEntity>
 
+    @Query("SELECT COUNT(*) FROM budget_entries WHERE sourceKey = :key")
+    suspend fun countKey(key: String): Int
+
     @Query("SELECT * FROM budget_entries WHERE id = :id")
     suspend fun entry(id: Long): EntryEntity?
 
