@@ -323,7 +323,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
             }
             item {
                 Column {
-                    SectionTitle("Accounts", "+ Manage") { nav.navigate("accounts") }
+                    SectionTitle("Accounts", "+ Manage", onTrailing = { nav.navigate("accounts") })
                     shownAccounts.forEach { acc ->
                         val m = money[acc.id] ?: Money(0L, 0L)
                         val salary = d.entries.firstOrNull { it.account == acc.id && it.type == TX_SALARY }

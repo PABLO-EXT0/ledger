@@ -220,7 +220,7 @@ fun TimerScreen(nav: NavController? = null, openNew: Boolean = false, onOpenNewH
             }
             if (presets.isNotEmpty()) {
                 item(key = "saved") {
-                    SectionTitle("Saved", if (editing) "Done" else "Edit") { editing = !editing }
+                    SectionTitle("Saved", if (editing) "Done" else "Edit", onTrailing = { editing = !editing })
                 }
                 items(presets, key = { "p${it.seconds}:${it.name}" }) { p ->
                     RuledRow(
