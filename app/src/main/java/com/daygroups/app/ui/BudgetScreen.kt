@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.R
+import com.daygroups.app.Repo
 import com.daygroups.app.data.AccountEntity
 import com.daygroups.app.data.EntryEntity
 import com.daygroups.app.data.MoneyReminderEntity
@@ -116,6 +117,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
     var filterCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var filterDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var pickingDay by remember { mutableStateOf(false) }
+    var hidden by remember { mutableStateOf(Repo.budgetHidden) }
 
     val month = YearMonth.from(today).minusMonths(back.toLong())
     val routineRestock = remember(routineData, routineToday) {
@@ -185,6 +187,15 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                 },
                 actions = {
                     IconButton(onClick = {
+                        hidden = !hidden
+                        Repo.budgetHidden = hidden
+                    }) {
+                        Text(
+                            if (hidden) "🙈" else "👁",
+                            modifier = Modifier.semantics { contentDescription = if (hidden) "Show amounts" else "Hide amounts" }
+                        )
+                    }
+                    IconButton(onClick = {
                         val opening = !searching
                         searching = opening
                         if (!opening) {
@@ -251,7 +262,9 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                 Column(Modifier.padding(top = 8.dp)) {
                     Text("Total balance, ${Fmt.currency}", style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary)
                     Text(
-                        Fmt.money(totalBalance), style = MaterialTheme.typography.displayMedium,
+                        Fmt.masked(Fmt.money(totalBalance), hidden),
+                        modifier = Modifier.amountDesc(hidden, Fmt.masked(Fmt.money(totalBalance), hidden)),
+                        style = MaterialTheme.typography.displayMedium,
                         color = if (totalBalance < 0) DgColors.Error else MaterialTheme.colorScheme.primary
                     )
                     FlowRow(
@@ -259,16 +272,18 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text("Invested ${Fmt.money(totalInvested)}", style = MaterialTheme.typography.bodyMedium, color = DgColors.Secondary)
+                        Text("Invested ${Fmt.masked(Fmt.money(totalInvested), hidden)}", Modifier.amountDesc(hidden, "Invested ${Fmt.masked(Fmt.money(totalInvested), hidden)}"), style = MaterialTheme.typography.bodyMedium, color = DgColors.Secondary)
                         Text("·", style = MaterialTheme.typography.bodyMedium, color = DgColors.Muted)
                         Text(
-                            "Upcoming ${Fmt.money(upcomingTotal)}",
+                            "Upcoming ${Fmt.masked(Fmt.money(upcomingTotal), hidden)}",
+                            modifier = Modifier.amountDesc(hidden, "Upcoming ${Fmt.masked(Fmt.money(upcomingTotal), hidden)}"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (upcomingTotal > 0) DgColors.Warn else DgColors.Secondary
                         )
                         Text("·", style = MaterialTheme.typography.bodyMedium, color = DgColors.Muted)
                         Text(
-                            "Free ${Fmt.money(freeToSpend)}",
+                            "Free ${Fmt.masked(Fmt.money(freeToSpend), hidden)}",
+                            modifier = Modifier.amountDesc(hidden, "Free ${Fmt.masked(Fmt.money(freeToSpend), hidden)}"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (freeToSpend >= 0) DgColors.Sage else DgColors.Error
                         )
@@ -285,8 +300,10 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                         RuledRow {
                             Column(Modifier.weight(1f)) {
                                 Text(r.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val dueText = "${Fmt.masked(Fmt.cur(r.amount), hidden)} · ${Budget.accountName(r.account, d.accounts)} · due $on$more"
                                 Text(
-                                    "${Fmt.cur(r.amount)} · ${Budget.accountName(r.account, d.accounts)} · due $on$more",
+                                    dueText,
+                                    Modifier.amountDesc(hidden, dueText),
                                     style = MaterialTheme.typography.bodySmall, color = DgColors.Warn
                                 )
                             }
@@ -313,7 +330,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                         val m = money[acc.id] ?: Money(0L, 0L)
                         val salary = d.entries.firstOrNull { it.account == acc.id && it.type == TX_SALARY }
                         val sub = listOfNotNull(
-                            if (m.invested > 0) "Invested ${Fmt.money(m.invested)}" else null,
+                            if (m.invested > 0) "Invested ${Fmt.masked(Fmt.money(m.invested), hidden)}" else null,
                             salary?.let { "Salary landed ${shortDay(it.day, today)}" }
                         ).joinToString(" · ")
                         val active = filterAccountId == acc.id
@@ -335,9 +352,9 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = DgColors.Muted)
+                                if (sub.isNotEmpty()) Text(sub, Modifier.amountDesc(hidden, sub), style = MaterialTheme.typography.bodySmall, color = DgColors.Muted)
                             }
-                            Figure(Fmt.money(m.balance), if (m.balance < 0) DgColors.Error else DgColors.Text)
+                            Figure(Fmt.money(m.balance), hidden, if (m.balance < 0) DgColors.Error else DgColors.Text)
                         }
                     }
                 }
@@ -353,14 +370,14 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                         IconButton(onClick = { back-- }, enabled = back > 0) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
                     }
                     val c = remember(d.entries, month, today) { Budget.compare(d.entries, month, today) }
-                    MoneyRow("Spent", c.spent)
-                    if (back == 0) MoneyRow("Spent today", remember(d.entries, today) { Budget.spentOn(d.entries, today) })
+                    MoneyRow("Spent", c.spent, hidden)
+                    if (back == 0) MoneyRow("Spent today", remember(d.entries, today) { Budget.spentOn(d.entries, today) }, hidden)
                     if (c.lastTotal > 0) {
                         val before = monthName(month.minusMonths(1))
-                        if (back == 0) MoneyRow("By this day in $before", c.sameDays)
-                        MoneyRow("$before total", c.lastTotal)
+                        if (back == 0) MoneyRow("By this day in $before", c.sameDays, hidden)
+                        MoneyRow("$before total", c.lastTotal, hidden)
                     }
-                    MoneyRow("Salary", Budget.salary(d.entries, month))
+                    MoneyRow("Salary", Budget.salary(d.entries, month), hidden)
                 }
             }
             item {
@@ -372,7 +389,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                 }
                 val totalLimit = limits.firstOrNull { it.name == Budget.TOTAL }?.monthLimit ?: 0
                 val dailyLeftText = if (back == 0 && totalLimit > 0) {
-                    Budget.dailyBudgetLeft(totalSpent, totalLimit, today)?.let { "${Fmt.cur(it.toInt())}/day left" }
+                    Budget.dailyBudgetLeft(totalSpent, totalLimit, today)?.let { Fmt.masked("${Fmt.cur(it.toInt())}/day left", hidden) }
                 } else null
                 val marker = if (back == 0) today.dayOfMonth.toFloat() / month.lengthOfMonth() else null
                 val limitedNames = remember(limits) { limits.map { it.name }.toSet() }
@@ -417,8 +434,10 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                                         Modifier.weight(1f),
                                         color = if (active) DgColors.Gold else DgColors.Text
                                     )
+                                    val limitText = Fmt.masked("${Fmt.money(s)} of ${Fmt.money(c.monthLimit.toLong())}", hidden)
                                     Text(
-                                        "${Fmt.money(s)} of ${Fmt.money(c.monthLimit.toLong())}",
+                                        limitText,
+                                        Modifier.amountDesc(hidden, limitText),
                                         color = if (color == DgColors.Error || color == DgColors.Warn) color else DgColors.Secondary
                                     )
                                 }
@@ -440,7 +459,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                                 Modifier.weight(1f),
                                 color = if (active) DgColors.Gold else DgColors.Text
                             )
-                            Figure(Fmt.money(amount), if (active) DgColors.Gold else DgColors.Secondary)
+                            Figure(Fmt.money(amount), hidden, if (active) DgColors.Gold else DgColors.Secondary)
                         }
                     }
                     LinkRow("Categories and limits") { nav.navigate("categories") }
@@ -469,7 +488,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                                 }
                             }
                         }
-                        "${filtered.size} · ${Fmt.money(sum)}"
+                        "${filtered.size} · ${Fmt.masked(Fmt.money(sum), hidden)}"
                     }
                 }
                 Column {
@@ -547,12 +566,12 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                 item(key = "day$day") {
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp).hairline(), verticalAlignment = Alignment.Bottom) {
                         Text(Fmt.dayHeader(day, today), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = DgColors.Text)
-                        if (spentThatDay > 0) Text(Fmt.money(spentThatDay), style = MaterialTheme.typography.titleSmall, color = DgColors.Secondary)
+                        if (spentThatDay > 0) Text(Fmt.masked(Fmt.money(spentThatDay), hidden), Modifier.amountDesc(hidden, Fmt.masked(Fmt.money(spentThatDay), hidden)), style = MaterialTheme.typography.titleSmall, color = DgColors.Secondary)
                     }
                 }
                 items(list, key = { it.id }) { e ->
                     EntryRow(
-                        e, d.accounts, today,
+                        e, d.accounts, today, hidden,
                         selecting = selection.active,
                         selected = e.id in selection,
                         onLongClick = { sel = selection.add(e.id) }
@@ -615,20 +634,26 @@ private fun LinkRow(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Figure(text: String, color: Color = DgColors.Text) =
-    Text(text, color = color, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp))
+private fun Figure(text: String, hidden: Boolean, color: Color = DgColors.Text) {
+    val shown = Fmt.masked(text, hidden)
+    Text(shown, Modifier.amountDesc(hidden, shown), color = color, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp))
+}
+
+/** Screen readers hear "Amount hidden" instead of the dots while amounts are masked. */
+private fun Modifier.amountDesc(hidden: Boolean, shown: String): Modifier =
+    if (!hidden) this else semantics { contentDescription = shown.replace(Fmt.masked("", true), Fmt.HIDDEN_DESC) }
 
 @Composable
-private fun MoneyRow(label: String, amount: Long) {
+private fun MoneyRow(label: String, amount: Long, hidden: Boolean) {
     RuledRow {
         Text(label, Modifier.weight(1f), color = DgColors.Secondary)
-        Figure(Fmt.money(amount))
+        Figure(Fmt.money(amount), hidden)
     }
 }
 
 @Composable
 private fun EntryRow(
-    e: EntryEntity, accounts: List<AccountEntity>, today: LocalDate,
+    e: EntryEntity, accounts: List<AccountEntity>, today: LocalDate, hidden: Boolean,
     selecting: Boolean, selected: Boolean, onLongClick: () -> Unit, onClick: () -> Unit
 ) {
     val account = Budget.accountName(e.account, accounts)
@@ -666,6 +691,6 @@ private fun EntryRow(
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = DgColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Figure(sign + Fmt.money(e.amount.toLong()), figureColor)
+        Figure(sign + Fmt.money(e.amount.toLong()), hidden, figureColor)
     }
 }
