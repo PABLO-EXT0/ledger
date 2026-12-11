@@ -3,6 +3,7 @@
 package com.daygroups.app.ui
 
 import com.daygroups.app.ui.theme.DgColors
+import androidx.compose.ui.semantics.heading
 import com.daygroups.app.domain.Backups
 import com.daygroups.app.alarm.AutoBackup
 import android.net.Uri
@@ -97,7 +98,7 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { Text("Settings", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },

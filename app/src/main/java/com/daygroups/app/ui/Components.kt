@@ -3,6 +3,8 @@
 package com.daygroups.app.ui
 
 import android.Manifest
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -244,11 +246,11 @@ fun DateDialog(initialEpochDay: Long?, onDismiss: () -> Unit, maxEpochDay: Long?
 fun SectionTitle(text: String, trailing: String? = null, onTrailing: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(text, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), modifier = Modifier.weight(1f))
+            Text(text, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), modifier = Modifier.weight(1f).semantics { heading() })
             if (trailing != null) Text(
                 trailing, style = MaterialTheme.typography.titleLarge.copy(fontSize = 14.sp), color = DgColors.Muted,
                 modifier = if (onTrailing == null) Modifier else
-                    Modifier.clickable(role = Role.Button, onClick = onTrailing).padding(start = 20.dp, top = 16.dp)
+                    Modifier.clickable(role = Role.Button, onClick = onTrailing).heightIn(min = 48.dp).padding(start = 20.dp, top = 16.dp)
             )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.primary)
@@ -487,7 +489,7 @@ fun CompactDayRow(mask: Int, onChange: (Int) -> Unit) {
                     .background(if (selected) DgColors.GoldDim else Color.Transparent)
                     .border(1.dp, if (selected) DgColors.Gold else DgColors.Hairline, CircleShape)
                     .clickable(role = Role.Checkbox) { onChange(mask xor bit) }
-                    .semantics { contentDescription = Fmt.DAY_FULL[i] },
+                    .semantics { contentDescription = Fmt.DAY_FULL[i]; stateDescription = if (selected) "Selected" else "Not selected" },
                 contentAlignment = Alignment.Center
             ) {
                 Text(

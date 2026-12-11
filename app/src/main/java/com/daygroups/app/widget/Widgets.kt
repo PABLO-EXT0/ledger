@@ -65,6 +65,7 @@ class DayGroupsWidget : AppWidgetProvider() {
             val open = PendingIntent.getActivity(ctx, 1, Intent(ctx, MainActivity::class.java), flags)
             val views = RemoteViews(ctx.packageName, R.layout.widget_day_groups)
             views.setTextViewText(R.id.widget_active, Repo.activeNames() ?: "All groups off")
+            views.setContentDescription(R.id.widget_root, "Ledger day groups. Active: ${Repo.activeNames() ?: "all groups off"}. Tap to switch to the next group.")
             views.setOnClickPendingIntent(R.id.widget_root, cycle)
             views.setOnClickPendingIntent(R.id.widget_title, open)
             ids.forEach { mgr.updateAppWidget(it, views) }
@@ -146,6 +147,8 @@ class TodayWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.today_alarm_time, alarmTime)
             views.setTextViewText(R.id.today_alarm_label, alarmLabel)
             views.setTextViewText(R.id.today_routine_progress, routineText)
+            views.setContentDescription(R.id.today_alarm_row, "Next alarm: $alarmTime $alarmLabel. Opens alarms.")
+            views.setContentDescription(R.id.today_routine_row, "Routine progress: $routineText. Opens routine.")
             views.setOnClickPendingIntent(R.id.today_alarm_row, openAlarm)
             views.setOnClickPendingIntent(R.id.today_routine_row, openRoutine)
             views.setOnClickPendingIntent(R.id.today_add_expense, addExpense)

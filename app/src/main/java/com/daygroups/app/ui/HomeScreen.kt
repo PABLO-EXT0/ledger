@@ -645,7 +645,7 @@ private fun TodaySheet(vm: MainViewModel, is24: Boolean, onDismiss: () -> Unit) 
     val undo = LocalUndo.current
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Text("Today's alarms", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+            Text("Today's alarms", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
             if (list.isEmpty()) Text("Nothing else rings today.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn {
                 items(list, key = { it.alarm.id }) { u ->

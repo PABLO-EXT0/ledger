@@ -3,7 +3,12 @@
 package com.daygroups.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,7 +80,7 @@ fun RemindersScreen(vm: BudgetViewModel, nav: NavController) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Salary and bills") },
+                title = { Text("Salary and bills", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
@@ -321,7 +326,9 @@ private fun ReminderSheet(
         }
 
         Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Switch) { autoPost = !autoPost },
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics(mergeDescendants = true) { stateDescription = if (autoPost) "On" else "Off" }
+                .clickable(role = Role.Switch) { autoPost = !autoPost },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
@@ -353,6 +360,8 @@ private fun ReminderSegment(
             .clip(RoundedCornerShape(10.dp))
             .background(if (active) activeBg else Color.Transparent)
             .clickable(role = Role.Tab, onClick = onClick)
+            .semantics { selected = active }
+            .heightIn(min = 48.dp)
             .padding(vertical = 10.dp, horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {

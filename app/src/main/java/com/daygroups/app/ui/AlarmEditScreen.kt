@@ -3,6 +3,8 @@
 package com.daygroups.app.ui
 
 import android.text.format.DateFormat
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,7 +89,7 @@ fun AlarmEditScreen(vm: MainViewModel, nav: NavController, groupId: Long, alarmI
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(if (alarmId == 0L) "Add alarm" else "Edit alarm") },
+                title = { Text(if (alarmId == 0L) "Add alarm" else "Edit alarm", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },

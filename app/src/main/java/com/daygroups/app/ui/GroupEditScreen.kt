@@ -3,6 +3,8 @@
 package com.daygroups.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -54,7 +56,7 @@ fun GroupEditScreen(vm: MainViewModel, nav: NavController, groupId: Long) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(if (groupId == 0L) "New group" else "Edit group") },
+                title = { Text(if (groupId == 0L) "New group" else "Edit group", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },

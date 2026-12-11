@@ -3,6 +3,7 @@
 package com.daygroups.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.semantics.heading
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -152,7 +153,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
                 navigationIcon = {
                     IconButton(onClick = { sel = Selection() }) { Icon(Icons.Default.Close, "Close selection") }
                 },
-                title = { Text("${selection.count} selected", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("${selection.count} selected", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }) },
                 actions = {
                     TextButton(
                         onClick = { sel = if (selection.allSelected(visibleIds)) Selection() else selection.selectAll(visibleIds) },
@@ -178,7 +179,7 @@ fun BudgetScreen(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavControl
             ) else TopAppBar(
                 title = {
                     Column {
-                        Text("Budget", style = MaterialTheme.typography.headlineMedium)
+                        Text("Budget", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                         Text(monthTitle(month), style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary)
                     }
                 },

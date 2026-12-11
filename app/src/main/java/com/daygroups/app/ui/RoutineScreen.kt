@@ -3,6 +3,7 @@
 package com.daygroups.app.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -120,7 +121,7 @@ fun RoutineScreen(vm: RoutineViewModel, nav: NavController) {
         snackbarHost = { SnackbarHost(undo.state) },
         topBar = {
             TopAppBar(
-                title = { Text("Routine", style = MaterialTheme.typography.headlineMedium) },
+                title = { Text("Routine", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() }) },
                 actions = {
                     IconButton(onClick = {
                         searching = !searching
