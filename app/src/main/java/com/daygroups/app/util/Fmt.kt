@@ -28,6 +28,12 @@ object Fmt {
 
     fun money(amount: Long): String = "%,d".format(amount)
 
+    /** Accessibility text for a masked amount. */
+    const val HIDDEN_DESC = "Amount hidden"
+
+    /** The text, or dots when the amount is hidden. */
+    fun masked(text: String, hidden: Boolean): String = if (hidden) "••••" else text
+
     val CURRENCIES = listOf("EGP", "USD", "EUR", "GBP", "SAR", "AED", "KWD", "QAR", "TRY", "INR", "JPY", "CNY", "CAD", "AUD")
 
     /** Label only, no conversion. Repo sets it from the saved preference at startup. */

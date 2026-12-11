@@ -83,6 +83,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -243,14 +244,15 @@ fun DateDialog(initialEpochDay: Long?, onDismiss: () -> Unit, maxEpochDay: Long?
 
 /** Section heading underlined in gold, with an optional figure on the right. */
 @Composable
-fun SectionTitle(text: String, trailing: String? = null, onTrailing: (() -> Unit)? = null) {
+fun SectionTitle(text: String, trailing: String? = null, onTrailing: (() -> Unit)? = null, trailingDescription: String? = null) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(text, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), modifier = Modifier.weight(1f).semantics { heading() })
             if (trailing != null) Text(
                 trailing, style = MaterialTheme.typography.titleLarge.copy(fontSize = 14.sp), color = DgColors.Muted,
-                modifier = if (onTrailing == null) Modifier else
-                    Modifier.clickable(role = Role.Button, onClick = onTrailing).heightIn(min = 48.dp).padding(start = 20.dp, top = 16.dp)
+                modifier = (if (onTrailing == null) Modifier else
+                    Modifier.clickable(role = Role.Button, onClick = onTrailing).heightIn(min = 48.dp).padding(start = 20.dp, top = 16.dp))
+                    .then(if (trailingDescription == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = trailingDescription })
             )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.primary)
