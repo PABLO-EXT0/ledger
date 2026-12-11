@@ -74,6 +74,11 @@ object Repo {
         get() = prefs.getBoolean("seeded_budget", false)
         set(v) { prefs.edit().putBoolean("seeded_budget", v).apply() }
 
+    /** Budget amounts are shown as dots while true. */
+    var budgetHidden: Boolean
+        get() = prefs.getBoolean("budget_hidden", false)
+        set(v) { prefs.edit().putBoolean("budget_hidden", v).apply() }
+
     /** Account the last medicine purchase was paid from, -1 = not logged in the budget. */
     var boughtAccount: Int
         get() = prefs.getInt("bought_account", -1)
