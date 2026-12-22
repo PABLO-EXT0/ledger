@@ -2,6 +2,7 @@ package com.daygroups.app.alarm
 
 import android.annotation.SuppressLint
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -32,6 +33,7 @@ object Reminders {
     const val ACTION_STOCK = "com.daygroups.app.ROUTINE_STOCK"
     const val ACTION_MONEY = "com.daygroups.app.MONEY_CHECK"
     const val ACTION_BACKUP = "com.daygroups.app.AUTO_BACKUP"
+    const val ACTION_DAY = "com.daygroups.app.DAY_ROLLOVER"
     const val ACTION_ALL_DONE = "com.daygroups.app.ROUTINE_ALL_DONE"
     const val ACTION_UNDO_DONE = "com.daygroups.app.ROUTINE_UNDO_DONE"
     const val EXTRA_IDS = "ids"
@@ -65,6 +67,16 @@ object Reminders {
         arm(ctx, intent(ctx, ACTION_STOCK, "stock"), STOCK_CHECK)
         arm(ctx, intent(ctx, ACTION_MONEY, "money"), Due.HOUR * 60)
         arm(ctx, intent(ctx, ACTION_BACKUP, "backup"), if (Repo.backupFolder != null) Backups.TIME else null)
+        // The widget's "tomorrow" and counts change at midnight and when the routine day turns.
+        armRefresh(ctx, 0)
+        armRefresh(ctx, Routine.DAY_START_HOUR)
+    }
+
+    /** Does not wake the phone: it runs when the phone is next awake, which is when the widget can be seen. */
+    private fun armRefresh(ctx: Context, hour: Int) {
+        val op = PendingIntent.getBroadcast(ctx, 0, intent(ctx, ACTION_DAY, "day/$hour"), FLAGS)
+        val next = Schedule.epochSecond(Routine.nextAt(hour * 60, LocalDateTime.now())) * 1000
+        ctx.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, next, op)
     }
 
     /** Returns the epoch ms armed, 0 if [minutes] is null and the reminder was cancelled. */
@@ -112,8 +124,31 @@ object Reminders {
 
     fun cancelSlot(ctx: Context, slot: Int) = NotificationManagerCompat.from(ctx).cancel(TAG_SLOT, slot)
 
+    /** Brings shown notices up to date after ticks, stock or products changed. Never alerts again. */
+    suspend fun refresh(ctx: Context) {
+        val shown = ctx.getSystemService(NotificationManager::class.java).activeNotifications
+            .filter { it.tag == TAG_SLOT || it.tag == TAG_LOW }
+        if (shown.isEmpty()) return
+        val day = RoutineRepo.today()
+        val dao = Repo.database.routine()
+        val products = dao.products()
+        val logs = dao.logsOn(day.toEpochDay())
+        val nm = NotificationManagerCompat.from(ctx)
+        for (n in shown) {
+            if (n.tag == TAG_LOW) {
+                val p = products.find { it.id.toInt() == n.id }
+                if (p == null || !Routine.isLow(Routine.effective(p, logs))) nm.cancel(TAG_LOW, n.id)
+            } else {
+                val due = Routine.pending(products, logs, n.id, day)
+                val text = n.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+                if (due.isEmpty()) cancelSlot(ctx, n.id)
+                else if (text != due.joinToString(", ") { it.name }) showSlot(ctx, n.id, alert = false)
+            }
+        }
+    }
+
     /** Shows what [slot] still asks for today; removes the notification when that is nothing. */
-    suspend fun showSlot(ctx: Context, slot: Int) {
+    suspend fun showSlot(ctx: Context, slot: Int, alert: Boolean = true) {
         RoutineRepo.settle()
         val day = RoutineRepo.today()
         val dao = Repo.database.routine()
@@ -126,6 +161,7 @@ object Reminders {
         post(
             ctx, TAG_SLOT, slot,
             builder(ctx, "${Fmt.SLOT_NAMES[slot]} routine", due.joinToString(", ") { it.name })
+                .setOnlyAlertOnce(!alert)
                 .addAction(0, "All done", PendingIntent.getBroadcast(ctx, 0, done, FLAGS))
         )
     }
@@ -178,7 +214,8 @@ class ReminderReceiver : BroadcastReceiver() {
                         Reminders.showSlot(context, slot)
                         Repo.afterChange() // arms tomorrow's
                     }
-                    Reminders.ACTION_STOCK, Reminders.ACTION_MONEY, Reminders.ACTION_BACKUP -> Repo.afterChange()
+                    Reminders.ACTION_STOCK, Reminders.ACTION_MONEY, Reminders.ACTION_BACKUP, Reminders.ACTION_DAY,
+                    DayAlarmRunner.ACTION_SWEEP -> Repo.afterChange()
                     MoneyDue.ACTION_LOG -> MoneyDue.log(context, intent)
                     Reminders.ACTION_ALL_DONE -> if (slot in 0..2) {
                         val day = intent.getLongExtra(Reminders.EXTRA_DAY, -1L)

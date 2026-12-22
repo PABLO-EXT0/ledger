@@ -91,8 +91,6 @@ private fun ProductForm(
 ) {
     val ctx = LocalContext.current
     val isNew = stored.id == 0L
-    val initialDays = if (isNew) "" else Routine.packDays(stored).toString()
-
     var name by remember { mutableStateOf(stored.name) }
     var category by remember { mutableStateOf(stored.category) }
     var price by remember(stored.price) { mutableStateOf(if (isNew) "" else stored.price.toString()) }
@@ -102,9 +100,12 @@ private fun ProductForm(
     var shower by remember { mutableIntStateOf(stored.showerDays) }
     var night by remember { mutableIntStateOf(stored.nightDays) }
     var timerSeconds by remember { mutableIntStateOf(stored.timerSeconds) }
-    // Keyed on the stored values, not on [initialDays]: editing the schedule must not reset what was typed.
-    var days by remember(stored.usesPerPack) { mutableStateOf(initialDays) }
-    val shownDays = remember(stored.usesPerPack) { initialDays }
+    // Keyed on the stored value: editing the schedule must not reset what was typed.
+    var typedDays by remember(stored.usesPerPack) { mutableStateOf<String?>(null) }
+    // Until something is typed, the field follows the schedule being edited: the pack keeps its number of uses.
+    val shownDays = if (isNew) "" else
+        Routine.packDays(stored.copy(morningDays = morning, showerDays = shower, nightDays = night)).toString()
+    val days = typedDays ?: shownDays
     var spares by remember(stored.spares) { mutableStateOf(stored.spares.toString()) }
     var optional by remember { mutableStateOf(stored.optional) }
     var restock by remember { mutableStateOf(stored.restock) }
@@ -230,7 +231,7 @@ private fun ProductForm(
         }
 
         SettingsSection("Packs") {
-            LedgerNumberField(days, "One pack lasts (days)", 4) { days = it }
+            LedgerNumberField(days, "One pack lasts (days)", 4) { typedDays = it }
             if (!daysValid) Text("Enter at least 1 day.", color = DgColors.Error)
             LedgerNumberField(spares, "Spare packs", 3) { spares = it }
             Toggle("Optional", "Never counts against progress; uses stock only when ticked.", optional) { optional = it }
@@ -323,6 +324,11 @@ internal fun PurchaseSheet(product: ProductEntity, vm: RoutineViewModel, onDismi
     var each by remember { mutableStateOf(product.price.toString()) }
     var paid by remember { mutableIntStateOf(Repo.boughtAccount) }
     var budgetCategory by remember { mutableStateOf(Budget.HEALTH) }
+
+    // The remembered account may be archived or gone; wait for the real list before judging.
+    LaunchedEffect(accounts) {
+        if (accounts.isNotEmpty() && activeAccounts.none { it.id == paid }) paid = -1
+    }
 
     LaunchedEffect(budgetCategories) {
         if (budgetCategory !in budgetCategories) {

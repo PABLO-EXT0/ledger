@@ -21,8 +21,15 @@ class UpdateFeedTest {
         assertThrows(Exception::class.java) { UpdateFeed.parse("{}") }
         assertThrows(Exception::class.java) { UpdateFeed.parse(json(5).replace(h, "zz")) }
     }
-    @Test fun hostMustMatch() {
-        assertTrue(UpdateFeed.sameHost("https://github.com/a/latest.json", "https://github.com/b/x.apk"))
-        assertFalse(UpdateFeed.sameHost("https://github.com/a/latest.json", "https://evil.example/x.apk"))
+    @Test fun apkMustComeFromTheSameReleasesOverHttps() {
+        val feed = "https://github.com/PABLO-EXT0/ledger/releases/latest/download/latest.json"
+        fun ok(apk: String) = UpdateFeed.trusted(feed, apk)
+        // The exact form release.yml writes.
+        assertTrue(ok("https://github.com/PABLO-EXT0/ledger/releases/latest/download/Ledger-android.apk"))
+        assertTrue(ok("https://github.com/pablo-ext0/Ledger/releases/latest/download/Ledger-android.apk"))
+        assertFalse(ok("http://github.com/PABLO-EXT0/ledger/releases/latest/download/Ledger-android.apk"))
+        assertFalse(ok("https://evil.example/PABLO-EXT0/ledger/releases/x.apk"))
+        assertFalse(ok("https://github.com/someone/ledger/releases/latest/download/x.apk"))
+        assertFalse(ok("https://github.com/PABLO-EXT0/ledger/releases/../../../other/x.apk"))
     }
 }

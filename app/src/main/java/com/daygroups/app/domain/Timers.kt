@@ -29,17 +29,32 @@ data class Preset(val seconds: Int, val name: String = "")
 object Timers {
     private const val MAX_SECONDS = 99 * 3600 + 59 * 60 + 59
     private const val RING_GRACE = 3_600_000L
+    /** Smaller differences between the wall clock and the time since boot are noise. */
+    const val CLOCK_SLACK = 2_000L
+
+    /** How far the wall clock jumped, from the old and new "wall minus time since boot"; null old = unknown. */
+    fun clockShift(old: Long?, new: Long): Long =
+        if (old == null || (new - old) in -(CLOCK_SLACK - 1)..(CLOCK_SLACK - 1)) 0 else new - old
+
+    /** Running timers keep the time they had left after the clock moved by [ms]. */
+    fun shift(timers: List<Timer>, ms: Long) = timers.map { if (it.paused) it else it.copy(end = it.end + ms) }
+
+    /** The saved timers with [p] back among them. */
+    fun addPreset(presets: List<Preset>, p: Preset) = (presets + p).distinct().sortedBy { it.seconds }
 
     private fun encode(s: String) = URLEncoder.encode(s, "UTF-8")
     private fun decode(s: String) = URLDecoder.decode(s, "UTF-8")
 
     /** "id,end[,total,left,name];..." — two fields is what older builds wrote. */
-    fun parse(s: String): List<Timer> = s.split(';').filter { it.isNotEmpty() }.map {
-        val f = it.split(',')
-        Timer(
-            f[0].toLong(), f[1].toLong(), f.getOrNull(2)?.toLong() ?: 0, f.getOrNull(3)?.toLong() ?: 0,
-            decode(f.getOrElse(4) { "" })
-        )
+    fun parse(s: String): List<Timer> = s.split(';').filter { it.isNotEmpty() }.mapNotNull {
+        // A damaged entry is dropped rather than taking the others (and the app) down with it.
+        runCatching {
+            val f = it.split(',')
+            Timer(
+                f[0].toLong(), f[1].toLong(), f.getOrNull(2)?.toLong() ?: 0, f.getOrNull(3)?.toLong() ?: 0,
+                decode(f.getOrElse(4) { "" })
+            )
+        }.getOrNull()
     }
 
     fun format(timers: List<Timer>) = timers.joinToString(";") { "${it.id},${it.end},${it.total},${it.left},${encode(it.name)}" }

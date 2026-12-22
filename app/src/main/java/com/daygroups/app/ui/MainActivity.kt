@@ -69,6 +69,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.room.Update
 import androidx.room.withTransaction
+import com.daygroups.app.DayGroupsApp
 import com.daygroups.app.Repo
 import com.daygroups.app.alarm.AutoBackup
 import com.daygroups.app.alarm.BudgetAlerts
@@ -76,6 +77,9 @@ import com.daygroups.app.alarm.Reminders
 import com.daygroups.app.alarm.RingState
 import com.daygroups.app.alarm.TimerNotifications
 import com.daygroups.app.data.AlarmEntity
+import com.daygroups.app.data.DayAlarmEntity
+import com.daygroups.app.domain.DayAlarms
+import java.time.ZoneId
 import com.daygroups.app.data.GroupEntity
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Schedule
@@ -205,16 +209,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         g?.let { buildHome(it, a, ex, ov, today) }
     }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, null)
 
+    val dayAlarms: StateFlow<List<DayAlarmEntity>> =
+        Repo.dao.observeDayAlarms().stateIn(viewModelScope, whileSubscribed, emptyList())
+
     val upcoming: StateFlow<Upcoming?> =
         combine(groups, alarms, exclusiveDays, todayOverride, minute) { g, a, ex, ov, n ->
-            Schedule.upcoming(g.orEmpty(), a, n, ex, ov?.takeIf { it.first == n.toLocalDate() })
-        }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, null)
+            n to Schedule.upcoming(g.orEmpty(), a, n, ex, ov?.takeIf { it.first == n.toLocalDate() })
+        }.combine(dayAlarms) { (n, next), d -> DayAlarms.next(next, d, n, ZoneId.systemDefault()) }
+            .distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, null)
 
     /** Collected only while the "Today" sheet is open. */
     val today: StateFlow<List<Upcoming>> =
         combine(groups, alarms, exclusiveDays, todayOverride, minute) { g, a, ex, ov, n ->
-            Schedule.remainingToday(g.orEmpty(), a, n, ex, ov?.takeIf { it.first == n.toLocalDate() })
-        }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, emptyList())
+            n to Schedule.remainingToday(g.orEmpty(), a, n, ex, ov?.takeIf { it.first == n.toLocalDate() })
+        }.combine(dayAlarms) { (n, list), d -> DayAlarms.today(list, d, n, ZoneId.systemDefault()) }
+            .distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, emptyList())
 
     private val _byDay = MutableStateFlow(Repo.groupByDay)
     val groupByDay = _byDay.asStateFlow()
@@ -260,7 +269,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val trashedAlarms: StateFlow<List<AlarmEntity>> =
         Repo.dao.observeTrashedAlarms().stateIn(viewModelScope, whileSubscribed, emptyList())
 
-    fun restoreGroup(id: Long) { viewModelScope.launch { Repo.restoreGroup(id) } }
+    val trashedDayAlarms: StateFlow<List<DayAlarmEntity>> =
+        Repo.dao.observeTrashedDayAlarms().stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    fun saveDayAlarm(id: Long, hour: Int, minute: Int, label: String, done: (DayAlarmEntity) -> Unit) {
+        viewModelScope.launch { done(Repo.saveDayAlarm(id, hour, minute, label)) }
+    }
+    fun putBackDayAlarm(a: DayAlarmEntity) { viewModelScope.launch { Repo.putBackDayAlarm(a) } }
+    fun deleteDayAlarm(id: Long) { viewModelScope.launch { Repo.deleteDayAlarm(id) } }
+    fun restoreDayAlarm(id: Long) { viewModelScope.launch { Repo.restoreDayAlarm(id) } }
+    fun deleteDayAlarmForever(id: Long) { viewModelScope.launch { Repo.deleteDayAlarmForever(id) } }
+
+    fun restoreGroup(id: Long, before: GroupEntity? = null) { viewModelScope.launch { Repo.restoreGroup(id, before) } }
     fun restoreAlarm(id: Long) { viewModelScope.launch { Repo.restoreAlarm(id) } }
     fun deleteForever(g: GroupEntity?, a: AlarmEntity?) { viewModelScope.launch { Repo.deleteForever(g, a) } }
     fun emptyTrash() { viewModelScope.launch { Repo.emptyTrash() } }
@@ -278,7 +298,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun chooseBackupFolder(uri: Uri, done: (String) -> Unit) = io({ "Could not use that folder: ${it.message}" }, {
         AutoBackup.choose(getApplication(), uri)
         Reminders.rescheduleAll(getApplication()) // arms the daily time
-        if (Repo.backupError.isEmpty()) "Backup saved" else "Backup failed: ${Repo.backupError}"
+        when {
+            Repo.backupError.isNotEmpty() -> "Backup failed: ${Repo.backupError}"
+            AutoBackup.lastSuccess() == null -> "Folder saved. There is nothing to back up yet"
+            else -> "Backup saved"
+        }
     }, done)
 
     fun turnOffBackup(done: () -> Unit) {
@@ -336,7 +360,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         out.toByteArray()
                     }
-                    val text = String(bytes, Charsets.UTF_8)
+                    val text = com.daygroups.app.domain.Csv.decode(bytes)
                     text to csvPlan(text)
                 }
             }
@@ -370,6 +394,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun importFrom(uri: Uri, replaceBudget: Boolean = false, done: (String) -> Unit) = io({ "Import failed: ${it.message}" }, {
         val text = getApplication<Application>().contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }
         val (g, p, b) = Repo.importJson(text, replaceBudget)
+        _byDay.value = Repo.groupByDay // the backup may carry settings
+        _exclusiveDays.value = Repo.exclusiveDays
         "Imported $g group${if (g == 1) "" else "s"}, $p product${if (p == 1) "" else "s"}" + when {
             b > 0 -> ", $b budget entr${if (b == 1) "y" else "ies"}"
             b < 0 -> ". Budget left out: this phone already has entries"
@@ -397,6 +423,7 @@ class MainActivity : ComponentActivity() {
         intent.getBooleanExtra(Reminders.EXTRA_OPEN_ROUTINE, false) -> "routine"
         intent.getBooleanExtra(TimerNotifications.EXTRA_OPEN_TIMER, false) -> "timer"
         intent.getBooleanExtra(AutoBackup.EXTRA_OPEN_SETTINGS, false) -> "settings"
+        intent.getBooleanExtra(com.daygroups.app.widget.TodayWidget.EXTRA_OPEN_ALARMS, false) -> "alarms"
         else -> null
     }
 
@@ -413,6 +440,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DayGroupsApp.start(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -495,6 +523,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
         if (request != null) {
             nav.popBackStack("home", inclusive = false)
             when (request) {
+                "alarms" -> open = Area.ALARMS
                 "routine" -> open = Area.ROUTINE
                 "budget", "expense" -> open = Area.MONEY
                 "timer", "new_timer" -> open = Area.TIMER

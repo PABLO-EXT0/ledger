@@ -10,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.daygroups.app.DayGroupsApp
 import com.daygroups.app.R
 import com.daygroups.app.Repo
 import com.daygroups.app.domain.Timer
@@ -74,6 +75,7 @@ class TimerActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(AlarmScheduler.EXTRA_ID, -1L)
         if (id < Repo.TIMER_BASE) return
+        DayGroupsApp.start(context)
         when (intent.action) {
             ADD -> Repo.addMinute(id)
             PAUSE -> Repo.pauseTimer(id)

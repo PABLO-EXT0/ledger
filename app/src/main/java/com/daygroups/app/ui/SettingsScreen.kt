@@ -120,7 +120,7 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
 
             SettingsSection("Backup and trash") {
                 Text(
-                    "Export saves groups, alarms, your routine and your budget to a file. Import adds the groups in a file, and products you do not have yet or have not used. The budget is restored only if this phone has no budget entries, and salary and bill reminders only if it has none.",
+                    "Export saves groups, alarms, your routine, your budget and your settings to a file. Import adds the groups and products you do not have yet; next to groups already here they arrive switched off. Budget entries are restored only if this phone has none, salary and bill reminders only if it has none, and settings only on a phone with no data yet.",
                     style = MaterialTheme.typography.bodySmall, color = DgColors.Text
                 )
                 Column {

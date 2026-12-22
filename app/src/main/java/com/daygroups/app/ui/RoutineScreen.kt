@@ -409,9 +409,9 @@ private fun MoneyBlock(effective: List<ProductEntity>, d: RoutineData, today: Lo
     Column {
         SectionTitle("What it costs")
         listOf(
-            "To buy in the next 30 days" to Routine.needToBuy(effective).sumOf { it.price },
+            "To buy in the next 30 days" to Routine.needToBuy(effective).sumOf { it.price.toLong() },
             "Spent this month" to Routine.spentIn(d.purchases, d.products, YearMonth.from(today)),
-            "Average per month" to Routine.monthlyAverage(effective)
+            "Average per month" to Routine.monthlyAverage(effective).toLong()
         ).forEach { (label, amount) ->
             RuledRow {
                 Text(label, Modifier.weight(1f))

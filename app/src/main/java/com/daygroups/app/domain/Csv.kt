@@ -78,23 +78,37 @@ object Csv {
 
     private const val DANGER = "=+@-"
     private val NUMERIC = Regex("-?\\d+")
+    private const val LEAD = "' \t\r\n"
 
-    /** Text a spreadsheet would run as a formula gets a leading quote. A text that already has quotes before such a character gets one more. */
-    fun guard(s: String): String {
-        if (s.isEmpty() || NUMERIC.matches(s)) return s
-        val first = s[0]
-        val risky = first in DANGER || (first == '\'' && s.trimStart('\'').firstOrNull()?.let { it in DANGER } == true)
-        return if (risky) "'$s" else s
+    /** A formula character, possibly behind quotes and blanks, or a leading tab or carriage return. */
+    private fun risky(s: String): Boolean {
+        if (NUMERIC.matches(s)) return false
+        val lead = s.takeWhile { it in LEAD }
+        return s.getOrNull(lead.length)?.let { it in DANGER } == true || lead.any { it == '\t' || it == '\r' }
     }
 
-    /** Undoes [guard]: one leading quote goes only when quotes then a formula character follow. */
-    fun unguard(s: String): String =
-        if (s.startsWith('\'') && s.trimStart('\'').firstOrNull()?.let { it in DANGER } == true) s.substring(1) else s
+    /** Text a spreadsheet would run as a formula gets a leading quote. A text that already has quotes before such a character gets one more. */
+    fun guard(s: String): String = if (risky(s)) "'$s" else s
+
+    /** Undoes [guard]: one leading quote goes only when what follows would have been guarded. */
+    fun unguard(s: String): String = if (s.startsWith('\'') && risky(s.substring(1))) s.substring(1) else s
+
+    /** The file as text. Anything that is not UTF-8 is refused: replacing its letters would garble names and notes. */
+    fun decode(bytes: ByteArray): String = try {
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+    } catch (e: java.nio.charset.CharacterCodingException) {
+        throw CsvException("It is not UTF-8 text. Save it as \"CSV UTF-8\" and try again")
+    }
 
     // ---- export --------------------------------------------------------------------------------
 
     fun export(entries: List<EntryEntity>, accounts: List<AccountEntity>): String {
-        val name = accounts.associate { it.id to it.name }
+        val twice = accounts.groupBy { it.name.trim().lowercase() }.filterValues { it.size > 1 }.keys
+        // Accounts that share a name get their number too, so that the file can be read back.
+        val name = accounts.associate { it.id to if (it.name.trim().lowercase() in twice) "${it.name} [#${it.id}]" else it.name }
         val rows = ArrayList<List<String>>()
         rows.add(HEADER)
         for (e in entries.sortedWith(compareBy({ it.day }, { it.id }))) {
@@ -146,9 +160,14 @@ object Csv {
         if (records.size == 1) return failed("The file has no transactions")
 
         val byName = accounts.groupBy { it.name.trim().lowercase() }
-        fun account(n: String): AccountEntity? = byName[n.trim().lowercase()]?.singleOrNull()
+        val numbered = Regex("(.*) \\[#(\\d{1,9})]")
+        fun tagged(n: String): AccountEntity? = numbered.matchEntire(n.trim())?.let { m ->
+            byName[m.groupValues[1].trim().lowercase()]?.firstOrNull { it.id == m.groupValues[2].toInt() }
+        }
+        fun account(n: String): AccountEntity? = byName[n.trim().lowercase()]?.singleOrNull() ?: tagged(n)
         fun accountProblem(n: String): String? = when {
             n.isBlank() -> "account is empty"
+            account(n) != null -> null
             byName[n.trim().lowercase()] == null -> "unknown account \"$n\""
             byName[n.trim().lowercase()]!!.size > 1 -> "several accounts are called \"$n\""
             else -> null

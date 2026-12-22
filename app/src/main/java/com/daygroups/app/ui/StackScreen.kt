@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -99,7 +101,7 @@ fun StackScreen(
                     }
                 }
                 Mode.PEEK -> when (area) {
-                    Area.ALARMS -> Peek(area, alarmsFace(vm), show) { AlarmsAction(vm) }
+                    Area.ALARMS -> Peek(area, alarmsFace(vm), show, below = alarmsCanSkip(vm)) { AlarmsAction(vm) }
                     Area.ROUTINE -> Peek(area, routineFace(routine), show) { RoutineAction(routine) }
                     Area.MONEY -> Peek(area, moneyFace(budget), show, 128.dp) { MoneyAction(nav) }
                     Area.TIMER -> Peek(area, timerFace(timers, "Timer"), show, 128.dp) { TimerAction(timers) }
@@ -179,21 +181,33 @@ private fun arrange(open: Area?, w: Float, h: Float, tab: Float): List<Rect> {
     }
 }
 
+/** One closed card. With [below] the buttons get their own row, so that they do not squeeze the line of text. */
 @Composable
-private fun Peek(area: Area, face: Face, onOpen: () -> Unit, size: Dp = 142.dp, actions: @Composable RowScope.() -> Unit) {
+private fun Peek(
+    area: Area, face: Face, onOpen: () -> Unit, size: Dp = 142.dp, below: Boolean = false,
+    actions: @Composable RowScope.() -> Unit
+) {
     Column(
         Modifier.fillMaxSize().clickable(onClickLabel = "Open ${area.title}", onClick = onOpen)
             .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)
     ) {
         Fig(face.figure, Modifier.weight(1f).fillMaxWidth(), face.unit, size)
+        // Large text on a short screen: the second row of buttons would leave the figure no room.
+        val tight = below && LocalDensity.current.fontScale > 1.15f && LocalConfiguration.current.screenHeightDp < 700
+        val text = MaterialTheme.typography.bodyMedium.let { if (tight) it.copy(fontSize = 13.sp, lineHeight = 17.sp) else it }
+        val line: @Composable (Modifier) -> Unit = {
+            Text(
+                face.line, it.padding(end = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = text.copy(fontWeight = FontWeight.SemiBold)
+            )
+        }
+        if (below) line(Modifier.fillMaxWidth().padding(bottom = 4.dp))
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
         ) {
-            Text(
-                face.line, Modifier.weight(1f).padding(end = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
-            )
+            if (!below) line(Modifier.weight(1f))
             actions()
         }
     }

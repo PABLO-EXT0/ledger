@@ -16,6 +16,8 @@ import com.daygroups.app.R
 import com.daygroups.app.Repo
 import com.daygroups.app.RoutineRepo
 import com.daygroups.app.alarm.Reminders
+import com.daygroups.app.domain.DayAlarms
+import java.time.ZoneId
 import com.daygroups.app.domain.Routine
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.ui.MainActivity
@@ -41,6 +43,7 @@ class DayGroupsWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_CYCLE) {
+            com.daygroups.app.DayGroupsApp.start(context)
             Repo.init(context)
             val pending = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
@@ -89,6 +92,7 @@ class TodayWidget : AppWidgetProvider() {
     }
 
     companion object {
+        const val EXTRA_OPEN_ALARMS = "open_alarms"
         private const val ACTION_ADD_EXPENSE = "com.daygroups.app.ADD_EXPENSE"
 
         private fun activityIntent(ctx: Context): Intent =
@@ -103,14 +107,17 @@ class TodayWidget : AppWidgetProvider() {
             Repo.init(ctx)
 
             val now = LocalDateTime.now()
-            val next = Schedule.upcoming(Repo.dao.groups(), Repo.dao.alarms(), now, Repo.exclusiveDays, Repo.todayOverride())
+            val next = DayAlarms.next(
+                Schedule.upcoming(Repo.dao.groups(), Repo.dao.alarms(), now, Repo.exclusiveDays, Repo.scheduleOverride()),
+                Repo.dao.dayAlarms(), now, ZoneId.systemDefault()
+            )
             val alarmTime: String
             val alarmLabel: String
             if (next == null) {
                 alarmTime = "No alarms"
                 alarmLabel = ""
             } else {
-                alarmTime = Fmt.time(next.alarm.hour, next.alarm.minute, DateFormat.is24HourFormat(ctx))
+                alarmTime = Fmt.time(next.trigger.hour, next.trigger.minute, DateFormat.is24HourFormat(ctx))
                 val baseLabel = next.alarm.label.ifBlank { "Alarm" }
                 alarmLabel = if (next.trigger.toLocalDate() != LocalDate.now()) {
                     "${Fmt.badge(next.trigger, now)} · $baseLabel"
@@ -125,7 +132,11 @@ class TodayWidget : AppWidgetProvider() {
             val routineText = if (due == 0) "Nothing due" else "$done / $due done"
 
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            val openAlarm = PendingIntent.getActivity(ctx, 10, activityIntent(ctx), flags)
+            val openAlarm = PendingIntent.getActivity(
+                ctx, 10,
+                activityIntent(ctx).setData(Uri.parse("daygroups://alarms")).putExtra(EXTRA_OPEN_ALARMS, true),
+                flags
+            )
             val openRoutine = PendingIntent.getActivity(
                 ctx,
                 11,
@@ -163,11 +174,13 @@ class DayGroupsTile : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        com.daygroups.app.DayGroupsApp.start(this)
         render()
     }
 
     override fun onClick() {
         super.onClick()
+        com.daygroups.app.DayGroupsApp.start(this)
         scope.launch {
             Repo.cycleActiveGroup()
             renderNow()

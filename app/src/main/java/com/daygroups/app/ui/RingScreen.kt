@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daygroups.app.Repo
+import com.daygroups.app.alarm.AlarmScheduler
 import com.daygroups.app.alarm.AlarmService
 import com.daygroups.app.alarm.RingInfo
 import com.daygroups.app.ui.theme.Area
@@ -65,7 +67,9 @@ private const val SETTLE_MS = 700L
 @Composable
 fun RingScreen(info: RingInfo) {
     val ctx = LocalContext.current
-    fun send(action: String) { ctx.startService(Intent(ctx, AlarmService::class.java).setAction(action)) }
+    fun send(action: String) {
+        ctx.startService(Intent(ctx, AlarmService::class.java).setAction(action).putExtra(AlarmScheduler.EXTRA_ID, info.alarmId))
+    }
     val isTimer = info.alarmId >= Repo.TIMER_BASE
     val area = if (isTimer) Area.TIMER else Area.ALARMS
     val night = remember { isNight(LocalTime.now()) }
@@ -99,7 +103,10 @@ fun RingScreen(info: RingInfo) {
                 }
             }
             CardTheme(area.colors(night)) {
-                HoldToStop(Modifier.fillMaxWidth().height(holdHeight)) { send(AlarmService.ACTION_DISMISS) }
+                // Fresh for every ring, so a finger still holding cannot stop the next one too.
+                key(info.alarmId) {
+                    HoldToStop(Modifier.fillMaxWidth().height(holdHeight)) { send(AlarmService.ACTION_DISMISS) }
+                }
             }
         }
     }

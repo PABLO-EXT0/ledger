@@ -13,7 +13,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (findProperty("ledgerVersionCode") as String?)?.toInt() ?: 1
-        versionName = "1.3"
+        versionName = "1.4"
     }
     signingConfigs {
         // CI passes the release key through env vars; locally this block is skipped and release falls back to debug.
@@ -43,6 +43,14 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    testOptions { unitTests { isIncludeAndroidResources = true } }
+    // A call newer than minSdk throws an Error on old phones; CI fails on any.
+    lint { checkOnly += "NewApi" }
+}
+
+// Room writes each database version's schema here; the migration test reads them.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -66,5 +74,7 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1") // runs backup import and export against a real Room database
     testImplementation("org.json:json:20240303") // real org.json for the feed test; Android's is a stub on the JVM
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.3") // runs the Room migrations in a JVM test
 }

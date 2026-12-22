@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.daygroups.app.BudgetRepo
 import com.daygroups.app.Repo
+import com.daygroups.app.alarm.BudgetAlerts
 import com.daygroups.app.data.AccountEntity
 import com.daygroups.app.data.CategoryEntity
 import com.daygroups.app.data.EntryEntity
@@ -38,7 +39,16 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun run(block: suspend () -> Unit) { viewModelScope.launch { block() } }
 
-    fun save(e: EntryEntity) = run { BudgetRepo.save(e) }
+    /** [fixes] are the corrections that go with [e]; they are only saved if it was. */
+    fun save(e: EntryEntity, fixes: List<EntryEntity> = emptyList()) = run {
+        // The screen has already closed, so a refused entry is reported here instead of crashing the app.
+        try {
+            BudgetRepo.save(e)
+            fixes.forEach { BudgetRepo.save(it) }
+        } catch (x: IllegalArgumentException) {
+            android.widget.Toast.makeText(getApplication(), "Not saved. ${x.message}", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     fun delete(id: Long, deleted: (EntryEntity) -> Unit) = run { BudgetRepo.delete(id)?.let(deleted) }
     fun restore(e: EntryEntity) = run { BudgetRepo.restore(e) }
     fun deleteMany(ids: Collection<Long>, deleted: (List<EntryEntity>) -> Unit) = run { deleted(BudgetRepo.deleteMany(ids)) }
@@ -47,7 +57,12 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         run { changed(BudgetRepo.setCategoryMany(ids, category)) }
     fun restoreCategories(previous: Map<Long, String>) = run { BudgetRepo.restoreCategories(previous) }
     fun addCategory(name: String) = run { BudgetRepo.addCategory(name) }
-    fun deleteCategory(name: String, deleted: (CategoryEntity, Int) -> Unit) = run { BudgetRepo.deleteCategory(name)?.let { (c, i) -> deleted(c, i) } }
+    fun deleteCategory(name: String, deleted: (CategoryEntity, Int) -> Unit) = run {
+        BudgetRepo.deleteCategory(name)?.let { (c, i) ->
+            BudgetAlerts.clear(getApplication(), name)
+            deleted(c, i)
+        }
+    }
     fun restoreCategory(c: CategoryEntity, index: Int) = run { BudgetRepo.restoreCategory(c, index) }
     fun setLimit(name: String, amount: Int) = run { BudgetRepo.setLimit(name, amount) }
     fun addAccount(name: String, tracksInvest: Boolean, startingBalance: Int) = run { BudgetRepo.addAccount(name, tracksInvest, startingBalance) }

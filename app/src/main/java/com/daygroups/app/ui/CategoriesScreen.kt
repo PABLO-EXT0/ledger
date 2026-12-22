@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.R
+import com.daygroups.app.Repo
 import com.daygroups.app.data.CategoryEntity
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.ui.theme.DgColors
@@ -145,9 +146,13 @@ private fun LimitRow(name: String, c: CategoryEntity, spent: Long, onClick: () -
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            val hidden = Repo.budgetHidden
+            val spentText = Fmt.masked(Fmt.money(spent), hidden)
+            val text = if (c.monthLimit > 0) "$spentText of ${Fmt.masked(Fmt.money(c.monthLimit.toLong()), hidden)}"
+            else "$spentText spent"
             Text(
-                if (c.monthLimit > 0) "${Fmt.money(spent)} of ${Fmt.money(c.monthLimit.toLong())}"
-                else "${Fmt.money(spent)} spent",
+                text,
+                Modifier.amountDesc(hidden, text),
                 color = when (Budget.level(spent, c.monthLimit)) {
                     2 -> DgColors.Error
                     1 -> DgColors.Warn
