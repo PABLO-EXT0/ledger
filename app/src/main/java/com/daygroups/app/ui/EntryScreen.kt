@@ -278,7 +278,7 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
                 }
                 Field("Day", when (day) { today -> "Today"; today - 1 -> "Yesterday"; else -> Fmt.date(day) }, Modifier.weight(1f)) { pickingDate = true }
             }
-            LedgerField(note, "Note (optional)", { note = it.take(80) })
+            LedgerField(note, "Note (optional)", { note = it.take(com.daygroups.app.domain.Csv.NOTE_CHARS) })
         }
     }
 

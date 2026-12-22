@@ -37,6 +37,12 @@ interface DayDao {
     suspend fun groupCount(): Int
 
     // ---- trash (soft delete) ------------------------------------------------------------------
+    @Query("SELECT * FROM alarm_groups WHERE deletedAt IS NOT NULL")
+    suspend fun trashedGroups(): List<GroupEntity>
+
+    @Query("SELECT * FROM alarms WHERE deletedAt IS NOT NULL")
+    suspend fun trashedAlarms(): List<AlarmEntity>
+
     @Query("SELECT * FROM alarm_groups WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
     fun observeTrashedGroups(): Flow<List<GroupEntity>>
 

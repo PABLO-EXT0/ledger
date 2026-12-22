@@ -38,7 +38,14 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun run(block: suspend () -> Unit) { viewModelScope.launch { block() } }
 
-    fun save(e: EntryEntity) = run { BudgetRepo.save(e) }
+    fun save(e: EntryEntity) = run {
+        // The screen has already closed, so a refused entry is reported here instead of crashing the app.
+        try {
+            BudgetRepo.save(e)
+        } catch (x: IllegalArgumentException) {
+            android.widget.Toast.makeText(getApplication(), "Not saved. ${x.message}", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     fun delete(id: Long, deleted: (EntryEntity) -> Unit) = run { BudgetRepo.delete(id)?.let(deleted) }
     fun restore(e: EntryEntity) = run { BudgetRepo.restore(e) }
     fun deleteMany(ids: Collection<Long>, deleted: (List<EntryEntity>) -> Unit) = run { deleted(BudgetRepo.deleteMany(ids)) }

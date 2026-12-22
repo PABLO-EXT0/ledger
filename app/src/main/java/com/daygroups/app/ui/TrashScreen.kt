@@ -50,6 +50,8 @@ fun TrashScreen(vm: MainViewModel, nav: NavController) {
         trashedAlarms.filter { it.groupId in names }.map { it to names.getValue(it.groupId) }
     }
     var confirmEmpty by remember { mutableStateOf(false) }
+    // What "Delete forever" would remove, and the call that does it.
+    var forever by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
     Page("Trash", { nav.popBackStack() }, actions = {
         if (groups.isNotEmpty() || loose.isNotEmpty() || oneDay.isNotEmpty()) {
@@ -76,25 +78,36 @@ fun TrashScreen(vm: MainViewModel, nav: NavController) {
                     val n = trashedAlarms.count { it.groupId == g.id && it.deletedAt == g.deletedAt }
                     TrashRow(
                         title = g.name, sub = "Group, $n alarm${if (n == 1) "" else "s"}, ${Fmt.days(g.daysMask)}",
-                        onRestore = { vm.restoreGroup(g.id) }, onForever = { vm.deleteForever(g, null) }
+                        onRestore = { vm.restoreGroup(g.id) }, onForever = { forever = "The group \"${g.name}\" and its alarms" to { vm.deleteForever(g, null) } }
                     )
                 }
                 items(oneDay, key = { "d${it.id}" }) { a ->
                     TrashRow(
                         title = "${Fmt.time(a.hour, a.minute, is24)}  ${a.label.ifBlank { "Alarm" }}",
                         sub = "${DayAlarms.NAME}. Once its time is over, restoring sets it for the next one",
-                        onRestore = { vm.restoreDayAlarm(a.id) }, onForever = { vm.deleteDayAlarmForever(a.id) }
+                        onRestore = { vm.restoreDayAlarm(a.id) }, onForever = { forever = "This ${DayAlarms.NAME.lowercase()}" to { vm.deleteDayAlarmForever(a.id) } }
                     )
                 }
                 items(loose, key = { "a${it.first.id}" }) { (a, groupName) ->
                     TrashRow(
                         title = "${Fmt.time(a.hour, a.minute, is24)}  ${a.label.ifBlank { "Alarm" }}",
                         sub = "Alarm, $groupName",
-                        onRestore = { vm.restoreAlarm(a.id) }, onForever = { vm.deleteForever(null, a) }
+                        onRestore = { vm.restoreAlarm(a.id) }, onForever = { forever = "This alarm" to { vm.deleteForever(null, a) } }
                     )
                 }
             }
         }
+    }
+
+    forever?.let { (what, delete) ->
+        LedgerConfirm(
+            title = "Delete forever?",
+            body = "$what will be deleted permanently. This cannot be undone.",
+            action = "Delete forever",
+            destructive = true,
+            onDismiss = { forever = null },
+            onConfirm = { delete(); forever = null }
+        )
     }
 
     if (confirmEmpty) LedgerConfirm(

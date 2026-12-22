@@ -36,7 +36,9 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import com.daygroups.app.data.VIB_OFF
+import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Preset
+import com.daygroups.app.domain.Restore
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.domain.Timer
 import com.daygroups.app.domain.Timers
@@ -63,6 +65,8 @@ object Repo {
     /** Timers are pseudo alarm ids >= this (never collide with real ids). */
     const val TIMER_BASE = 1_000_000_000L
     const val TRASH_DAYS = 30L
+    /** Format of the backup file. A file with a higher number holds things this build would drop, so it is refused. */
+    const val BACKUP_VERSION = 6
 
     private lateinit var app: Context
     private lateinit var db: AppDatabase
@@ -117,6 +121,18 @@ object Repo {
     var backupFolder: String?
         get() = prefs.getString("backup_folder", null)
         set(v) { prefs.edit().putString("backup_folder", v).apply() }
+
+    /** Names of the files in that folder written by this install; null if written before they were tracked. */
+    var backupFiles: Set<String>?
+        get() = prefs.getStringSet("backup_files", null)?.toSet()
+        set(v) { prefs.edit().putStringSet("backup_files", v).apply() }
+
+    /** Forgets which money and limit notices were sent, so restored reminders and limits announce again. */
+    private fun forgetNotices() {
+        val e = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("money_told_") || it.startsWith("limit_alert_") }.forEach { e.remove(it) }
+        e.apply()
+    }
 
     /** Epoch ms of the last automatic backup, 0 if none. */
     var backupSuccess: Long
@@ -367,23 +383,33 @@ object Repo {
             AlarmService.cancelSnoozeNotification(app, it.id)
         }
         val t = System.currentTimeMillis()
-        dao.trashAlarmsOf(g.id, t)
-        dao.trashGroup(g.id, t)
+        db.withTransaction {
+            dao.trashAlarmsOf(g.id, t)
+            dao.trashGroup(g.id, t)
+        }
         afterChange()
     }
 
-    /** Brings a trashed group back, switched off so it cannot clash with the active preset. */
-    suspend fun restoreGroup(id: Long) {
-        val t = dao.group(id)?.deletedAt ?: return
-        dao.untrashAlarmsOf(id, t)
-        dao.untrashGroup(id)
+    /**
+     * Brings a trashed group back, switched off so it cannot clash with the active preset. An Undo passes the group as
+     * it was [before] the delete, and gets it back switched as it was.
+     */
+    suspend fun restoreGroup(id: Long, before: GroupEntity? = null) {
+        db.withTransaction {
+            val t = dao.group(id)?.deletedAt ?: return@withTransaction
+            dao.untrashAlarmsOf(id, t)
+            dao.untrashGroup(id)
+            if (before != null) dao.group(id)?.let { dao.updateGroup(it.copy(enabled = before.enabled, activatedAt = before.activatedAt)) }
+        }
         afterChange()
     }
 
     suspend fun duplicateGroup(id: Long) {
-        val g = dao.group(id) ?: return
-        val newId = dao.insertGroup(g.copy(id = 0, name = g.name + " (copy)", enabled = false, sortOrder = nextOrder(), activatedAt = 0))
-        dao.insertAlarms(dao.alarmsOf(id).map { it.copy(id = 0, groupId = newId) })
+        db.withTransaction {
+            val g = dao.group(id) ?: return@withTransaction
+            val newId = dao.insertGroup(g.copy(id = 0, name = g.name + " (copy)", enabled = false, sortOrder = nextOrder(), activatedAt = 0))
+            dao.insertAlarms(dao.alarmsOf(id).map { it.copy(id = 0, groupId = newId) })
+        }
         afterChange()
     }
 
@@ -474,7 +500,7 @@ object Repo {
         }
         val after = dao.alarmsOf(groupId).associate { it.id to it.skipTrigger }
         afterChange()
-        return com.daygroups.app.domain.Restore.changed(before, after)
+        return Restore.changed(before, after)
     }
 
     /** Puts back the skip marks that [skipGroupToday] returned. */
@@ -570,18 +596,19 @@ object Repo {
 
     // ---- trash --------------------------------------------------------------------------------
 
-    suspend fun deleteForever(group: GroupEntity?, alarm: AlarmEntity?) {
+    suspend fun deleteForever(group: GroupEntity?, alarm: AlarmEntity?) = db.withTransaction {
         group?.let { dao.hardDeleteGroup(it.id) }
         alarm?.let { dao.hardDeleteAlarm(it.id) }
+        Unit
     }
 
-    suspend fun emptyTrash() {
+    suspend fun emptyTrash() = db.withTransaction {
         dao.emptyTrashAlarms()
         dao.emptyTrashGroups()
         dao.emptyTrashDayAlarms()
     }
 
-    suspend fun purgeTrash() {
+    suspend fun purgeTrash() = db.withTransaction {
         val cutoff = System.currentTimeMillis() - TRASH_DAYS * 86_400_000L
         dao.purgeAlarms(cutoff)
         dao.purgeGroups(cutoff)
@@ -590,33 +617,126 @@ object Repo {
 
     // ---- export / import ----------------------------------------------------------------------
 
-    suspend fun exportJson(): String {
-        val byGroup = dao.alarms().groupBy { it.groupId }
-        val groups = JSONArray()
-        for (g in dao.groups()) {
-            val alarms = JSONArray()
-            for (a in byGroup[g.id].orEmpty()) alarms.put(
-                JSONObject().put("hour", a.hour).put("minute", a.minute).put("nextDay", a.nextDay)
-                    .put("label", a.label).put("enabled", a.enabled).put("soundUri", a.soundUri ?: JSONObject.NULL)
-                    .put("vibration", a.vibration ?: JSONObject.NULL).put("snoozeMinutes", a.snoozeMinutes).put("recurrence", a.recurrence)
-                    .put("customDaysMask", a.customDaysMask).put("oneTimeEpochDay", a.oneTimeEpochDay ?: JSONObject.NULL)
-            )
-            groups.put(
-                JSONObject().put("name", g.name).put("description", g.description).put("enabled", g.enabled)
-                    .put("activatedAt", g.activatedAt).put("alwaysActive", g.alwaysActive).put("startEpochDay", g.startEpochDay ?: JSONObject.NULL)
-                    .put("endEpochDay", g.endEpochDay ?: JSONObject.NULL).put("daysMask", g.daysMask)
-                    .put("soundUri", g.soundUri ?: JSONObject.NULL).put("vibration", g.vibration)
-                    .put("alarms", alarms)
-            )
+    private fun alarmJson(a: AlarmEntity) =
+        JSONObject().put("hour", a.hour).put("minute", a.minute).put("nextDay", a.nextDay)
+            .put("label", a.label).put("enabled", a.enabled).put("soundUri", a.soundUri ?: JSONObject.NULL)
+            .put("vibration", a.vibration ?: JSONObject.NULL).put("snoozeMinutes", a.snoozeMinutes).put("recurrence", a.recurrence)
+            .put("customDaysMask", a.customDaysMask).put("oneTimeEpochDay", a.oneTimeEpochDay ?: JSONObject.NULL)
+            .put("skipTrigger", a.skipTrigger ?: JSONObject.NULL).put("deletedAt", a.deletedAt ?: JSONObject.NULL)
+
+    /** [trashed] alarms go in a list of their own, which older builds ignore instead of bringing them back to life. */
+    private fun groupJson(g: GroupEntity, live: List<AlarmEntity>, trashed: List<AlarmEntity>) =
+        JSONObject().put("name", g.name).put("description", g.description).put("enabled", g.enabled)
+            .put("activatedAt", g.activatedAt).put("alwaysActive", g.alwaysActive).put("startEpochDay", g.startEpochDay ?: JSONObject.NULL)
+            .put("endEpochDay", g.endEpochDay ?: JSONObject.NULL).put("daysMask", g.daysMask)
+            .put("soundUri", g.soundUri ?: JSONObject.NULL).put("vibration", g.vibration)
+            .put("shiftMinutes", g.shiftMinutes).put("shiftEpochDay", g.shiftEpochDay ?: JSONObject.NULL)
+            .put("deletedAt", g.deletedAt ?: JSONObject.NULL)
+            .put("alarms", JSONArray().also { a -> live.forEach { a.put(alarmJson(it)) } })
+            .put("trashedAlarms", JSONArray().also { a -> trashed.forEach { a.put(alarmJson(it)) } })
+
+    private fun settingsJson() = JSONObject()
+        .put("currency", Fmt.currency).put("groupByDay", groupByDay).put("budgetHidden", budgetHidden)
+        .put("productSort", productSort).put("productStatus", productStatus).put("productCategory", productCategory ?: JSONObject.NULL)
+        .put("timerPresets", Timers.formatPresets(timerPresets))
+        .put("reminders", JSONArray().also { a -> (0..2).forEach { a.put(JSONObject().put("on", reminderOn(it)).put("minutes", reminderTime(it))) } })
+
+    private fun applySettings(s: JSONObject) {
+        val currency = s.optString("currency")
+        if (currency in Fmt.CURRENCIES) setCurrency(currency)
+        groupByDay = s.optBoolean("groupByDay", groupByDay)
+        budgetHidden = s.optBoolean("budgetHidden", budgetHidden)
+        productSort = s.optString("productSort", productSort)
+        productStatus = s.optString("productStatus", productStatus)
+        productCategory = if (s.isNull("productCategory")) null else s.optString("productCategory")
+        if (s.has("timerPresets")) timerPresets = Timers.parsePresets(s.optString("timerPresets"))
+        val slots = s.optJSONArray("reminders") ?: return
+        for (i in 0 until minOf(slots.length(), 3)) {
+            val o = slots.optJSONObject(i) ?: continue
+            setReminder(i, o.optBoolean("on", reminderOn(i)), o.optInt("minutes", reminderTime(i)).coerceIn(0, 24 * 60 - 1))
         }
-        val root = JSONObject().put("app", "daygroups").put("version", 5).put("exclusiveDays", exclusiveDays).put("groups", groups)
+    }
+
+    /** One snapshot: everything is read inside one transaction. */
+    suspend fun exportJson(): String = db.withTransaction {
+        val byGroup = dao.alarms().groupBy { it.groupId }
+        val trashed = dao.trashedAlarms().groupBy { it.groupId }
+        fun json(g: GroupEntity) = groupJson(g, byGroup[g.id].orEmpty(), trashed[g.id].orEmpty())
+        val root = JSONObject().put("app", "daygroups").put("version", BACKUP_VERSION).put("exclusiveDays", exclusiveDays)
+            .put("groups", JSONArray().also { a -> dao.groups().forEach { a.put(json(it)) } })
+            .put("trashedGroups", JSONArray().also { a -> dao.trashedGroups().forEach { a.put(json(it)) } })
             .put("dayAlarms", DayAlarms.toJson(dao.dayAlarms()))
+            .put("settings", settingsJson())
         RoutineRepo.exportInto(root)
         BudgetRepo.exportInto(root)
-        return root.toString(2)
+        root.toString(2)
+    }
+
+    /** Nothing of the user's is here yet, as on a fresh install. */
+    suspend fun isEmpty(): Boolean = db.withTransaction {
+        dao.groupCount() == 0 && dao.dayAlarms().isEmpty() && db.budget().entries().isEmpty() && db.budget().reminders().isEmpty() &&
+            db.routine().products().isEmpty() && db.routine().purchases().isEmpty() &&
+            db.budget().accounts().let { it.isEmpty() || it.toSet() == Budget.DEFAULT_ACCOUNTS.toSet() } &&
+            db.budget().categories().all { it.monthLimit == 0 && it.name in Budget.DEFAULT_CATEGORIES }
     }
 
     suspend fun hasBudgetEntries(): Boolean = database.budget().entries().isNotEmpty()
+
+    private fun JSONObject.longOrNull(key: String): Long? = if (isNull(key)) null else getLong(key)
+
+    private fun JSONObject.dayOrNull(key: String): Long? = longOrNull(key)?.takeIf { it in 0..Restore.MAX_DAY }
+
+    private fun JSONObject.objects(key: String): List<JSONObject> =
+        optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+
+    private fun readGroup(o: JSONObject) = GroupEntity(
+        name = o.getString("name"), description = o.optString("description"),
+        enabled = o.optBoolean("enabled", false), alwaysActive = o.optBoolean("alwaysActive", true),
+        startEpochDay = o.dayOrNull("startEpochDay"), endEpochDay = o.dayOrNull("endEpochDay"),
+        daysMask = o.optInt("daysMask") and Schedule.ALL_DAYS,
+        soundUri = if (o.isNull("soundUri")) null else o.getString("soundUri"),
+        vibration = o.optInt("vibration").coerceIn(0, 2),
+        shiftMinutes = o.optInt("shiftMinutes").coerceIn(-24 * 60, 24 * 60), shiftEpochDay = o.dayOrNull("shiftEpochDay"),
+        // Old (v1) backups have no stamp: treat an enabled group as just switched on.
+        activatedAt = o.optLong("activatedAt", if (o.optBoolean("enabled", false)) System.currentTimeMillis() else 0),
+        deletedAt = o.longOrNull("deletedAt")
+    )
+
+    private fun readAlarm(a: JSONObject) = AlarmEntity(
+        groupId = 0, hour = a.getInt("hour").coerceIn(0, 23), minute = a.getInt("minute").coerceIn(0, 59),
+        nextDay = a.optBoolean("nextDay"), label = a.optString("label"), enabled = a.optBoolean("enabled", true),
+        soundUri = if (a.isNull("soundUri")) null else a.getString("soundUri"),
+        vibration = if (a.isNull("vibration")) null else a.getInt("vibration"),
+        snoozeMinutes = a.optInt("snoozeMinutes", 10).coerceAtLeast(1),
+        recurrence = a.optInt("recurrence").coerceIn(0, 2),
+        customDaysMask = a.optInt("customDaysMask") and Schedule.ALL_DAYS,
+        oneTimeEpochDay = a.dayOrNull("oneTimeEpochDay"),
+        skipTrigger = a.longOrNull("skipTrigger"), deletedAt = a.longOrNull("deletedAt")
+    )
+
+    /** Adds the groups of a backup that are not here already; returns how many live ones. Run inside a transaction. */
+    private suspend fun importGroups(root: JSONObject): Int {
+        val here = dao.groups()
+        val present = here.map { Restore.groupKey(it, dao.alarmsOf(it.id)) }.toMutableList()
+        val trashedHere = dao.trashedGroups().map { it.name to it.deletedAt }.toSet()
+        var added = 0
+        for (o in root.objects("groups") + root.objects("trashedGroups")) {
+            val g = readGroup(o)
+            val alarms = (o.objects("alarms") + o.objects("trashedAlarms")).map(::readAlarm)
+            if (g.deletedAt == null) {
+                // Matched one to one, so namesakes inside the backup are all kept.
+                if (present.remove(Restore.groupKey(g, alarms.filter { it.deletedAt == null }))) continue
+                added++
+            } else if ((g.name to g.deletedAt) in trashedHere) continue
+            // Next to groups already here, imported ones arrive switched off, so none can take over from them.
+            val off = here.isNotEmpty() || g.deletedAt != null
+            val gid = dao.insertGroup(
+                g.copy(sortOrder = nextOrder(), enabled = g.enabled && !off, activatedAt = if (off) 0 else g.activatedAt)
+            )
+            dao.insertAlarms(alarms.map { it.copy(groupId = gid) })
+        }
+        return added
+    }
 
     /**
      * Merges a backup into the current data (nothing is overwritten unless [replaceBudget] is true). Returns how many
@@ -625,44 +745,21 @@ object Repo {
     suspend fun importJson(text: String, replaceBudget: Boolean = false): Triple<Int, Int, Int> {
         val root = JSONObject(text)
         require(root.optString("app") == "daygroups") { "Not a Ledger backup" }
-        val groups = root.getJSONArray("groups")
+        require(root.optInt("version", 1) <= BACKUP_VERSION) { "This backup was made by a newer version of Ledger. Update the app first" }
+        root.getJSONArray("groups")
+        val wasEmpty = isEmpty()
+        val oldReminders = db.budget().reminders().map { it.id }
         val pictures = mutableListOf<java.io.File>()
         val obsolete = mutableListOf<java.io.File>()
+        var groups = 0
         var entries = 0
         val products = try {
             db.withTransaction {
-                for (i in 0 until groups.length()) {
-                    val o = groups.getJSONObject(i)
-                    val gid = dao.insertGroup(
-                        GroupEntity(
-                            name = o.getString("name"), description = o.optString("description"),
-                            enabled = o.optBoolean("enabled", false), alwaysActive = o.optBoolean("alwaysActive", true),
-                            startEpochDay = if (o.isNull("startEpochDay")) null else o.getLong("startEpochDay"),
-                            endEpochDay = if (o.isNull("endEpochDay")) null else o.getLong("endEpochDay"),
-                            daysMask = o.optInt("daysMask") and Schedule.ALL_DAYS,
-                            soundUri = if (o.isNull("soundUri")) null else o.getString("soundUri"),
-                            vibration = o.optInt("vibration").coerceIn(0, 2), sortOrder = nextOrder(),
-                            // Old (v1) backups have no stamp: treat an enabled group as just switched on.
-                            activatedAt = o.optLong("activatedAt", if (o.optBoolean("enabled", false)) System.currentTimeMillis() else 0)
-                        )
-                    )
-                    val alarms = o.optJSONArray("alarms") ?: JSONArray()
-                    dao.insertAlarms((0 until alarms.length()).map { j ->
-                        val a = alarms.getJSONObject(j)
-                        AlarmEntity(
-                            groupId = gid, hour = a.getInt("hour").coerceIn(0, 23), minute = a.getInt("minute").coerceIn(0, 59),
-                            nextDay = a.optBoolean("nextDay"), label = a.optString("label"), enabled = a.optBoolean("enabled", true),
-                            soundUri = if (a.isNull("soundUri")) null else a.getString("soundUri"),
-                            vibration = if (a.isNull("vibration")) null else a.getInt("vibration"),
-                            snoozeMinutes = a.optInt("snoozeMinutes", 10).coerceAtLeast(1),
-                            recurrence = a.optInt("recurrence").coerceIn(0, 2),
-                            customDaysMask = a.optInt("customDaysMask") and Schedule.ALL_DAYS,
-                            oneTimeEpochDay = if (a.isNull("oneTimeEpochDay")) null else a.getLong("oneTimeEpochDay")
-                        )
-                    })
+                groups = importGroups(root)
+                DayAlarms.fromJson(root.optJSONArray("dayAlarms"), System.currentTimeMillis(), ZoneId.systemDefault()).let { incoming ->
+                    val here = dao.dayAlarms().map { listOf(it.hour, it.minute, it.day, it.label) }.toMutableList()
+                    incoming.filterNot { here.remove(listOf(it.hour, it.minute, it.day, it.label)) }.forEach { dao.insertDayAlarm(it) }
                 }
-                DayAlarms.fromJson(root.optJSONArray("dayAlarms"), System.currentTimeMillis(), ZoneId.systemDefault())
-                    .forEach { dao.insertDayAlarm(it) }
                 entries = BudgetRepo.importFrom(root, replaceBudget)
                 RoutineRepo.importFrom(root, pictures, obsolete)
             }
@@ -675,8 +772,18 @@ object Repo {
         if (exclusiveDays == 0 && root.has("exclusiveDays")) {
             prefs.edit().putInt("exclusive_days", root.getInt("exclusiveDays") and Schedule.ALL_DAYS).apply()
         }
+        val settings = root.optJSONObject("settings")
+        // The other settings too; on a phone in use only the currency follows a replaced budget.
+        if (settings != null && wasEmpty) applySettings(settings)
+        else if (settings != null && replaceBudget) settings.optString("currency").let { if (it in Fmt.CURRENCIES) setCurrency(it) }
+        val reminders = db.budget().reminders().map { it.id }
+        if (replaceBudget) {
+            forgetNotices()
+            oldReminders.forEach { MoneyDue.cancel(app, it) } // an old notice must not log under a new reminder
+        }
+        reminders.filter { it !in oldReminders }.forEach { setReminderTold(it, 0) }
         afterChange()
-        return Triple(groups.length(), products, entries)
+        return Triple(groups, products, entries)
     }
 
     // ---- ringing ------------------------------------------------------------------------------

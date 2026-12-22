@@ -103,6 +103,10 @@ object Budget {
         return (target - now).coerceIn(-MAX_AMOUNT.toLong(), MAX_AMOUNT.toLong()).toInt()
     }
 
+    /** True if another account already goes by [name]; CSV import could not tell them apart. */
+    fun nameTaken(name: String, accounts: List<AccountEntity>, except: Int? = null): Boolean =
+        accounts.any { it.id != except && it.name.trim().equals(name.trim(), ignoreCase = true) }
+
     /** Evaluates an integer addition expression like "145+60"; returns null if blank, malformed, or > [MAX_AMOUNT]. */
     fun evalExpression(expr: String): Long? {
         if (expr.isBlank()) return null

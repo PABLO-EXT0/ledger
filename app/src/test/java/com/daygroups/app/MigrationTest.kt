@@ -1,7 +1,7 @@
 package com.daygroups.app
 
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.daygroups.app.data.MIGRATION_11_12
+import com.daygroups.app.data.*
 import java.io.File
 import java.lang.reflect.Proxy
 import java.sql.Connection
@@ -72,6 +72,43 @@ class MigrationTest {
             }
         }
     }
+
+    /** Every step from the first release. Version 1 had no exported schema, so it is schema 12 minus what came later. */
+    @Test fun firstReleaseDataSurvivesEveryMigration() {
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { db ->
+            db.run(
+                "CREATE TABLE alarm_groups (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, " +
+                    "enabled INTEGER NOT NULL, alwaysActive INTEGER NOT NULL, startEpochDay INTEGER, endEpochDay INTEGER, " +
+                    "daysMask INTEGER NOT NULL, soundUri TEXT, vibration INTEGER NOT NULL, sortOrder INTEGER NOT NULL)"
+            )
+            db.run(
+                "CREATE TABLE alarms (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, groupId INTEGER NOT NULL, hour INTEGER NOT NULL, " +
+                    "minute INTEGER NOT NULL, nextDay INTEGER NOT NULL, label TEXT NOT NULL, enabled INTEGER NOT NULL, soundUri TEXT, " +
+                    "vibration INTEGER, snoozeMinutes INTEGER NOT NULL, " +
+                    "FOREIGN KEY(groupId) REFERENCES alarm_groups(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+            )
+            db.run("CREATE INDEX index_alarms_groupId ON alarms (groupId)")
+            db.run("INSERT INTO alarm_groups VALUES (1,'Work','',1,1,NULL,NULL,31,NULL,0,0)")
+            db.run("INSERT INTO alarms VALUES (7,1,6,30,0,'Up',1,NULL,NULL,10)")
+
+            listOf(
+                MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
+                MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12
+            ).forEach { it.migrate(support(db)) }
+
+            assertEquals(listOf(listOf<Any?>("Work")), db.rows("SELECT name FROM alarm_groups"))
+            assertEquals(listOf(listOf<Any?>(6, 30, "Up")), db.rows("SELECT hour, minute, label FROM alarms"))
+            DriverManager.getConnection("jdbc:sqlite::memory:").use { fresh ->
+                create(fresh, 12)
+                assertEquals(fresh.columns(), db.columns())
+            }
+        }
+    }
+
+    /** Names, types, nullability and keys; a column added by migration may carry a default that a fresh one lacks. */
+    private fun Connection.columns() = rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+        .map { it[0] as String }
+        .associateWith { rows("SELECT name, type, \"notnull\", pk FROM pragma_table_info('$it') ORDER BY name") }
 
     /** Writes a positional insert with column names, in the order the values are given here (the entity's). */
     private fun String.named(db: Connection, table: String): String {

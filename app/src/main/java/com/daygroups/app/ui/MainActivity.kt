@@ -280,7 +280,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun restoreDayAlarm(id: Long) { viewModelScope.launch { Repo.restoreDayAlarm(id) } }
     fun deleteDayAlarmForever(id: Long) { viewModelScope.launch { Repo.deleteDayAlarmForever(id) } }
 
-    fun restoreGroup(id: Long) { viewModelScope.launch { Repo.restoreGroup(id) } }
+    fun restoreGroup(id: Long, before: GroupEntity? = null) { viewModelScope.launch { Repo.restoreGroup(id, before) } }
     fun restoreAlarm(id: Long) { viewModelScope.launch { Repo.restoreAlarm(id) } }
     fun deleteForever(g: GroupEntity?, a: AlarmEntity?) { viewModelScope.launch { Repo.deleteForever(g, a) } }
     fun emptyTrash() { viewModelScope.launch { Repo.emptyTrash() } }
@@ -298,7 +298,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun chooseBackupFolder(uri: Uri, done: (String) -> Unit) = io({ "Could not use that folder: ${it.message}" }, {
         AutoBackup.choose(getApplication(), uri)
         Reminders.rescheduleAll(getApplication()) // arms the daily time
-        if (Repo.backupError.isEmpty()) "Backup saved" else "Backup failed: ${Repo.backupError}"
+        when {
+            Repo.backupError.isNotEmpty() -> "Backup failed: ${Repo.backupError}"
+            AutoBackup.lastSuccess() == null -> "Folder saved. There is nothing to back up yet"
+            else -> "Backup saved"
+        }
     }, done)
 
     fun turnOffBackup(done: () -> Unit) {
@@ -356,7 +360,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         out.toByteArray()
                     }
-                    val text = String(bytes, Charsets.UTF_8)
+                    val text = com.daygroups.app.domain.Csv.decode(bytes)
                     text to csvPlan(text)
                 }
             }
@@ -390,6 +394,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun importFrom(uri: Uri, replaceBudget: Boolean = false, done: (String) -> Unit) = io({ "Import failed: ${it.message}" }, {
         val text = getApplication<Application>().contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }
         val (g, p, b) = Repo.importJson(text, replaceBudget)
+        _byDay.value = Repo.groupByDay // the backup may carry settings
+        _exclusiveDays.value = Repo.exclusiveDays
         "Imported $g group${if (g == 1) "" else "s"}, $p product${if (p == 1) "" else "s"}" + when {
             b > 0 -> ", $b budget entr${if (b == 1) "y" else "ies"}"
             b < 0 -> ". Budget left out: this phone already has entries"

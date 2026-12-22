@@ -20,6 +20,7 @@ import com.daygroups.app.data.PurchaseEntity
 import com.daygroups.app.data.ST_ACTIVE
 import com.daygroups.app.data.ST_PAUSED
 import com.daygroups.app.data.ST_RETIRED
+import com.daygroups.app.domain.Restore
 import com.daygroups.app.domain.Routine
 import com.daygroups.app.domain.Schedule
 import kotlinx.coroutines.Dispatchers
@@ -285,20 +286,21 @@ object RoutineRepo {
         settleNow()
         val today = today().toEpochDay()
         val present = dao.products()
-        val names = present.map { it.name.lowercase() }.toMutableSet()
         val ticked = dao.logs().map { it.productId }.toSet()
         val boughtIds = dao.purchases().map { it.productId }.toSet()
-        // Names whose products are all untouched (such as the seeded ones on a fresh install).
-        val replaceable = present.groupBy { it.name.lowercase() }
-            .filterValues { same -> same.all { Routine.isUntouched(it, it.id in ticked, it.id in boughtIds) } }
-            .mapValues { it.value.first() }.toMutableMap()
         val newIds = mutableMapOf<Int, Long>()
         val incoming = root.items("products")
+        // Untouched products (such as seeded ones on a fresh install) may be overwritten by their namesake.
+        val matches = Restore.matchProducts(
+            present.map { it.name to Routine.isUntouched(it, it.id in ticked, it.id in boughtIds) },
+            incoming.map { it.getString("name") }
+        )
         incoming.forEachIndexed { index, o ->
             val name = o.getString("name").trim()
             require(name.isNotEmpty()) { "A product in the backup has no name" }
-            val target = replaceable.remove(name.lowercase())
-            if (target == null && !names.add(name.lowercase())) return@forEachIndexed
+            val match = matches[index]
+            if (match == Restore.Match.Skip) return@forEachIndexed
+            val target = (match as? Restore.Match.Replace)?.let { present[it.index] }
             val picture = if (o.isNull("pictureData")) null else {
                 val bytes = Base64.decode(o.getString("pictureData"), Base64.DEFAULT)
                 // The file name is always our own, never taken from the backup.
@@ -338,7 +340,7 @@ object RoutineRepo {
             val purchase = PurchaseEntity(
                 productId = newIds[index] ?: 0, name = o.getString("name"), qty = o.getInt("qty").coerceIn(1, MAX_COUNT),
                 // A wild date would crash every screen that formats it.
-                unitPrice = o.getInt("unitPrice").coerceIn(0, MAX_MONEY), day = o.getLong("day").coerceIn(0, today)
+                unitPrice = o.getInt("unitPrice").coerceIn(0, MAX_MONEY), day = o.getLong("day").coerceIn(0, Restore.MAX_DAY)
             )
             // Spending on an already deleted product has no owner: add it unless it is already here.
             val orphan = index !in incoming.indices &&
