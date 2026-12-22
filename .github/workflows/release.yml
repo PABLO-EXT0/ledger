@@ -9,6 +9,8 @@ permissions:
   contents: write
 jobs:
   release:
+    # A manual run from another branch must not become the release every phone updates to.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       LEDGER_KEYSTORE: ${{ github.workspace }}/ledger-release.jks
@@ -25,13 +27,24 @@ jobs:
       - name: Restore release key
         run: echo "${{ secrets.LEDGER_KEYSTORE_B64 }}" | base64 -d > "$LEDGER_KEYSTORE"
       - name: Test and build
-        run: gradle --no-daemon testDebugUnitTest assembleRelease -PledgerVersionCode=$BUILD
+        run: gradle --no-daemon testDebugUnitTest lintDebug assembleRelease -PledgerVersionCode=$BUILD
       - name: Verify signature
+        shell: bash # with pipefail, so a failed verify cannot hide behind tee
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           $BT/apksigner verify --print-certs "$APK" | tee cert.txt
-          grep -q "Android Debug" cert.txt && { echo "debug-signed, refusing"; exit 1; }
+          if grep -q "Android Debug" cert.txt; then echo "debug-signed, refusing"; exit 1; fi
+          # A different key would stop every installed app from updating, so it must match the last release.
+          LAST=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --exclude-drafts --exclude-pre-releases)
+          if [ -n "$LAST" ]; then
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern Ledger-android.apk --dir previous
+            $BT/apksigner verify --print-certs previous/Ledger-android.apk > previous.txt
+            digest() { grep -i 'certificate SHA-256 digest' "$1" | sed 's/.*: //' | sort; }
+            test -n "$(digest cert.txt)"
+            if [ "$(digest cert.txt)" != "$(digest previous.txt)" ]; then echo "signing key changed, refusing"; exit 1; fi
+          fi
           echo "VERSION=$($BT/aapt dump badging "$APK" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)" >> "$GITHUB_ENV"
       - name: Package release assets
         run: |
