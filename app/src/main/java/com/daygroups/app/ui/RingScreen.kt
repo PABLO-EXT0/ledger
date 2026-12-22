@@ -14,11 +14,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +50,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daygroups.app.Repo
@@ -88,7 +93,14 @@ fun RingScreen(info: RingInfo) {
             val low = maxHeight < 480.dp
             val timeHeight = minOf(76.dp, maxHeight * 0.13f)
             DotRinging(time, area, if (low) 0.2f else TIME_AT, { held.value }, Modifier.fillMaxSize())
-            Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp).padding(bottom = 12.dp)) {
+            // The same room on both sides, so that the text stays in the middle under the time with a bar or camera on one side.
+            val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+            val side = maxOf(safe.calculateLeftPadding(LayoutDirection.Ltr), safe.calculateRightPadding(LayoutDirection.Ltr))
+            Column(
+                Modifier.fillMaxSize()
+                    .padding(top = safe.calculateTopPadding(), bottom = safe.calculateBottomPadding() + 12.dp)
+                    .padding(horizontal = side + 14.dp)
+            ) {
                 Column(
                     Modifier.weight(1f).fillMaxWidth()
                         .clickable(interactionSource = null, indication = null, role = Role.Button) {

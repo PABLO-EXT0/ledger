@@ -52,8 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -578,10 +576,5 @@ private fun UpdatePrompt() {
 private fun RingOverlay() {
     val info by RingState.current.collectAsStateWithLifecycle()
     val activity = LocalContext.current as? Activity
-    info?.let {
-        Dialog(
-            onDismissRequest = { activity?.moveTaskToBack(true) },
-            properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-        ) { RingScreen(it) }
-    }
+    info?.let { FullScreenWindow(onBack = { activity?.moveTaskToBack(true) }) { RingScreen(it) } }
 }
