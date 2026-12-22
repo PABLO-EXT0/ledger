@@ -10,9 +10,12 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
+import com.daygroups.app.alarm.AlarmService
 
 object Perms {
-    fun notifications(ctx: Context) = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+    /** Also false if the Alarms category was turned down, which leaves no heads-up or full-screen stop screen. */
+    fun notifications(ctx: Context) =
+        NotificationManagerCompat.from(ctx).areNotificationsEnabled() && AlarmService.channelUsable(ctx)
 
     fun exact(ctx: Context): Boolean = Build.VERSION.SDK_INT < 31 ||
         (ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()

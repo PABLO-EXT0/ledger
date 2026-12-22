@@ -43,6 +43,7 @@ class DayGroupsWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_CYCLE) {
+            com.daygroups.app.DayGroupsApp.start(context)
             Repo.init(context)
             val pending = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
@@ -106,7 +107,7 @@ class TodayWidget : AppWidgetProvider() {
 
             val now = LocalDateTime.now()
             val next = DayAlarms.next(
-                Schedule.upcoming(Repo.dao.groups(), Repo.dao.alarms(), now, Repo.exclusiveDays, Repo.todayOverride()),
+                Schedule.upcoming(Repo.dao.groups(), Repo.dao.alarms(), now, Repo.exclusiveDays, Repo.scheduleOverride()),
                 Repo.dao.dayAlarms(), now, ZoneId.systemDefault()
             )
             val alarmTime: String
@@ -168,11 +169,13 @@ class DayGroupsTile : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        com.daygroups.app.DayGroupsApp.start(this)
         render()
     }
 
     override fun onClick() {
         super.onClick()
+        com.daygroups.app.DayGroupsApp.start(this)
         scope.launch {
             Repo.cycleActiveGroup()
             renderNow()

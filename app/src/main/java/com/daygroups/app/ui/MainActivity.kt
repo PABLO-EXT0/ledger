@@ -69,6 +69,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.room.Update
 import androidx.room.withTransaction
+import com.daygroups.app.DayGroupsApp
 import com.daygroups.app.Repo
 import com.daygroups.app.alarm.AutoBackup
 import com.daygroups.app.alarm.BudgetAlerts
@@ -432,6 +433,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DayGroupsApp.start(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)

@@ -34,12 +34,15 @@ object Timers {
     private fun decode(s: String) = URLDecoder.decode(s, "UTF-8")
 
     /** "id,end[,total,left,name];..." — two fields is what older builds wrote. */
-    fun parse(s: String): List<Timer> = s.split(';').filter { it.isNotEmpty() }.map {
-        val f = it.split(',')
-        Timer(
-            f[0].toLong(), f[1].toLong(), f.getOrNull(2)?.toLong() ?: 0, f.getOrNull(3)?.toLong() ?: 0,
-            decode(f.getOrElse(4) { "" })
-        )
+    fun parse(s: String): List<Timer> = s.split(';').filter { it.isNotEmpty() }.mapNotNull {
+        // A damaged entry is dropped rather than taking the others (and the app) down with it.
+        runCatching {
+            val f = it.split(',')
+            Timer(
+                f[0].toLong(), f[1].toLong(), f.getOrNull(2)?.toLong() ?: 0, f.getOrNull(3)?.toLong() ?: 0,
+                decode(f.getOrElse(4) { "" })
+            )
+        }.getOrNull()
     }
 
     fun format(timers: List<Timer>) = timers.joinToString(";") { "${it.id},${it.end},${it.total},${it.left},${encode(it.name)}" }
