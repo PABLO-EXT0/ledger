@@ -5,9 +5,11 @@ import com.daygroups.app.data.GroupEntity
 import com.daygroups.app.data.REC_CUSTOM
 import com.daygroups.app.data.REC_ONCE
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 
 data class Upcoming(val alarm: AlarmEntity, val group: GroupEntity, val trigger: LocalDateTime)
 
@@ -72,6 +74,36 @@ object Schedule {
         return (suppressedMask and bit(date.dayOfWeek)) != 0
     }
 
+    /** False if the shift would take the alarm off its day, which a clock time and "after midnight" cannot express. */
+    fun canShiftPermanent(a: AlarmEntity, deltaMinutes: Int): Boolean =
+        (if (a.nextDay) 1440 else 0) + a.hour * 60 + a.minute + deltaMinutes in 0 until 2880
+
+    /** True if moving today's times of [g] by [change] minutes puts a ring still to come into the past. */
+    fun shiftLosesRing(
+        g: GroupEntity,
+        alarms: List<AlarmEntity>,
+        change: Int,
+        now: LocalDateTime,
+        suppressed: Int = 0,
+        todayOverride: Pair<LocalDate, Long>? = null
+    ): Boolean {
+        if (change >= 0 || !g.enabled) return false
+        val today = now.toLocalDate()
+        val extra = if (g.shiftEpochDay == today.toEpochDay()) g.shiftMinutes.toLong() else 0L
+        return alarms.any { a ->
+            if (!a.enabled) return@any false
+            val t = nextTrigger(g, a, now, suppressed, todayOverride) ?: return@any false
+            // Only the occurrence belonging to today's group day is moved.
+            t.minusMinutes(extra).minusDays(if (a.nextDay) 1 else 0).toLocalDate() == today &&
+                !t.plusMinutes(change.toLong()).isAfter(now)
+        }
+    }
+
+    /** True if a "once" alarm on [day] would already be over at [now], so it could never ring. */
+    fun onceIsPast(day: Long, hour: Int, minute: Int, nextDay: Boolean, now: Instant, zone: ZoneId): Boolean =
+        !LocalDateTime.of(LocalDate.ofEpochDay(day), LocalTime.of(hour, minute))
+            .plusDays(if (nextDay) 1 else 0).atZone(zone).toInstant().isAfter(now)
+
     /** Shifts an alarm's clock time permanently, wrapping across midnight and updating [AlarmEntity.nextDay]. */
     fun shiftAlarmPermanent(a: AlarmEntity, deltaMinutes: Int): AlarmEntity {
         val total = (if (a.nextDay) 1440 else 0) + a.hour * 60 + a.minute + deltaMinutes
@@ -86,13 +118,17 @@ object Schedule {
         a: AlarmEntity,
         from: LocalDateTime,
         suppressed: Int = 0,
-        todayOverride: Pair<LocalDate, Long>? = null
+        todayOverride: Pair<LocalDate, Long>? = null,
+        fromInstant: Instant? = null,
+        zone: ZoneId = ZoneId.systemDefault()
     ): LocalDateTime? {
-        val t = nextOccurrence(g, a, from, suppressed, todayOverride) ?: return null
-        return if (a.skipTrigger != null && epochSecond(t) == a.skipTrigger) nextOccurrence(g, a, t, suppressed, todayOverride) else t
+        val t = nextOccurrence(g, a, from, suppressed, todayOverride, fromInstant, zone) ?: return null
+        return if (a.skipTrigger != null && t.atZone(zone).toEpochSecond() == a.skipTrigger) {
+            nextOccurrence(g, a, t, suppressed, todayOverride, null, zone)
+        } else t
     }
 
-    fun epochSecond(t: LocalDateTime): Long = t.atZone(java.time.ZoneId.systemDefault()).toEpochSecond()
+    fun epochSecond(t: LocalDateTime): Long = t.atZone(ZoneId.systemDefault()).toEpochSecond()
 
     /** Next occurrence ignoring any "skip next" mark. */
     fun nextOccurrence(
@@ -100,8 +136,13 @@ object Schedule {
         a: AlarmEntity,
         from: LocalDateTime,
         suppressed: Int = 0,
-        todayOverride: Pair<LocalDate, Long>? = null
+        todayOverride: Pair<LocalDate, Long>? = null,
+        fromInstant: Instant? = null,
+        zone: ZoneId = ZoneId.systemDefault()
     ): LocalDateTime? {
+        // Real instants, not clock readings, or a repeated or skipped hour rings twice or not at all.
+        val after = fromInstant ?: from.atZone(zone).toInstant()
+        fun ahead(t: LocalDateTime) = t.atZone(zone).toInstant().isAfter(after)
         val time = LocalTime.of(a.hour, a.minute)
         val shift = if (a.nextDay) 1L else 0L
         if (a.recurrence == REC_ONCE) {
@@ -109,7 +150,7 @@ object Schedule {
             val date = LocalDate.ofEpochDay(d)
             if (isSuppressedOnDate(g, date, suppressed, todayOverride)) return null
             val extra = if (g.shiftEpochDay == date.toEpochDay()) g.shiftMinutes.toLong() else 0L
-            return LocalDateTime.of(date, time).plusDays(shift).plusMinutes(extra).takeIf { it.isAfter(from) }
+            return LocalDateTime.of(date, time).plusDays(shift).plusMinutes(extra).takeIf(::ahead)
         }
         val mask = if (a.recurrence == REC_CUSTOM) a.customDaysMask else g.daysMask
         var day = from.toLocalDate().minusDays(1) // yesterday covers "after midnight" alarms
@@ -125,7 +166,7 @@ object Schedule {
             if (!isSuppressedOnDate(g, day, suppressed, todayOverride) && isGroupActiveOn(g, day, mask)) {
                 val extra = if (g.shiftEpochDay == day.toEpochDay()) g.shiftMinutes.toLong() else 0L
                 val t = LocalDateTime.of(day, time).plusDays(shift).plusMinutes(extra)
-                if (t.isAfter(from)) return t
+                if (ahead(t)) return t
             }
             day = day.plusDays(1)
         }

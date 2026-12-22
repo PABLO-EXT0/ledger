@@ -281,6 +281,14 @@ object Repo {
         return if (day == today.toEpochDay() && id > 0L) today to id else null
     }
 
+    /** The override scheduling needs: today's, or yesterday's, whose after-midnight alarms are still to ring. */
+    fun scheduleOverride(today: LocalDate = LocalDate.now()): Pair<LocalDate, Long>? =
+        todayOverride(today) ?: todayOverride(today.minusDays(1))
+
+    /** Puts a running timer's end at [end], after the clock was changed. */
+    fun moveTimer(id: Long, end: Long) =
+        saveTimers(storedTimers().map { if (it.id == id && !it.paused) it.copy(end = end) else it })
+
     suspend fun setTodayOverride(groupId: Long?, today: LocalDate = LocalDate.now()) {
         if (groupId != null) {
             dao.setGroupEnabled(groupId, true)
@@ -303,7 +311,7 @@ object Repo {
     }
 
     /** Reschedule every alarm, refresh widget and Quick Settings tile. Call after any change. */
-    suspend fun afterChange(booted: Boolean = false) {
+    suspend fun afterChange(booted: Boolean = false, backup: Boolean = true) {
         AlarmScheduler.rescheduleAll(app, booted)
         DayGroupsWidget.update(app)
         TodayWidget.update(app)
@@ -313,7 +321,7 @@ object Repo {
         MoneyDue.post(app) // before re-arming, so a late 10:00 alarm cannot be pushed past
         Reminders.rescheduleAll(app)
         BudgetAlerts.post(app)
-        AutoBackup.run(app) // does nothing unless today's is still owed
+        if (backup) AutoBackup.run(app) // does nothing unless today's is still owed
     }
 
     suspend fun activeNames(): String? =
@@ -399,7 +407,13 @@ object Repo {
     suspend fun shiftGroupToday(groupId: Long, deltaMinutes: Int) {
         val g = dao.group(groupId) ?: return
         val today = LocalDate.now().toEpochDay()
-        val next = if (deltaMinutes == 0) 0 else (if (g.shiftEpochDay == today) g.shiftMinutes else 0) + deltaMinutes
+        val current = if (g.shiftEpochDay == today) g.shiftMinutes else 0
+        val next = if (deltaMinutes == 0) 0 else current + deltaMinutes
+        val sup = Schedule.suppressedDays(dao.groups(), exclusiveDays)[g.id] ?: 0
+        if (Schedule.shiftLosesRing(g, dao.alarmsOf(groupId), next - current, LocalDateTime.now(), sup, scheduleOverride())) {
+            toast("Not shifted: an alarm would move to a time already past and not ring.")
+            return
+        }
         dao.updateGroup(
             g.copy(
                 shiftMinutes = next,
@@ -409,7 +423,13 @@ object Repo {
         afterChange()
     }
 
+    private fun toast(text: String) = android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show()
+
     suspend fun shiftGroupPermanent(groupId: Long, deltaMinutes: Int) {
+        if (dao.alarmsOf(groupId).any { !Schedule.canShiftPermanent(it, deltaMinutes) }) {
+            toast("Not shifted: an alarm would cross into another day. Change that one by hand.")
+            return
+        }
         db.withTransaction {
             val g = dao.group(groupId) ?: return@withTransaction
             for (a in dao.alarmsOf(groupId)) {
@@ -434,7 +454,7 @@ object Repo {
         val g = dao.group(a.groupId) ?: return
         val groups = dao.groups()
         val sup = Schedule.suppressedDays(groups, exclusiveDays)[g.id] ?: 0
-        val override = todayOverride()?.takeIf { (_, id) -> groups.any { it.id == id && it.enabled } }
+        val override = scheduleOverride()?.takeIf { (_, id) -> groups.any { it.id == id && it.enabled } }
         val t = if (skip) Schedule.nextOccurrence(g, a, LocalDateTime.now(), sup, override) else null
         dao.setSkip(a.id, t?.let { Schedule.epochSecond(it) })
         afterChange()
@@ -447,7 +467,7 @@ object Repo {
         val now = LocalDateTime.now()
         val groups = dao.groups()
         val sup = Schedule.suppressedDays(groups, exclusiveDays)[g.id] ?: 0
-        val override = todayOverride(now.toLocalDate())?.takeIf { (_, id) -> groups.any { it.id == id && it.enabled } }
+        val override = scheduleOverride(now.toLocalDate())?.takeIf { (_, id) -> groups.any { it.id == id && it.enabled } }
         for (a in dao.alarmsOf(groupId)) {
             val t = Schedule.nextTrigger(g, a, now, sup, override) ?: continue
             if (a.enabled && t.toLocalDate() == now.toLocalDate()) dao.setSkip(a.id, Schedule.epochSecond(t))
@@ -676,7 +696,7 @@ object Repo {
             val d = dao.dayAlarm(DayAlarms.rowId(id))?.takeIf { it.deletedAt == null } ?: return null
             return RingInfo(id, d.label.ifBlank { "Alarm" }, DayAlarms.NAME, Fmt.time(d.hour, d.minute, is24), null, true, 10)
         }
-        val a = dao.alarm(id) ?: return null
+        val a = dao.alarm(id)?.takeIf { it.deletedAt == null } ?: return null
         val g = dao.group(a.groupId) ?: return null
         return RingInfo(
             alarmId = id,

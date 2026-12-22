@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.daygroups.app.R
 import com.daygroups.app.Repo
 import com.daygroups.app.data.DayAlarmEntity
+import com.daygroups.app.domain.Armed
 import com.daygroups.app.domain.DayAlarms
 import com.daygroups.app.domain.DayAlarms.Step
 import com.daygroups.app.ui.MainActivity
@@ -32,8 +33,8 @@ object DayAlarmRunner {
     /** Held by everything that changes a one-day alarm, so a sweep never works from a half-made change. */
     val lock = Mutex()
 
-    /** Pseudo id of the one-day alarm ringing in this process, 0 if none. */
-    @Volatile var ringingId = 0L
+    /** Pseudo ids of the one-day alarms ringing (or waiting to) in this process. */
+    val ringing: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     fun ensureChannel(ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java)
@@ -46,20 +47,31 @@ object DayAlarmRunner {
         dao.dayAlarm(DayAlarms.rowId(id))?.let { dao.updateDayAlarm(edit(it)) }
     }
 
-    /** Also called for every other ring, which takes over from a one-day alarm that was still ringing. */
+    /** Called for every ring; only one-day alarms are affected. */
     suspend fun fired(id: Long) = lock.withLock {
-        ringingId = if (DayAlarms.isDayAlarm(id)) id else 0
+        if (DayAlarms.isDayAlarm(id)) ringing += id
         change(id) { DayAlarms.fired(it, System.currentTimeMillis(), ZoneId.systemDefault()) }
+    }
+
+    /** A ring that happened before the first unlock. */
+    suspend fun replayFired(id: Long, at: Long) = lock.withLock {
+        change(id) { DayAlarms.fired(it, at, ZoneId.systemDefault()) }
     }
 
     suspend fun snoozed(id: Long, until: Long) = lock.withLock {
         change(id) { DayAlarms.snoozed(it, until) }
-        if (ringingId == id) ringingId = 0
+        ringing -= id
     }
 
     suspend fun stopped(id: Long) = lock.withLock {
         change(id) { DayAlarms.stopped(it) }
-        if (ringingId == id) ringingId = 0
+        ringing -= id
+    }
+
+    /** Rang unanswered until it gave up. */
+    suspend fun missed(id: Long) = lock.withLock {
+        change(id) { DayAlarms.stopped(it).copy(missed = true) }
+        ringing -= id
     }
 
     suspend fun sweep(ctx: Context, booted: Boolean = false) = lock.withLock {
@@ -67,9 +79,11 @@ object DayAlarmRunner {
         val zone = ZoneId.systemDefault()
         val late = if (booted) DayAlarms.BOOT_LATE_MS else DayAlarms.LATE_MS
         val checks = mutableListOf<Long>()
+        // Ringing here, or being brought back by the catch-up.
+        val active = ringing + ArmedStore.all(ctx).filter { it.kind == Armed.RINGING }.map { it.id }
         for (a in Repo.dao.dayAlarms()) {
             val id = DayAlarms.pseudoId(a.id)
-            var step = DayAlarms.step(a, now, zone, ringingId == id, late)
+            var step = DayAlarms.step(a, now, zone, id in active, late)
             if (step == Step.Miss) {
                 AlarmScheduler.cancel(ctx, id)
                 Repo.removeSnooze(id)
@@ -82,7 +96,11 @@ object DayAlarmRunner {
             }
             when (step) {
                 is Step.Arm -> {
-                    AlarmScheduler.scheduleAt(ctx, id, step.at, step.snooze)
+                    val i = Repo.ringInfo(id)
+                    AlarmScheduler.scheduleAt(
+                        ctx, id, step.at, step.snooze,
+                        i?.let { Armed(Armed.ALARM, id, step.at, it.label, it.groupName, it.timeText, it.vibrate, it.snoozeMinutes) }
+                    )
                     checks += step.at + DayAlarms.LATE_MS
                 }
                 is Step.Wait -> checks += step.until

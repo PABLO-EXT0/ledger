@@ -43,6 +43,8 @@ import com.daygroups.app.data.VIB_ON
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Fmt
+import java.time.Instant
+import java.time.ZoneId
 
 @Composable
 fun AlarmEditScreen(vm: MainViewModel, nav: NavController, groupId: Long, alarmId: Long) {
@@ -90,7 +92,10 @@ private fun AlarmForm(
     var customDays by rememberSaveable { mutableIntStateOf(initial.customDaysMask) }
     var onceDay by rememberSaveable { mutableStateOf(initial.oneTimeEpochDay) }
     var pickDate by remember { mutableStateOf(false) }
-    val valid = (rec != REC_CUSTOM || customDays != 0) && (rec != REC_ONCE || onceDay != null)
+    val past = rec == REC_ONCE && onceDay?.let {
+        Schedule.onceIsPast(it, time.hour, time.minute, nextDay, Instant.now(), ZoneId.systemDefault())
+    } == true
+    val valid = (rec != REC_CUSTOM || customDays != 0) && (rec != REC_ONCE || onceDay != null) && !past
 
     Page(
         title, onClose, closeIcon = Icons.Default.Close, closeLabel = "Close",
@@ -128,6 +133,7 @@ private fun AlarmForm(
                     else -> {
                         WideButton({ pickDate = true }, Modifier.fillMaxWidth()) { Text(if (onceDay == null) "Pick a date" else Fmt.date(onceDay)) }
                         if (onceDay == null) Text("Pick the date it should ring.", color = DgColors.Error)
+                        if (past) Text("That time has already passed, so it would never ring.", color = DgColors.Error)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
