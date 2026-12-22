@@ -136,7 +136,10 @@ class DotWall(font: DotFont, val still: Boolean) {
     private var touched = 0f
     internal var open: Area? = null
 
-    internal fun placed(c: LayoutCoordinates) { origin = c.positionInRoot() }
+    internal fun placed(c: LayoutCoordinates, pitch: Int) {
+        origin = c.positionInRoot()
+        field.resize(c.size.width, c.size.height, pitch)
+    }
 
     internal fun place(slot: Slot, c: LayoutCoordinates) {
         slot.rect = if (c.isAttached) Rect(c.positionInRoot() - origin, c.size.toSize()) else null
@@ -270,7 +273,7 @@ fun DotWallBox(wall: DotWall, open: Area?, modifier: Modifier = Modifier, conten
     LaunchedEffect(open) { wall.poke() }
     Frames(wall.wake, wall::pause, wall::step)
     Box(
-        modifier.fillMaxSize().onGloballyPositioned(wall::placed).pointerInput(wall, open == null) {
+        modifier.fillMaxSize().onGloballyPositioned { wall.placed(it, pitch) }.pointerInput(wall, open == null) {
             val play = open == null
             awaitPointerEventScope {
                 var from = Offset.Zero
@@ -293,7 +296,6 @@ fun DotWallBox(wall: DotWall, open: Area?, modifier: Modifier = Modifier, conten
         }
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            wall.field.resize(size.width.toInt(), size.height.toInt(), pitch)
             wall.frame
             drawIntoCanvas { wall.field.draw(it.nativeCanvas, wall.limit()) }
         }
@@ -335,13 +337,22 @@ fun DotStrip(area: Area, strip: Strip?, modifier: Modifier = Modifier) {
 /** The number at the top of an open page, on the wall. */
 @Composable
 fun DotHero(area: Area, text: String, strip: Strip?, description: String, modifier: Modifier = Modifier) {
-    val pitch = with(LocalDensity.current) { rememberPitch().toDp() }
+    val dots = rememberPitch()
+    val pitch = with(LocalDensity.current) { dots.toDp() }
     val tall = if (LocalConfiguration.current.screenHeightDp < 520) 12 else 20
-    Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description }) {
-        DotNumber(area, text, tall, Modifier.fillMaxWidth().height(pitch * (tall + 3)))
-        Box(Modifier.height(pitch * 2))
-        DotStrip(area, strip)
-        Box(Modifier.height(pitch))
+    val field = LocalWall.current.field
+    // Any digits do: they are all as wide, and a running clock must not make the page jump.
+    val shape = text.map { if (it.isDigit()) '0' else it }.joinToString("")
+    BoxWithConstraints(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description }) {
+        val rows = remember(shape, dots, constraints.maxWidth, tall) {
+            field.fit(shape, constraints.maxWidth / dots, tall).height + if (',' in shape) 3 else 1
+        }
+        Column {
+            DotNumber(area, text, tall, Modifier.fillMaxWidth().height(pitch * rows))
+            Box(Modifier.height(pitch * 2))
+            DotStrip(area, strip)
+            Box(Modifier.height(pitch))
+        }
     }
 }
 

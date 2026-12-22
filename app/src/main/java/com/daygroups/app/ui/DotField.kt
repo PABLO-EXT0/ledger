@@ -31,6 +31,8 @@ private const val ALPHAS = 6
 private const val RADII = 20
 /** The largest radius a dot can have, in pitches. */
 private const val MAX_RADIUS = 0.7f
+/** The least height, in dots, at which a digit still reads. */
+private const val SMALLEST = 5
 private const val WAVE_LIFE = 1.5f
 /** How far around a finger, in dots squared, the wall gives way. */
 private const val REACH = 110f
@@ -142,10 +144,16 @@ class DotField(private val font: DotFont) {
         }
     }
 
-    /** The tallest size, up to [height], at which [text] fits in [width] dots. */
+    /** The tallest size, up to [height], at which [text] fits in [width] dots; never less than [SMALLEST]. */
     fun fit(text: String, width: Int, height: Int): Word {
-        val full = font.word(text, height)
-        return if (full.width <= width) full else font.word(text, max(5, height * width / full.width))
+        var word = font.word(text, height)
+        var h = height
+        // Widths are rounded for each size, so the first guess can be a dot too wide.
+        while (word.width > width && h > SMALLEST) {
+            h = max(SMALLEST, min(h - 1, height * width / font.word(text, height).width))
+            word = font.word(text, h)
+        }
+        return word
     }
 
     fun write(word: Word, c: Int, r: Int, h: Int) {

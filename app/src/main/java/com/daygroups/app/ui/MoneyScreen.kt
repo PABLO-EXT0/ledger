@@ -51,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -93,6 +92,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import androidx.compose.ui.text.TextStyle
+import kotlin.math.roundToInt
 
 private fun monthName(m: YearMonth) = m.format(DateTimeFormatter.ofPattern("MMMM"))
 private fun monthTitle(m: YearMonth) = m.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
@@ -495,7 +495,7 @@ private fun DueCard(name: String, text: String, textModifier: Modifier, onSkip: 
 
 private class Bar(val name: String, val spent: Long, val limit: Int)
 
-/** One upright bar per limit, filling as it is spent and striped once it is over; [marker] is where the month is. */
+/** One column of dots per limit, filling as it is spent and red once it is over; the white row, [marker], is where the month is. */
 @Composable
 private fun LimitBars(bars: List<Bar>, marker: Float?, hidden: Boolean, picked: String?, onPick: (String) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -505,9 +505,9 @@ private fun LimitBars(bars: List<Bar>, marker: Float?, hidden: Boolean, picked: 
             bars.forEach { b ->
                 val part = b.spent.toFloat() / b.limit
                 val name = b.name.ifEmpty { "All" }
-                val on = DgColors.Accent
+                val on = if (part > 1f) DgColors.Error else DgColors.Accent
                 val off = DgColors.Tint
-                val back = DgColors.Background
+                val now = DgColors.Text
                 val spoken = if (hidden) "$name, ${Fmt.HIDDEN_DESC}" else "$name, ${Fmt.money(b.spent)} of ${Fmt.money(b.limit.toLong())}"
                 Column(
                     Modifier.width(each).clip(MaterialTheme.shapes.extraSmall).clickable(role = Role.Button) { onPick(b.name) }
@@ -519,14 +519,16 @@ private fun LimitBars(bars: List<Bar>, marker: Float?, hidden: Boolean, picked: 
                         },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Canvas(Modifier.fillMaxWidth().height(170.dp).clip(MaterialTheme.shapes.extraSmall)) {
-                        drawRect(off)
-                        val top = size.height * (1f - part.coerceIn(0f, 1f))
-                        drawRect(on, Offset(0f, top), Size(size.width, size.height - top))
-                        if (part > 1f) stripes(off)
-                        if (marker != null) {
-                            val y = size.height * (1f - marker)
-                            drawRect(if (y > top) back else on, Offset(0f, y - 1.5.dp.toPx()), Size(size.width, 3.dp.toPx()))
+                    Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+                        val rows = 15
+                        val step = size.height / rows
+                        val cols = (size.width / step).toInt().coerceIn(1, 8)
+                        val left = (size.width - (cols - 1) * step) / 2
+                        val lit = (part.coerceIn(0f, 1f) * rows).roundToInt().coerceAtLeast(if (b.spent > 0) 1 else 0)
+                        val due = marker?.let { (it * rows).roundToInt().coerceIn(1, rows) - 1 }
+                        for (r in 0 until rows) for (c in 0 until cols) {
+                            val color = if (r == due) now else if (r < lit) on else off
+                            drawCircle(color, step * if (r < lit || r == due) 0.42f else 0.3f, Offset(left + c * step, size.height - (r + 0.5f) * step))
                         }
                     }
                     Fig(Fmt.masked(Fmt.money(b.spent), hidden), Modifier.padding(top = 7.dp), size = 24.dp, color = if (Budget.level(b.spent, b.limit) == 2) DgColors.Error else DgColors.Text)

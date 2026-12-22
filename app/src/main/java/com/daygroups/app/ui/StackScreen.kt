@@ -131,19 +131,21 @@ private fun Home(
             )
             IconButton(onClick = { nav.navigate("settings") }) { Icon(painterResource(R.drawable.ic_settings), "Settings") }
         }
+        val config = LocalConfiguration.current
+        val wide = config.screenWidthDp > config.screenHeightDp
+        val tight = config.screenHeightDp / (if (wide) 2 else 4) < 190
         val row: @Composable (Area, Modifier) -> Unit = { area, modifier ->
             CardTheme(area.colors) {
                 val show = { onOpen(area) }
                 when (area) {
-                    Area.ALARMS -> AreaRow(area, alarmsFace(vm), show, modifier) { AlarmsAction(vm) }
+                    Area.ALARMS -> AreaRow(area, alarmsFace(vm), show, modifier) { AlarmsAction(vm, tight) }
                     Area.ROUTINE -> AreaRow(area, routineFace(routine), show, modifier) { RoutineAction(routine) }
                     Area.MONEY -> AreaRow(area, moneyFace(budget), show, modifier) { MoneyAction(nav) }
                     Area.TIMER -> AreaRow(area, timerFace(timers), show, modifier) { TimerAction(timers) }
                 }
             }
         }
-        val config = LocalConfiguration.current
-        if (config.screenWidthDp > config.screenHeightDp) Area.entries.chunked(2).forEach { pair ->
+        if (wide) Area.entries.chunked(2).forEach { pair ->
             Row(Modifier.weight(1f).fillMaxWidth()) { pair.forEach { row(it, Modifier.weight(1f).fillMaxHeight()) } }
         } else Area.entries.forEach { row(it, Modifier.weight(1f).fillMaxWidth()) }
     }

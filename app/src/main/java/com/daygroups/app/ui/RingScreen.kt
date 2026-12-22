@@ -99,8 +99,9 @@ fun RingScreen(info: RingInfo) {
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val back = Modifier.clip(MaterialTheme.shapes.small).background(Ink).padding(horizontal = 14.dp, vertical = 3.dp)
+                    if (unit.isNotEmpty()) Text(unit, back, color = DgColors.Accent, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        if (unit.isEmpty()) info.label else "$unit, ${info.label}", back, maxLines = if (low) 1 else 3, overflow = TextOverflow.Ellipsis,
+                        info.label, back, maxLines = if (low) 1 else 3, overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp, lineHeight = 31.sp)
                     )
                     if (info.groupName.isNotBlank()) Text(

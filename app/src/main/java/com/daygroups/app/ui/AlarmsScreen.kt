@@ -108,13 +108,28 @@ private fun daySoFar(vm: MainViewModel, now: LocalDateTime): Strip {
     return Strip.Day(today.map { it.trigger }.filter { it.toLocalDate() == now.toLocalDate() }.sorted().map(::part), part(now))
 }
 
+/** With little room ([tight]), the two buttons stand side by side and the second is only its plus. */
 @Composable
-fun AlarmsAction(vm: MainViewModel) {
+fun AlarmsAction(vm: MainViewModel, tight: Boolean) {
     val next by vm.upcoming.collectAsStateWithLifecycle()
     val skip = rememberSkip(vm)
     val editDay = rememberDayAlarmEditor(vm)
-    next?.takeUnless { it.isOneDay }?.let { u -> GoButton("Skip", { skip(u) }, description = "Skip ${labelOf(u.alarm)} once") }
-    GoButton("Once", { editDay(null) }, icon = R.drawable.ic_add, description = DayAlarms.NAME, main = next == null)
+    val once: @Composable (String) -> Unit = {
+        GoButton(it, { editDay(null) }, icon = R.drawable.ic_add, description = DayAlarms.NAME, main = next == null)
+    }
+    val u = next?.takeUnless { it.isOneDay }
+    val skipOne: @Composable (Upcoming) -> Unit = { GoButton("Skip", { skip(it) }, description = "Skip ${labelOf(it.alarm)} once") }
+    when {
+        u == null -> once("Once")
+        tight -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            once("")
+            skipOne(u)
+        }
+        else -> {
+            skipOne(u)
+            once("Once")
+        }
+    }
 }
 
 private val Upcoming.isOneDay get() = DayAlarms.isDayAlarm(alarm.id)
