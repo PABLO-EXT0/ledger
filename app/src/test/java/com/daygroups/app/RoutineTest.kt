@@ -162,9 +162,9 @@ class RoutineTest {
             PurchaseEntity(productId = 1, name = "a", qty = 1, unitPrice = 99, day = LocalDate.of(2026, 11, 30).toEpochDay())
         )
         val prods = listOf(p.copy(id = 1))
-        assertEquals(300, Routine.spentIn(buys, prods, YearMonth.of(2026, 12)))
-        assertEquals(0, Routine.spentIn(buys, listOf(p.copy(id = 1, health = false)), YearMonth.of(2026, 12)))
-        assertEquals(0, Routine.spentIn(buys, listOf(p.copy(id = 2)), YearMonth.of(2026, 12)))
+        assertEquals(300L, Routine.spentIn(buys, prods, YearMonth.of(2026, 12)))
+        assertEquals(0L, Routine.spentIn(buys, listOf(p.copy(id = 1, health = false)), YearMonth.of(2026, 12)))
+        assertEquals(0L, Routine.spentIn(buys, listOf(p.copy(id = 2)), YearMonth.of(2026, 12)))
     }
 
     @Test fun needToBuyIsSoonestFirstWithinThirtyDays() {

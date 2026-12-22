@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.R
+import com.daygroups.app.Repo
 import com.daygroups.app.data.ACC_CASH
 import com.daygroups.app.data.EntryEntity
 import com.daygroups.app.data.TX_ADD
@@ -68,6 +69,7 @@ import com.daygroups.app.data.TX_TRANSFER
 import com.daygroups.app.data.TX_WITHDRAW
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Money
+import com.daygroups.app.domain.Recount
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Fmt
 import java.time.LocalDate
@@ -137,6 +139,9 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
     var pickingAccount by remember { mutableStateOf<AccountPickerTarget?>(null) }
     var prefilled by rememberSaveable { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
+    // A change waiting for the "keep the counted balance?" answer.
+    var recount by remember { mutableStateOf<Pair<List<Recount>, (List<Recount>) -> Unit>?>(null) }
+    val hidden = Repo.budgetHidden
 
     val undo = LocalUndo.current
     val correcting = type == TX_CORRECT
@@ -167,9 +172,8 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
 
     fun save(tag: String) {
         if (done || !valid) return
-        done = true
         val newType = if (type == TX_ADD || type == TX_SALARY) (if (tag == "Salary") TX_SALARY else TX_ADD) else type
-        vm.save(
+        val entry =
             EntryEntity(
                 id = existing?.id ?: 0L, day = day, account = account, type = newType,
                 amount = if (correcting) Budget.correction(
@@ -179,7 +183,24 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
                 category = if (newType == TX_PAY || newType == TX_ADD) tag else "",
                 note = note.trim()
             )
-        )
+        fun commit(fixes: List<Recount>) {
+            done = true
+            vm.save(entry)
+            fixes.forEach { vm.save(it.new) }
+            nav.popBackStack()
+        }
+        // Changing a correction is itself a new count.
+        val fixes = if (entry.type == TX_CORRECT || existing?.type == TX_CORRECT) emptyList()
+        else Budget.keepCounted(d.entries, listOfNotNull(existing), listOf(entry))
+        if (fixes.isEmpty()) commit(fixes) else recount = fixes to ::commit
+    }
+
+    fun remove(old: EntryEntity, fixes: List<Recount>) {
+        done = true
+        vm.delete(old.id) { gone ->
+            fixes.forEach { vm.save(it.new) }
+            undo.offer("Entry deleted", { vm.restore(gone); fixes.forEach { vm.save(it.old) } })
+        }
         nav.popBackStack()
     }
 
@@ -204,9 +225,9 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
         actions = {
             if (existing != null) MiniButton(onClick = {
                 if (!done) {
-                    done = true
-                    vm.delete(existing.id) { gone -> undo.offer("Entry deleted", { vm.restore(gone) }) }
-                    nav.popBackStack()
+                    val fixes = if (existing.type == TX_CORRECT) emptyList()
+                    else Budget.keepCounted(d.entries, listOf(existing), emptyList())
+                    if (fixes.isEmpty()) remove(existing, fixes) else recount = fixes to { picked -> remove(existing, picked) }
                 }
             }) { Text("Delete", color = DgColors.Error) }
         },
@@ -264,7 +285,8 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
                     if (last != null) Chip(false, pick = false, onClick = { fill(last.account, last.amount, last.category, last.note) }) { Text("Repeat last") }
                     frequent.forEach { q ->
                         Chip(false, pick = false, onClick = { fill(q.account, q.amount, q.category, q.note) }) {
-                            Text("${q.note.ifBlank { q.category }.ifBlank { "Pay" }} ${Fmt.money(q.amount.toLong())}", maxLines = 1)
+                            val label = "${q.note.ifBlank { q.category }.ifBlank { "Pay" }} ${Fmt.masked(Fmt.money(q.amount.toLong()), hidden)}"
+                            Text(label, Modifier.amountDesc(hidden, label), maxLines = 1)
                         }
                     }
                 }
@@ -280,6 +302,10 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
             }
             LedgerField(note, "Note (optional)", { note = it.take(80) })
         }
+    }
+
+    recount?.let { (fixes, then) ->
+        CountedDialog(fixes, { recount = null }) { recount = null; if (!done) then(it) }
     }
 
     if (pickingDate) DateDialog(day, { pickingDate = false }, maxEpochDay = today) { day = it }
@@ -304,11 +330,14 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
                     Column(Modifier.weight(1f)) {
                         Text(acc.name, style = MaterialTheme.typography.titleMedium)
                         if (m.invested > 0) {
-                            Text("Invested ${Fmt.money(m.invested)}", style = MaterialTheme.typography.bodySmall)
+                            val invested = "Invested ${Fmt.masked(Fmt.money(m.invested), hidden)}"
+                            Text(invested, Modifier.amountDesc(hidden, invested), style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    val balance = Fmt.masked(Fmt.money(m.balance), hidden)
                     Text(
-                        Fmt.money(m.balance),
+                        balance,
+                        Modifier.amountDesc(hidden, balance),
                         color = if (m.balance < 0) DgColors.Error else DgColors.Text,
                         style = MaterialTheme.typography.titleMedium
                     )

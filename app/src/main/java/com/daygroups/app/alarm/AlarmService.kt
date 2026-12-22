@@ -185,7 +185,10 @@ class AlarmService : Service() {
         handler.postDelayed(timeout, MAX_RING_MS)
 
         // Arm this alarm's next occurrence (and keep everything else armed).
-        CoroutineScope(Dispatchers.IO).launch { AlarmScheduler.rescheduleAll(applicationContext) }
+        CoroutineScope(Dispatchers.IO).launch {
+            AlarmScheduler.rescheduleAll(applicationContext)
+            com.daygroups.app.widget.TodayWidget.update(applicationContext) // it still shows the alarm now ringing
+        }
     }
 
     /** The user (or the ten minute limit) ended this ring; a one-day alarm is now done. */

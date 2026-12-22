@@ -257,12 +257,12 @@ fun TimerPage(clock: TimerClock, nav: NavController, onClose: () -> Unit, openNe
                             if (p.name.isNotEmpty()) Text(lengthText(p.seconds), style = MaterialTheme.typography.bodySmall)
                         }
                         if (editing) IconButton(onClick = {
-                            val before = presets
                             savePresets(presets - p)
                             // Written straight to storage: the screen may be gone by the time Undo is tapped.
                             undo.offer("Saved timer removed", {
-                                Repo.timerPresets = before
-                                presets = before
+                                // Only this one comes back; timers saved in the meantime stay.
+                                presets = Timers.addPreset(Repo.timerPresets, p)
+                                Repo.timerPresets = presets
                             })
                         }) { Icon(Icons.Default.Close, "Remove ${title(p)}") }
                         else Icon(painterResource(R.drawable.ic_play), null, Modifier.padding(12.dp).size(24.dp))

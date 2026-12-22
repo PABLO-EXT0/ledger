@@ -72,6 +72,7 @@ object AlarmScheduler {
 
     /** Arms the next occurrence of every enabled alarm; cancels the rest. Safe to call any time. */
     suspend fun rescheduleAll(ctx: Context, booted: Boolean = false) = withContext(Dispatchers.IO) {
+        if (booted) TimerGuard.reportMissed(ctx) // before anything below drops a lapsed snooze
         // Re-arm running timers and put their countdowns back (e.g. after reboot).
         // On the main thread, like every button, so a pause cannot land between the read and the arm.
         withContext(Dispatchers.Main) {

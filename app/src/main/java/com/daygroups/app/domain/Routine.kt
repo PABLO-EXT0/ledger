@@ -138,8 +138,14 @@ object Routine {
 
     data class Settled(val products: List<ProductEntity>, val days: List<DayRecordEntity>)
 
-    /** Accounts for every day before [today] that has not been yet. */
-    fun settle(products: List<ProductEntity>, logs: List<LogEntity>, today: LocalDate): Settled {
+    /** One tick or skip: the product, the day and the slot. */
+    data class Tick(val product: Long, val day: Long, val slot: Int)
+
+    /**
+     * Accounts for every day before [today] that has not been yet.
+     * [counted] are ticks taken back after their use was already in the stock.
+     */
+    fun settle(products: List<ProductEntity>, logs: List<LogEntity>, today: LocalDate, counted: Set<Tick> = emptySet()): Settled {
         val end = today.toEpochDay()
         val start = products.minOfOrNull { it.settledDay } ?: end
         val byUse = logs.associateBy { Triple(it.productId, it.day, it.slot) }
@@ -160,7 +166,9 @@ object Routine {
                         if (state != null) done++
                     }
                     // LOG_COUNTED and LOG_SKIP use nothing here; an unticked use needs an already open pack.
-                    if (state == LOG_DONE || (state == null && counts && p.usesLeft != null)) current[i] = consume(p, 1)
+                    val assumed = state == null && counts && p.usesLeft != null && Tick(p.id, d, slot) !in counted &&
+                        (p.usesLeft > EPS || p.spares > 0) // an empty pack with no spare has nothing to use
+                    if (state == LOG_DONE || assumed) current[i] = consume(p, 1)
                 }
             }
             records += DayRecordEntity(d, due, done)
@@ -177,9 +185,9 @@ object Routine {
             .sumOf { it.price * 30.0 / packDays(it) }.roundToInt()
 
     /** Only purchases of Health products; ones whose product was deleted no longer count. */
-    fun spentIn(purchases: List<PurchaseEntity>, products: List<ProductEntity>, month: YearMonth): Int {
+    fun spentIn(purchases: List<PurchaseEntity>, products: List<ProductEntity>, month: YearMonth): Long {
         val health = products.filter { it.health }.map { it.id }.toSet()
-        return purchases.filter { it.productId in health && YearMonth.from(LocalDate.ofEpochDay(it.day)) == month }.sumOf { it.qty * it.unitPrice }
+        return purchases.filter { it.productId in health && YearMonth.from(LocalDate.ofEpochDay(it.day)) == month }.sumOf { it.qty.toLong() * it.unitPrice }
     }
 
     /** A day that is not [over] yet cannot be missed. */

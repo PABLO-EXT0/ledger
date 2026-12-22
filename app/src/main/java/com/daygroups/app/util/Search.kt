@@ -3,6 +3,7 @@ package com.daygroups.app.util
 import com.daygroups.app.data.AccountEntity
 import com.daygroups.app.data.EntryEntity
 import com.daygroups.app.data.ProductEntity
+import com.daygroups.app.data.TX_PAY
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.ui.GroupUi
 
@@ -23,6 +24,10 @@ object Search {
             Budget.accountName(e.account, accounts),
             if (e.toAccount >= 0) Budget.accountName(e.toAccount, accounts) else null
         )
+
+    /** The spending of one category (null = no filter); money in that carries the same word is not spending. */
+    fun spendingIn(e: EntryEntity, category: String?): Boolean =
+        category == null || (e.type == TX_PAY && e.category == category)
 
     fun product(p: ProductEntity, query: String): Boolean = matches(query, p.name, p.category)
 

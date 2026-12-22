@@ -50,7 +50,12 @@ class AlarmReceiver : BroadcastReceiver() {
             }
             return
         }
-        if (id >= Repo.TIMER_BASE) TimerNotifications.cancel(context, id) // the ring takes over
+        if (id >= Repo.TIMER_BASE) {
+            Repo.init(context)
+            if (TimerGuard.early(context, id)) return // the clock jumped forward
+            TimerNotifications.cancel(context, id) // the ring takes over
+            TimerGuard.markRang(context, id)
+        }
         ContextCompat.startForegroundService(
             context,
             Intent(context, AlarmService::class.java)

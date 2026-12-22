@@ -416,6 +416,7 @@ class MainActivity : ComponentActivity() {
         intent.getBooleanExtra(Reminders.EXTRA_OPEN_ROUTINE, false) -> "routine"
         intent.getBooleanExtra(TimerNotifications.EXTRA_OPEN_TIMER, false) -> "timer"
         intent.getBooleanExtra(AutoBackup.EXTRA_OPEN_SETTINGS, false) -> "settings"
+        intent.getBooleanExtra(com.daygroups.app.widget.TodayWidget.EXTRA_OPEN_ALARMS, false) -> "alarms"
         else -> null
     }
 
@@ -514,6 +515,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
         if (request != null) {
             nav.popBackStack("home", inclusive = false)
             when (request) {
+                "alarms" -> open = Area.ALARMS
                 "routine" -> open = Area.ROUTINE
                 "budget", "expense" -> open = Area.MONEY
                 "timer", "new_timer" -> open = Area.TIMER

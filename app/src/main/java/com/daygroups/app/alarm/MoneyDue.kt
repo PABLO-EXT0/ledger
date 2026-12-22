@@ -54,6 +54,8 @@ object MoneyDue {
             .setAutoCancel(true)
     }
 
+    private fun amount(value: Int) = Fmt.masked(Fmt.cur(value), Repo.budgetHidden)
+
     fun cancel(ctx: Context, id: Long) = NotificationManagerCompat.from(ctx).cancel(TAG, id.toInt())
 
     /** One notice each time a month comes due. Nothing is marked as told while notices cannot be shown. */
@@ -73,7 +75,7 @@ object MoneyDue {
             val due = Fmt.date(Due.date(month, r.dayOfMonth).toEpochDay())
             NotificationManagerCompat.from(ctx).notify(
                 TAG, r.id.toInt(),
-                builder(ctx, r.name, "${Fmt.cur(r.amount)} · ${Budget.accountName(r.account, accounts)} · due $due")
+                builder(ctx, r.name, "${amount(r.amount)} · ${Budget.accountName(r.account, accounts)} · due $due")
                     .addAction(0, "Log it", PendingIntent.getBroadcast(ctx, 0, log, FLAGS))
                     .build()
             )
@@ -86,7 +88,7 @@ object MoneyDue {
     private suspend fun autoPost(ctx: Context) {
         val posted = BudgetRepo.autoPostDue()
         if (posted.isEmpty() || !canPost(ctx)) return
-        val text = posted.joinToString("\n") { "${it.note} · ${Fmt.cur(it.amount)}" }
+        val text = posted.joinToString("\n") { "${it.note} · ${amount(it.amount)}" }
         NotificationManagerCompat.from(ctx).notify(
             TAG, AUTO_NOTICE_ID, builder(ctx, "Posted automatically", text).build()
         )
@@ -100,7 +102,7 @@ object MoneyDue {
         if (BudgetRepo.answer(id, i.getIntExtra(EXTRA_MONTH, 0), amount) == null || !canPost(ctx)) return
         NotificationManagerCompat.from(ctx).notify(
             TAG, id.toInt(),
-            builder(ctx, "Logged", Fmt.cur(amount)).setOnlyAlertOnce(true).setTimeoutAfter(LOGGED_MS).build()
+            builder(ctx, "Logged", amount(amount)).setOnlyAlertOnce(true).setTimeoutAfter(LOGGED_MS).build()
         )
     }
 }

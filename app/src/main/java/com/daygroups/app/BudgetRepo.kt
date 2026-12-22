@@ -12,6 +12,7 @@ import com.daygroups.app.data.TX_CORRECT
 import com.daygroups.app.data.TX_PAY
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Due
+import com.daygroups.app.domain.ReminderImport
 import com.daygroups.app.domain.Restore
 import com.daygroups.app.widget.TodayWidget
 import org.json.JSONArray
@@ -40,7 +41,7 @@ object BudgetRepo {
     /** Returns what was removed, so it can be put back. */
     suspend fun delete(id: Long): EntryEntity? = db.withTransaction {
         dao.entry(id)?.also { dao.delete(id) }
-    }
+    }.also { changed() }
 
     suspend fun restore(e: EntryEntity) {
         db.withTransaction { if (dao.entry(e.id) == null) dao.insert(e) }
@@ -139,6 +140,7 @@ object BudgetRepo {
         if (trimmed.isEmpty()) return
         db.withTransaction {
             val all = dao.accounts()
+            if (Budget.nameTaken(trimmed, all)) return@withTransaction
             val id = (all.maxOfOrNull { it.id } ?: -1) + 1
             val sortOrder = (all.maxOfOrNull { it.sortOrder } ?: -1) + 1
             dao.insertAccount(AccountEntity(id, trimmed, tracksInvest, sortOrder, false))
@@ -161,7 +163,11 @@ object BudgetRepo {
         val trimmed = name.trim().take(NAME_CHARS)
         if (trimmed.isEmpty()) return
         db.withTransaction {
-            dao.account(id)?.let { dao.updateAccount(it.copy(name = trimmed, tracksInvest = tracksInvest)) }
+            dao.account(id)?.let {
+                // An old pair of equal names can still be saved; only taking another account's name is refused.
+                val name = if (it.name != trimmed && Budget.nameTaken(trimmed, dao.accounts(), id)) it.name else trimmed
+                dao.updateAccount(it.copy(name = name, tracksInvest = tracksInvest))
+            }
         }
         changed()
     }
@@ -171,6 +177,7 @@ object BudgetRepo {
             val all = dao.accounts()
             val target = all.firstOrNull { it.id == id } ?: return@withTransaction
             if (archived && all.count { !it.archived && it.id != id } < 1) return@withTransaction
+            if (archived && dao.reminders().any { it.account == id }) return@withTransaction
             dao.updateAccount(target.copy(archived = archived))
         }
     }
@@ -216,8 +223,14 @@ object BudgetRepo {
                 dao.update(r.copy(doneMonth = capped))
             }
         }
-        if (r.id != 0L) MoneyDue.cancel(Repo.context, r.id) // it would still offer the old amount
+        if (r.id != 0L) forgetNotice(r.id) // it would still offer the old amount
         MoneyDue.post(Repo.context)
+    }
+
+    /** Takes a reminder's notice down; if it is still due, the next post shows it again. */
+    private fun forgetNotice(id: Long) {
+        MoneyDue.cancel(Repo.context, id)
+        Repo.setReminderTold(id, 0)
     }
 
     suspend fun deleteReminder(id: Long): MoneyReminderEntity? {
@@ -230,6 +243,7 @@ object BudgetRepo {
     /** Puts a deleted reminder back exactly as it was, including which months were answered. */
     suspend fun restoreReminder(r: MoneyReminderEntity) {
         db.withTransaction { if (dao.reminder(r.id) == null) dao.insert(r) }
+        Repo.setReminderTold(r.id, 0)
         MoneyDue.post(Repo.context)
     }
 
@@ -264,6 +278,7 @@ object BudgetRepo {
             val out = ArrayList<EntryEntity>()
             val accounts = dao.accounts()
             for (r in dao.reminders()) {
+                if (accounts.any { it.id == r.account && it.archived }) continue // never into a hidden account
                 var done = r.doneMonth
                 for (month in Due.autoDue(r, now)) {
                     val e = Due.entry(r, month, r.amount, now.toLocalDate())
@@ -288,6 +303,8 @@ object BudgetRepo {
             if (a.entry != 0L) dao.delete(a.entry)
         }
         changed()
+        forgetNotice(a.reminder)
+        MoneyDue.post(Repo.context)
     }
 
     // ---- export / import ----------------------------------------------------------------------
@@ -326,10 +343,16 @@ object BudgetRepo {
         val budget = root.optJSONObject("budget") ?: return 0
         val entries = budget.getJSONArray("entries")
         if (!replaceBudget && dao.entries().isNotEmpty()) {
-            importReminders(budget.optJSONArray("reminders"), dao.accounts())
+            val names = budget.optJSONArray("accounts")?.let { a ->
+                (0 until a.length()).associate { a.getJSONObject(it).let { o -> o.getInt("id") to o.optString("name").trim() } }
+            }.orEmpty()
+            importReminders(budget.optJSONArray("reminders"), dao.accounts(), names)
             return if (entries.length() > 0) -1 else 0
         }
         if (replaceBudget) {
+            val month = YearMonth.now()
+            dao.categories().forEach { Repo.setLimitAlerted("$month/${it.name}", 0) }
+            dao.reminders().forEach { forgetNotice(it.id) }
             dao.clearEntries()
             dao.clearCategories()
             dao.clearAccounts()
@@ -355,7 +378,7 @@ object BudgetRepo {
             Budget.DEFAULT_ACCOUNTS.forEach { dao.insertAccount(it) }
         }
         val accounts = dao.accounts()
-        val remindersImported = importReminders(budget.optJSONArray("reminders"), accounts)
+        val reminderIds = importReminders(budget.optJSONArray("reminders"), accounts)
         val categories = budget.getJSONArray("categories")
         if (categories.length() > 0) dao.clearCategories()
         for (i in 0 until categories.length()) {
@@ -373,38 +396,54 @@ object BudgetRepo {
             val o = entries.getJSONObject(i)
             val amount = o.getLong("amount")
             require(amount in -Budget.MAX_AMOUNT..Budget.MAX_AMOUNT) { "The backup has a bad budget entry" }
+            val key = if (o.isNull("sourceKey")) null else o.optString("sourceKey").ifEmpty { null }
             val e = EntryEntity(
                 // A wild date would crash every screen that formats it.
                 day = o.getLong("day").coerceIn(0, today), account = o.getInt("account"), type = o.getInt("type"),
                 amount = amount.toInt(), toAccount = o.optInt("toAccount", -1),
                 category = o.optString("category"), note = o.optString("note"),
-                // Old backups have no key; a repeated key inside one backup is the same occurrence, so it is kept once.
-                sourceKey = Restore.keyToKeep(if (o.isNull("sourceKey")) null else o.optString("sourceKey").ifEmpty { null }, remindersImported)
+                // Old backups have no key. It follows its reminder to the new id.
+                sourceKey = ReminderImport.rekey(key, reminderIds)
             )
             require(Budget.valid(e, accounts)) { "The backup has a bad budget entry" }
-            if (e.sourceKey != null && (!seenKeys.add(e.sourceKey) || dao.countKey(e.sourceKey) > 0)) continue
+            // A repeated key inside one backup is the same occurrence, so it is kept once.
+            if (reminderIds != null && key != null && !seenKeys.add(key)) continue
+            if (e.sourceKey != null && dao.countKey(e.sourceKey) > 0) continue
             dao.insert(e)
         }
         return entries.length()
     }
 
-    /** Only while this phone has none, whatever it has in the log: a reminder alone never counts money. */
-    private suspend fun importReminders(list: JSONArray?, accounts: List<AccountEntity>): Boolean {
-        if (list == null || dao.reminders().isNotEmpty()) return false
+    /**
+     * Only while this phone has none, whatever it has in the log: a reminder alone never counts money.
+     * Every reminder gets a fresh id, so it can never pick up the entries or notices of an older one.
+     * Returns old id to new id, or null if none were imported. [besideOwnBudget] holds the backup's account names when
+     * the backup's budget is left out: reminders that do not fit this phone's accounts are then skipped.
+     */
+    private suspend fun importReminders(
+        list: JSONArray?, accounts: List<AccountEntity>, besideOwnBudget: Map<Int, String>? = null
+    ): Map<Long, Long>? {
+        if (list == null || dao.reminders().isNotEmpty()) return null
         val now = Due.index(YearMonth.now())
+        val ids = mutableMapOf<Long, Long>()
         for (i in 0 until list.length()) {
             val o = list.getJSONObject(i)
-            val r = MoneyReminderEntity(
-                // The old id is kept when the backup has one, so the keys of its entries still point at this reminder.
-                id = o.optLong("id", 0).coerceAtLeast(0),
+            val read = MoneyReminderEntity(
                 autoPost = o.optBoolean("autoPost", false),
                 name = o.getString("name").trim().take(NAME_CHARS), amount = o.getInt("amount"), account = o.getInt("account"),
                 type = o.getInt("type"), category = o.optString("category"), dayOfMonth = o.getInt("dayOfMonth"),
                 doneMonth = o.optInt("doneMonth").coerceIn(now - 12, now)
             )
-            require(Due.valid(r, accounts)) { "The backup has a bad reminder" }
-            dao.insert(r)
+            val r = if (besideOwnBudget == null) {
+                require(Due.valid(read, accounts)) { "The backup has a bad reminder" }
+                read
+            } else {
+                ReminderImport.beside(read, besideOwnBudget[read.account], accounts, LocalDate.now()) ?: continue
+            }
+            val id = dao.insert(r)
+            val old = o.optLong("id", 0)
+            if (old > 0) ids[old] = id
         }
-        return true
+        return ids
     }
 }

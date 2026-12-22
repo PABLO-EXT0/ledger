@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.daygroups.app.BudgetRepo
 import com.daygroups.app.Repo
+import com.daygroups.app.alarm.BudgetAlerts
 import com.daygroups.app.data.AccountEntity
 import com.daygroups.app.data.CategoryEntity
 import com.daygroups.app.data.EntryEntity
@@ -47,7 +48,12 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         run { changed(BudgetRepo.setCategoryMany(ids, category)) }
     fun restoreCategories(previous: Map<Long, String>) = run { BudgetRepo.restoreCategories(previous) }
     fun addCategory(name: String) = run { BudgetRepo.addCategory(name) }
-    fun deleteCategory(name: String, deleted: (CategoryEntity, Int) -> Unit) = run { BudgetRepo.deleteCategory(name)?.let { (c, i) -> deleted(c, i) } }
+    fun deleteCategory(name: String, deleted: (CategoryEntity, Int) -> Unit) = run {
+        BudgetRepo.deleteCategory(name)?.let { (c, i) ->
+            BudgetAlerts.clear(getApplication(), name)
+            deleted(c, i)
+        }
+    }
     fun restoreCategory(c: CategoryEntity, index: Int) = run { BudgetRepo.restoreCategory(c, index) }
     fun setLimit(name: String, amount: Int) = run { BudgetRepo.setLimit(name, amount) }
     fun addAccount(name: String, tracksInvest: Boolean, startingBalance: Int) = run { BudgetRepo.addAccount(name, tracksInvest, startingBalance) }

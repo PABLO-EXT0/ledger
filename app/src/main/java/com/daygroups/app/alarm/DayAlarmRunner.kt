@@ -25,7 +25,7 @@ import kotlinx.coroutines.sync.withLock
 /** Arms, reports and deletes one-day alarms, following [DayAlarms.step]. Works without the app being opened. */
 object DayAlarmRunner {
     const val ACTION_SWEEP = "com.daygroups.app.DAY_SWEEP"
-    private const val CHANNEL = "missed_alarms"
+    const val CHANNEL = "missed_alarms"
     private const val TAG = "day-missed"
     private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 

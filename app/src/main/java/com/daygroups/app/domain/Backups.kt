@@ -25,7 +25,8 @@ object Backups {
     fun due(lastSuccess: LocalDateTime?, now: LocalDateTime): Boolean {
         val today = now.toLocalDate().atTime(TIME / 60, TIME % 60)
         val latest = if (now.isBefore(today)) today.minusDays(1) else today
-        return lastSuccess == null || lastSuccess.isBefore(latest)
+        // A success "in the future" means the clock was ahead then; it says nothing about today.
+        return lastSuccess == null || lastSuccess.isBefore(latest) || lastSuccess.isAfter(now)
     }
 
     fun warn(failingSince: LocalDate?, today: LocalDate): Boolean =

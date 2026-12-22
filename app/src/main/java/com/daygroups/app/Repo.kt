@@ -11,6 +11,7 @@ import com.daygroups.app.alarm.BudgetAlerts
 import com.daygroups.app.alarm.MoneyDue
 import com.daygroups.app.alarm.Reminders
 import com.daygroups.app.alarm.RingInfo
+import com.daygroups.app.alarm.TimerGuard
 import com.daygroups.app.alarm.TimerNotifications
 import com.daygroups.app.data.AlarmEntity
 import com.daygroups.app.data.AppDatabase
@@ -176,7 +177,15 @@ object Repo {
         get() = prefs.getBoolean("group_by_day", false)
         set(v) { prefs.edit().putBoolean("group_by_day", v).apply() }
 
-    private fun storedTimers() = Timers.parse(prefs.getString("timers", "").orEmpty())
+    private fun storedTimers(): List<Timer> {
+        val list = Timers.parse(prefs.getString("timers", "").orEmpty())
+        val shift = TimerGuard.clockShift(app)
+        if (shift == 0L) return list
+        return Timers.shift(list, shift).also { prefs.edit().putString("timers", Timers.format(it)).apply() }
+    }
+
+    /** Every stored timer, ended ones included. */
+    fun allTimers(): List<Timer> = storedTimers()
 
     private fun saveTimers(list: List<Timer>) =
         prefs.edit().putString("timers", Timers.format(Timers.keep(list, System.currentTimeMillis()))).apply()
@@ -261,6 +270,16 @@ object Repo {
                 val triggerMs = parts[1].toLongOrNull() ?: return@mapNotNull null
                 if (triggerMs > now) id to triggerMs else null
             }
+    }
+
+    /** Snoozes whose time has passed and that never rang (a ring removes its own). */
+    fun lapsedSnoozes(): List<Pair<Long, Long>> {
+        val now = System.currentTimeMillis()
+        return prefs.getString("snoozed_alarms", "").orEmpty().split(';').mapNotNull { entry ->
+            val id = entry.substringBefore(',').toLongOrNull() ?: return@mapNotNull null
+            val at = entry.substringAfter(',', "").toLongOrNull() ?: return@mapNotNull null
+            if (at <= now) id to at else null
+        }
     }
 
     fun addSnooze(id: Long, triggerMs: Long) {
