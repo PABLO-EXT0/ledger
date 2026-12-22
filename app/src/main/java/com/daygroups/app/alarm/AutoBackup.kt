@@ -47,9 +47,11 @@ object AutoBackup {
         lock.withLock {
             val folder = Repo.backupFolder ?: return@withLock
             if (!force && !Backups.due(lastSuccess(), LocalDateTime.now())) return@withLock
+            // An empty copy is worth nothing, and after a reinstall it would look like the newest good one.
+            if (Repo.isEmpty()) return@withLock clearFailure(ctx)
             val today = LocalDate.now()
             try {
-                write(ctx, Uri.parse(folder), Backups.name(today))
+                write(ctx, Uri.parse(folder), today)
                 Repo.backupSuccess = System.currentTimeMillis()
                 clearFailure(ctx)
             } catch (e: CancellationException) {
@@ -66,9 +68,12 @@ object AutoBackup {
     suspend fun choose(ctx: Context, tree: Uri) {
         ctx.contentResolver.takePersistableUriPermission(tree, ACCESS)
         lock.withLock {
-            Repo.backupFolder?.takeIf { it != tree.toString() }?.let { release(ctx, it) }
-            Repo.backupFolder = tree.toString()
-            Repo.backupSuccess = 0
+            if (Repo.backupFolder != tree.toString()) {
+                Repo.backupFolder?.let { release(ctx, it) }
+                Repo.backupFolder = tree.toString()
+                Repo.backupSuccess = 0
+                Repo.backupFiles = emptySet() // nothing already in there is ours to overwrite or delete
+            }
             clearFailure(ctx)
         }
         run(ctx, force = true)
@@ -78,6 +83,7 @@ object AutoBackup {
         Repo.backupFolder?.let { release(ctx, it) }
         Repo.backupFolder = null
         Repo.backupSuccess = 0
+        Repo.backupFiles = null
         clearFailure(ctx)
     }
 
@@ -92,36 +98,53 @@ object AutoBackup {
         NotificationManagerCompat.from(ctx).cancel(TAG, 0)
     }
 
-    private suspend fun write(ctx: Context, tree: Uri, name: String) {
+    private class BackupFile(val name: String, val uri: Uri, val id: String, val size: Long)
+
+    /** Always writes a new file, so a copy that exists is never truncated; older ones go only afterwards. */
+    private suspend fun write(ctx: Context, tree: Uri, today: LocalDate) {
         val resolver = ctx.contentResolver
         val root = DocumentsContract.getTreeDocumentId(tree)
         val json = Repo.exportJson().toByteArray()
-        val existing = files(ctx, tree, root).firstOrNull { it.first == name }?.second
-        val target = existing
-            ?: DocumentsContract.createDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, root), "application/json", name)
+        val before = files(ctx, tree, root)
+        // An install from before files were tracked wrote whatever is in its folder.
+        var own = Repo.backupFiles
+            ?: if (Repo.backupSuccess > 0) before.map { it.name }.filter(Backups::isOurs).toSet() else emptySet()
+        val wanted = Backups.freeName(today, before.map { it.name })
+        val target = DocumentsContract.createDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, root), "application/json", wanted)
             ?: throw IOException("Cannot create a file in the folder")
+        // The provider may have named it differently.
+        val id = DocumentsContract.getDocumentId(target)
+        val name = runCatching { files(ctx, tree, root).firstOrNull { it.id == id }?.name }.getOrNull() ?: wanted
         try {
-            // shortcut: a second write on one day replaces that day's file in place; older days are untouched.
             (resolver.openOutputStream(target, "wt") ?: throw IOException("Cannot write to the folder")).use { it.write(json) }
         } catch (e: Exception) {
-            if (existing == null) runCatching { DocumentsContract.deleteDocument(resolver, target) }
+            runCatching { DocumentsContract.deleteDocument(resolver, target) }
             throw e
         }
-        // Old copies go only after the new one is safely written; failing to tidy up is not a failed backup.
+        own = own + name
+        Repo.backupFiles = own
+        // Failing to tidy up is not a failed backup.
         runCatching {
             val now = files(ctx, tree, root)
-            val old = Backups.toDelete(now.map { it.first }).toSet()
-            now.filter { it.first in old }.forEach { DocumentsContract.deleteDocument(resolver, it.second) }
+            val sizes = now.map { it.name to if (it.name == name) json.size.toLong() else it.size }
+            val old = Backups.toDelete(sizes, name, today, own).toSet()
+            now.filter { it.name in old }.forEach { DocumentsContract.deleteDocument(resolver, it.uri) }
+            Repo.backupFiles = own.filterTo(HashSet()) { n -> n !in old && (n == name || now.any { it.name == n }) }
         }
     }
 
-    /** Name and Uri of everything directly in the folder. */
-    private fun files(ctx: Context, tree: Uri, root: String): List<Pair<String, Uri>> {
+    /** Everything directly in the folder. */
+    private fun files(ctx: Context, tree: Uri, root: String): List<BackupFile> {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, root)
-        val cursor = ctx.contentResolver.query(children, arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME), null, null, null)
-            ?: throw IOException("Cannot read the folder")
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_SIZE)
+        val cursor = ctx.contentResolver.query(children, columns, null, null, null) ?: throw IOException("Cannot read the folder")
         return cursor.use { c ->
-            buildList { while (c.moveToNext()) add(c.getString(1).orEmpty() to DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))) }
+            buildList {
+                while (c.moveToNext()) {
+                    val id = c.getString(0)
+                    add(BackupFile(c.getString(1).orEmpty(), DocumentsContract.buildDocumentUriUsingTree(tree, id), id, c.getLong(2)))
+                }
+            }
         }
     }
 

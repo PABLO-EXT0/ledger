@@ -248,7 +248,7 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController, onClose: () -> Unit) {
                             groups.forEach { Repo.deleteGroup(it) }
                             undo.offer(
                                 "Moved ${groups.size} ${if (groups.size == 1) "group" else "groups"} to trash",
-                                { scope.launch { groups.forEach { Repo.restoreGroup(it.id) } } }
+                                { scope.launch { groups.forEach { Repo.restoreGroup(it.id, it) } } }
                             )
                         }
                     }, Modifier.weight(1.3f)) { Text("Delete", color = DgColors.Error, maxLines = 1) }

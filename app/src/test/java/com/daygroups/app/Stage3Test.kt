@@ -76,12 +76,18 @@ class Stage3Test {
         assertNull(Due.toNotify(r, t("2026-12-07T10:00"), m("2026-12")))
     }
 
+    /** The newest file is the one just written, all sizes equal, all written by this install. */
+    private fun rotate(names: List<String>): List<String> {
+        val current = names.filter(Backups::isOurs).maxByOrNull { it.substringAfter("-auto-") } ?: ""
+        return Backups.toDelete(names.map { it to 100L }, current, d("2026-12-31"), names.toSet()).sortedBy { it.substringAfter("-auto-") }
+    }
+
     @Test
     fun rotationKeepsSevenAndIgnoresOtherFiles() {
         val auto = (1..9).map { Backups.name(d("2026-12-0$it")) }
         val others = listOf("notes.json", "habit-tracker-auto-2026-12-01 (1).json", "habit-tracker-2026-11-01.json")
-        assertEquals(auto.take(2), Backups.toDelete((auto + others).shuffled()))
-        assertEquals(emptyList<String>(), Backups.toDelete(auto.take(7) + others))
+        assertEquals(auto.take(2), rotate((auto + others).shuffled()))
+        assertEquals(emptyList<String>(), rotate(auto.take(7) + others))
     }
 
     @Test
@@ -102,18 +108,18 @@ class Stage3Test {
         val others = listOf("notes.json", "habit-tracker-auto-2026-12-01 (1).json", "habit-tracker-2026-11-01.json",
             "ledger-auto-2026-12-01.json.bak", "my-ledger-auto-2026-12-01.json", "ledger-auto-latest.json")
         others.forEach { assertFalse(it, Backups.isOurs(it)) }
-        assertEquals(emptyList<String>(), Backups.toDelete(others))
+        assertEquals(emptyList<String>(), rotate(others))
     }
 
     @Test
     fun rotationCountsOldAndNewNamesTogetherByDate() {
         val old = (21..24).map { "habit-tracker-auto-2026-11-$it.json" }
         val new = (1..5).map { Backups.name(d("2026-12-0$it")) }
-        assertEquals(old.take(2), Backups.toDelete((new + old).shuffled()))
-        assertEquals(emptyList<String>(), Backups.toDelete(old.take(2) + new))
+        assertEquals(old.take(2), rotate((new + old).shuffled()))
+        assertEquals(emptyList<String>(), rotate(old.take(2) + new))
         // An old-prefix file dated after the new ones must still be ordered by date, not by prefix.
         val newer = listOf("habit-tracker-auto-2026-12-09.json") + (1..8).map { Backups.name(d("2026-12-0$it")) }
-        assertEquals(listOf(Backups.name(d("2026-12-01")), Backups.name(d("2026-12-02"))), Backups.toDelete(newer.shuffled()))
+        assertEquals(listOf(Backups.name(d("2026-12-01")), Backups.name(d("2026-12-02"))), rotate(newer.shuffled()))
     }
 
     @Test

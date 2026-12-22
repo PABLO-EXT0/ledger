@@ -147,7 +147,7 @@ fun GroupDetailScreen(vm: MainViewModel, nav: NavController, groupId: Long) {
                         onClick = {
                             menu = false
                             vm.deleteGroup(group)
-                            undo.offer("Moved \"${group.name}\" to trash", { vm.restoreGroup(groupId) })
+                            undo.offer("Moved \"${group.name}\" to trash", { vm.restoreGroup(groupId, group) })
                         }
                     )
                 }
