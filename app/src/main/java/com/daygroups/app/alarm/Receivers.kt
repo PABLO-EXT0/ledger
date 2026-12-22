@@ -92,7 +92,8 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
         Repo.addSnooze(id, at)
-        inBackground { DayAlarmRunner.snoozed(id, at) }
+        // Edited while ringing: no snooze, so the new time has to be armed now.
+        inBackground { if (!DayAlarmRunner.snoozed(id, at)) Repo.afterChange() }
     }
 
     private fun deliver(context: Context, id: Long, slot: String) {
@@ -147,6 +148,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 DayAlarmRunner.fired(id)
                 AlarmScheduler.rescheduleAll(context.applicationContext)
             }
+            else ArmedStore.log(context, Event("fired", id, now))
         }
     }
 }

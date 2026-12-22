@@ -36,6 +36,15 @@ class DayAlarmsTest {
         assertEquals(day, alarm(23, 59, "2026-12-22T00:00").day)
     }
 
+    @Test fun dismissingARingEditedMeanwhileLeavesTheNewTime() {
+        val rung = DayAlarms.fired(alarm(18, 0, "2026-12-22T09:00"), at("2026-12-22T18:00"), cairo)
+        assertTrue(DayAlarms.answered(rung) { DayAlarms.stopped(it) }.done)
+        val edited = DayAlarms.scheduled(rung.copy(minute = 30), at("2026-12-22T18:01"), cairo)
+        assertEquals(edited, DayAlarms.answered(edited) { DayAlarms.stopped(it) })
+        assertEquals(edited, DayAlarms.answered(edited) { DayAlarms.snoozed(it, at("2026-12-22T18:11")) })
+        assertEquals(Step.Arm(at("2026-12-22T18:30"), false), step(edited, "2026-12-22T18:02"))
+    }
+
     @Test fun aDoneAlarmStaysUntilItsDayEnds() {
         val done = DayAlarms.stopped(DayAlarms.fired(alarm(18, 0, "2026-12-22T09:00"), at("2026-12-22T18:00"), cairo))
         assertEquals(Step.Keep, step(done, "2026-12-22T18:01"))

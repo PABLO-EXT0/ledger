@@ -102,6 +102,13 @@ fun alarmsFace(vm: MainViewModel): Face {
     return Face(time.substringBefore(' '), time.substringAfter(' ', ""), "${labelOf(u.alarm)}, ${whenText(u.trigger, now)}")
 }
 
+/** Whether [AlarmsAction] shows two buttons: Skip as well as the one for a one-day alarm. */
+@Composable
+fun alarmsCanSkip(vm: MainViewModel): Boolean {
+    val next by vm.upcoming.collectAsStateWithLifecycle()
+    return next?.isOneDay == false
+}
+
 @Composable
 fun AlarmsAction(vm: MainViewModel) {
     val next by vm.upcoming.collectAsStateWithLifecycle()

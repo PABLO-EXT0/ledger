@@ -20,8 +20,10 @@ import com.daygroups.app.domain.DayAlarms.Step
 import com.daygroups.app.ui.MainActivity
 import com.daygroups.app.util.Fmt
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Arms, reports and deletes one-day alarms, following [DayAlarms.step]. Works without the app being opened. */
 object DayAlarmRunner {
@@ -30,8 +32,13 @@ object DayAlarmRunner {
     private const val TAG = "day-missed"
     private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
-    /** Held by everything that changes a one-day alarm, so a sweep never works from a half-made change. */
-    val lock = Mutex()
+    private val lock = Mutex()
+
+    /**
+     * Held by everything that changes a one-day alarm, so a sweep never works from a half-made change. The holder (and
+     * anyone queued for it) stays off the main thread: a ring blocks that thread until it gets the lock.
+     */
+    suspend fun <T> locked(block: suspend () -> T): T = withContext(Dispatchers.IO) { lock.withLock { block() } }
 
     /** Pseudo ids of the one-day alarms ringing (or waiting to) in this process. */
     val ringing: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -48,33 +55,40 @@ object DayAlarmRunner {
     }
 
     /** Called for every ring; only one-day alarms are affected. */
-    suspend fun fired(id: Long) = lock.withLock {
+    suspend fun fired(id: Long) = locked {
         if (DayAlarms.isDayAlarm(id)) ringing += id
         change(id) { DayAlarms.fired(it, System.currentTimeMillis(), ZoneId.systemDefault()) }
     }
 
     /** A ring that happened before the first unlock. */
-    suspend fun replayFired(id: Long, at: Long) = lock.withLock {
+    suspend fun replayFired(id: Long, at: Long) = locked {
         change(id) { DayAlarms.fired(it, at, ZoneId.systemDefault()) }
     }
 
-    suspend fun snoozed(id: Long, until: Long) = lock.withLock {
-        change(id) { DayAlarms.snoozed(it, until) }
+    /** False if the alarm was set anew while it rang: there is then nothing to snooze, and the snooze is dropped. */
+    suspend fun snoozed(id: Long, until: Long): Boolean = locked {
+        var counts = true
+        change(id) { a ->
+            counts = a.firedDay != null
+            DayAlarms.answered(a) { DayAlarms.snoozed(it, until) }
+        }
+        if (!counts) Repo.dropSnooze(DayAlarms.rowId(id))
         ringing -= id
+        counts
     }
 
-    suspend fun stopped(id: Long) = lock.withLock {
-        change(id) { DayAlarms.stopped(it) }
+    suspend fun stopped(id: Long) = locked {
+        change(id) { a -> DayAlarms.answered(a) { DayAlarms.stopped(it) } }
         ringing -= id
     }
 
     /** Rang unanswered until it gave up. */
-    suspend fun missed(id: Long) = lock.withLock {
-        change(id) { DayAlarms.stopped(it).copy(missed = true) }
+    suspend fun missed(id: Long) = locked {
+        change(id) { a -> DayAlarms.answered(a) { DayAlarms.stopped(it).copy(missed = true) } }
         ringing -= id
     }
 
-    suspend fun sweep(ctx: Context, booted: Boolean = false) = lock.withLock {
+    suspend fun sweep(ctx: Context, booted: Boolean = false) = locked {
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
         val late = if (booted) DayAlarms.BOOT_LATE_MS else DayAlarms.LATE_MS

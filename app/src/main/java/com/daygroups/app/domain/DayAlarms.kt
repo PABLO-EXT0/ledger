@@ -65,6 +65,12 @@ object DayAlarms {
 
     fun stopped(a: DayAlarmEntity) = a.copy(done = true, snoozeAt = null, firedDay = a.firedDay ?: a.day)
 
+    /**
+     * Applies what the user did to a ring. One that has not rung since it was last set was edited while ringing:
+     * the answer belongs to the old time and leaves the new one alone.
+     */
+    fun answered(a: DayAlarmEntity, edit: (DayAlarmEntity) -> DayAlarmEntity) = if (a.firedDay == null) a else edit(a)
+
     /** When [a] is still going to make a sound, or null if it is not going to. */
     fun due(a: DayAlarmEntity, zone: ZoneId): Long? =
         if (a.done) null else a.snoozeAt ?: if (a.firedDay == null) trigger(a, zone) else null

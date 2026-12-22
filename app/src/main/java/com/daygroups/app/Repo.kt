@@ -547,7 +547,7 @@ object Repo {
      * except that changing only the label of one still waiting to ring leaves its timing alone.
      */
     suspend fun saveDayAlarm(id: Long, hour: Int, minute: Int, label: String): DayAlarmEntity {
-        val saved = DayAlarmRunner.lock.withLock {
+        val saved = DayAlarmRunner.locked {
             val old = if (id == 0L) null else dao.dayAlarm(id)
             val now = System.currentTimeMillis()
             val zone = ZoneId.systemDefault()
@@ -566,14 +566,14 @@ object Repo {
 
     /** Undoes an edit: the alarm exactly as it was, unless it has been deleted for good since. */
     suspend fun putBackDayAlarm(a: DayAlarmEntity) {
-        DayAlarmRunner.lock.withLock {
+        DayAlarmRunner.locked {
             dropSnooze(a.id)
             dao.updateDayAlarm(a)
         }
         afterChange()
     }
 
-    private fun dropSnooze(rowId: Long) {
+    fun dropSnooze(rowId: Long) {
         val id = DayAlarms.pseudoId(rowId)
         removeSnooze(id)
         AlarmScheduler.cancelSnooze(app, id)
@@ -581,8 +581,8 @@ object Repo {
     }
 
     suspend fun deleteDayAlarm(id: Long) {
-        DayAlarmRunner.lock.withLock {
-            val a = dao.dayAlarm(id) ?: return@withLock
+        DayAlarmRunner.locked {
+            val a = dao.dayAlarm(id) ?: return@locked
             AlarmScheduler.cancel(app, DayAlarms.pseudoId(id))
             dropSnooze(id)
             dao.updateDayAlarm(a.copy(deletedAt = System.currentTimeMillis()))
@@ -591,8 +591,8 @@ object Repo {
     }
 
     suspend fun restoreDayAlarm(id: Long) {
-        DayAlarmRunner.lock.withLock {
-            val a = dao.dayAlarm(id) ?: return@withLock
+        DayAlarmRunner.locked {
+            val a = dao.dayAlarm(id) ?: return@locked
             dao.updateDayAlarm(DayAlarms.restored(a, System.currentTimeMillis(), ZoneId.systemDefault()))
         }
         afterChange()

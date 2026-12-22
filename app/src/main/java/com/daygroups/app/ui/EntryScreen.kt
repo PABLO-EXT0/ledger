@@ -2,6 +2,7 @@
 
 package com.daygroups.app.ui
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -352,7 +353,9 @@ private fun SaveKeys(tags: List<String>, was: String?, enabled: Boolean, onSave:
     Column(
         Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        tags.chunked(3).forEach { row ->
+        // Large text needs wider keys, or names like "Transport" are cut off.
+        val columns = if (LocalDensity.current.fontScale > 1.15f) 2 else 3
+        tags.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { tag ->
                     WideButton(
@@ -363,7 +366,7 @@ private fun SaveKeys(tags: List<String>, was: String?, enabled: Boolean, onSave:
                         Text(tag.ifEmpty { "No category" }, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
