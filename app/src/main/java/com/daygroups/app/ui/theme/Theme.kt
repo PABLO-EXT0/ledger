@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalTextApi::class)
-
 package com.daygroups.app.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,68 +16,63 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.daygroups.app.R
-import java.time.LocalTime
 
-/** What is behind the cards. */
-val Ink = Color(0xFF17120B)
-private val Cream = Color(0xFFFFF6E3)
+/** The wall behind everything. */
+val Ink = Color.Black
 
-/** The colours of one card: [card] behind, [text] on it, [tint] for controls and lines. */
+/** Sheets, dialogs and menus: just light enough to stand off the wall. */
+val Raised = Color(0xFF101013)
+
+/** The colours of one part of the app: [text] on [card], and [accent] for what can be done next. */
 @Immutable
 data class Palette(
-    val card: Color, val text: Color, val tint: Color,
-    /** Fill of the secondary buttons; the tint, except where the tint is also the card's fill level. */
+    val card: Color, val text: Color,
+    /** Lines, fields and keys. */
+    val tint: Color,
+    /** Fill of the secondary buttons. */
     val soft: Color,
-    val warn: Color, val error: Color, val good: Color
+    val accent: Color, val onAccent: Color,
+    val warn: Color, val error: Color, val good: Color,
+    val secondary: Color = lerp(text, card, 0.14f),
+    val muted: Color = lerp(text, card, 0.22f)
 ) {
-    val secondary = lerp(text, card, 0.14f)
-    val muted = lerp(text, card, 0.22f)
+    /** On the accent colour: what a main button or a finished item looks like. */
+    fun inverse(): Palette = on(accent, onAccent)
 
-    /** Card and text swapped: what a picked or finished item looks like. */
-    fun inverse(): Palette {
-        val status = if (card.isLight) OnDark else OnLight
-        return Palette(text, card, lerp(text, card, 0.2f), lerp(text, card, 0.2f), status.first, status.second, status.third)
-    }
+    /** On white: what a picked choice looks like. */
+    fun picked(): Palette = on(text, card)
+
+    private fun on(back: Color, front: Color) = Palette(
+        back, front, lerp(back, front, 0.16f), lerp(back, front, 0.16f), front, back,
+        Color(0xFF5A2300), Color(0xFF6E0500), Color(0xFF063A14)
+    )
 }
 
-private val Color.isLight get() = red * 0.299f + green * 0.587f + blue * 0.114f > 0.5f
+private fun palette(accent: Long, onAccent: Long) = Palette(
+    card = Ink, text = Color.White, tint = Color(0xFF2A2A32), soft = Color(0xFF1B1B20),
+    accent = Color(accent), onAccent = Color(onAccent),
+    warn = Color(0xFFFFC46B), error = Color(0xFFFF9C8A), good = Color(0xFF7BE3AE),
+    secondary = Color(0xFFA8A8B4), muted = Color(0xFFA8A8B4)
+)
 
-/** Warning, error and good news, readable on every light card and on every dark one. */
-private val OnLight = Triple(Color(0xFF5A2300), Color(0xFF6E0500), Color(0xFF063A14))
-private val OnDark = Triple(Color(0xFFFFC46B), Color(0xFFFFA796), Color(0xFFA5E0A0))
-
-private fun palette(card: Long, text: Long, tint: Long, soft: Long = tint): Palette {
-    val c = Color(card)
-    val status = if (c.isLight) OnLight else OnDark
-    return Palette(c, Color(text), Color(tint), Color(soft), status.first, status.second, status.third)
+/** The four parts of the app: the colour of the buttons, and the purer [light] of the dots. */
+enum class Area(val title: String, val colors: Palette, val light: Color) {
+    ALARMS("Alarms", palette(0xFFFF7A3D, 0xFF2E0F00), Color(0xFFFF7A3D)),
+    ROUTINE("Routine", palette(0xFFFF6EA9, 0xFF3D0420), Color(0xFFFF5C9E)),
+    MONEY("Money", palette(0xFF46E296, 0xFF00301A), Color(0xFF46E296)),
+    TIMER("Timer", palette(0xFF6FB4FF, 0xFF001C42), Color(0xFF56A8FF))
 }
 
-/** The four parts of the app, each a card of its own colour. */
-enum class Area(val title: String, private val day: Palette, private val night: Palette) {
-    ALARMS("Alarms", palette(0xFFFFC52E, 0xFF17120B, 0xFFFFDC7D), palette(0xFF2B2004, 0xFFFFC52E, 0xFF463506)),
-    ROUTINE("Routine", palette(0xFF9FD4F2, 0xFF0C1C2A, 0xFFC8E7F8), palette(0xFF0D2230, 0xFF9FD4F2, 0xFF17374B)),
-    MONEY("Money", palette(0xFFFF7F5C, 0xFF22090A, 0xFFFFAB92), palette(0xFF33120A, 0xFFFF9476, 0xFF511F13)),
-    TIMER("Timer", palette(0xFFF4ECDB, 0xFF17120B, 0xFFDDD0B5, 0xFFCDBD9B), palette(0xFF25211A, 0xFFE6DCC6, 0xFF3B352A, 0xFF4E4637));
+val LocalPalette = staticCompositionLocalOf { Area.ALARMS.colors }
 
-    fun colors(atNight: Boolean) = if (atNight) night else day
-}
-
-/** The cards go dark from 9 PM until 5:30 AM. */
-fun isNight(t: LocalTime): Boolean = t < LocalTime.of(5, 30) || t >= LocalTime.of(21, 0)
-
-val LocalPalette = staticCompositionLocalOf { Area.ALARMS.colors(false) }
-
-/** The current card's colours by role. Screens use these or MaterialTheme.colorScheme, never literals. */
+/** The current area's colours by role. Screens use these or MaterialTheme.colorScheme, never literals. */
 object DgColors {
     val Background: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.card
     val Text: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.text
@@ -87,20 +80,22 @@ object DgColors {
     val Muted: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.muted
     val Tint: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.tint
     val Soft: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.soft
+    val Accent: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.accent
+    val OnAccent: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.onAccent
     val Warn: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.warn
     val Error: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.error
     val Good: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.good
 }
 
 private fun scheme(p: Palette): ColorScheme = darkColorScheme(
-    primary = p.text, onPrimary = p.card, primaryContainer = p.text, onPrimaryContainer = p.card, inversePrimary = p.tint,
-    secondary = p.text, onSecondary = p.card, secondaryContainer = p.text, onSecondaryContainer = p.card,
-    tertiary = p.text, onTertiary = p.card, tertiaryContainer = p.text, onTertiaryContainer = p.card,
+    primary = p.accent, onPrimary = p.onAccent, primaryContainer = p.accent, onPrimaryContainer = p.onAccent, inversePrimary = p.accent,
+    secondary = p.accent, onSecondary = p.onAccent, secondaryContainer = p.accent, onSecondaryContainer = p.onAccent,
+    tertiary = p.accent, onTertiary = p.onAccent, tertiaryContainer = p.accent, onTertiaryContainer = p.onAccent,
     background = p.card, onBackground = p.text, surface = p.card, onSurface = p.text,
     surfaceVariant = p.tint, onSurfaceVariant = p.secondary, surfaceTint = p.card,
-    inverseSurface = Ink, inverseOnSurface = Cream,
-    surfaceContainerLowest = p.card, surfaceContainerLow = p.card, surfaceContainer = p.card,
-    surfaceContainerHigh = p.card, surfaceContainerHighest = p.tint,
+    inverseSurface = Color.White, inverseOnSurface = Ink,
+    surfaceContainerLowest = Raised, surfaceContainerLow = Raised, surfaceContainer = Raised,
+    surfaceContainerHigh = Raised, surfaceContainerHighest = p.tint,
     outline = p.muted, outlineVariant = p.tint,
     error = p.error, onError = p.card, errorContainer = p.tint, onErrorContainer = p.error,
     scrim = Color.Black
@@ -109,47 +104,37 @@ private fun scheme(p: Palette): ColorScheme = darkColorScheme(
 private val DgShapes = Shapes(
     extraSmall = RoundedCornerShape(14.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(20.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
     extraLarge = RoundedCornerShape(26.dp)
 )
 
-private fun archivo(weight: Int, width: Float, asWeight: FontWeight = FontWeight(weight)) = Font(
-    R.font.archivo, asWeight,
-    variationSettings = FontVariation.Settings(FontVariation.weight(weight), FontVariation.width(width))
+/** Sofia Sans: everything that is read. */
+val Body = FontFamily(
+    Font(R.font.sofia_sans_medium, FontWeight.Medium),
+    Font(R.font.sofia_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.sofia_sans_bold, FontWeight.Bold)
 )
 
-/** Archivo at its normal width: everything that is read. */
-val Body = FontFamily(archivo(500, 100f), archivo(600, 100f), archivo(700, 100f), archivo(800, 100f))
+/** Its narrower cut: times, sums and counts. The dots are drawn from this one too. */
+val Numerals = FontFamily(Font(R.font.sofia_sans_semi_condensed_bold, FontWeight.Bold))
 
-/** Archivo at its narrowest and heaviest: times, sums and counts. */
-val Poster = FontFamily(archivo(900, 62f))
-
-/** Section headings, between the two. */
-private val Heading = FontFamily(archivo(800, 88f))
-
-private fun poster(size: Int) = TextStyle(
-    fontFamily = Poster, fontWeight = FontWeight.Black, fontSize = size.sp, lineHeight = (size * 1.08f).sp,
-    letterSpacing = (-0.02).em, fontFeatureSettings = "tnum"
-)
-
-private fun heading(size: Int) = TextStyle(
-    fontFamily = Heading, fontWeight = FontWeight.ExtraBold, fontSize = size.sp, lineHeight = (size * 1.15f).sp,
-    letterSpacing = (-0.015).em
+private fun numerals(size: Int) = TextStyle(
+    fontFamily = Numerals, fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = (size * 1.08f).sp, fontFeatureSettings = "tnum"
 )
 
 private fun body(size: Int, weight: FontWeight) = TextStyle(
-    fontFamily = Body, fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontFeatureSettings = "tnum"
+    fontFamily = Body, fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.28f).sp, fontFeatureSettings = "tnum"
 )
 
 private val DgType = Typography(
-    displayLarge = poster(120),
-    displayMedium = poster(72),
-    displaySmall = poster(40),
-    headlineLarge = poster(36),
-    headlineMedium = poster(32),
-    headlineSmall = heading(23),
-    titleLarge = heading(25),
+    displayLarge = numerals(120),
+    displayMedium = numerals(72),
+    displaySmall = numerals(40),
+    headlineLarge = numerals(36),
+    headlineMedium = numerals(32),
+    headlineSmall = body(22, FontWeight.Bold),
+    titleLarge = body(21, FontWeight.Bold),
     titleMedium = body(18, FontWeight.Bold),
     titleSmall = body(17, FontWeight.Bold),
     bodyLarge = body(17, FontWeight.Medium),
@@ -175,9 +160,16 @@ fun CardTheme(palette: Palette, content: @Composable () -> Unit) {
     }
 }
 
-/** Swaps card and text colour for [content] while [on]. */
+/** Puts [content] on the accent colour while [on]. */
 @Composable
 fun Inverted(on: Boolean = true, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     CardTheme(if (on) remember(p) { p.inverse() } else p, content)
+}
+
+/** Puts [content] on white while [on]. */
+@Composable
+fun Picked(on: Boolean, content: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    CardTheme(if (on) remember(p) { p.picked() } else p, content)
 }

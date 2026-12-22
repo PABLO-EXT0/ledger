@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +72,6 @@ import com.daygroups.app.data.REC_CUSTOM
 import com.daygroups.app.data.REC_ONCE
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.ui.theme.DgColors
-import com.daygroups.app.ui.theme.Inverted
 import com.daygroups.app.util.Fmt
 import kotlinx.coroutines.launch
 
@@ -218,28 +216,22 @@ fun GroupDetailScreen(vm: MainViewModel, nav: NavController, groupId: Long) {
     }
 }
 
-/** The whole group as one big switch: filled while it is on. */
+/** The whole group as one big switch. */
 @Composable
 private fun PowerSlab(name: String, on: Boolean, onToggle: (Boolean) -> Unit) {
     val haptic = LocalHapticFeedback.current
-    Inverted(on) {
-        Row(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                .then(
-                    if (on) Modifier.background(DgColors.Background)
-                    else Modifier.border(3.dp, DgColors.Tint, MaterialTheme.shapes.medium)
-                )
-                .toggleable(on, role = Role.Switch) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggle(it)
-                }
-                .semantics { contentDescription = "$name on or off" }
-                .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(if (on) "On" else "Off", Modifier.weight(1f).clearAndSetSemantics { }, style = MaterialTheme.typography.titleLarge)
-            DgSwitch(checked = on, label = name, onChange = null)
-        }
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(DgColors.Soft)
+            .toggleable(on, role = Role.Switch) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggle(it)
+            }
+            .semantics { contentDescription = "$name on or off" }
+            .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(if (on) "On" else "Off", Modifier.weight(1f).clearAndSetSemantics { }, style = MaterialTheme.typography.titleLarge)
+        DgSwitch(checked = on, label = name, onChange = null)
     }
 }
 

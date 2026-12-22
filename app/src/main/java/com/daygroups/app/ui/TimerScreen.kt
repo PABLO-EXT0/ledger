@@ -3,16 +3,13 @@
 package com.daygroups.app.ui
 
 import android.provider.Settings
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -45,8 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,7 +61,6 @@ import com.daygroups.app.domain.Timer
 import com.daygroups.app.domain.Timers
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.DgColors
-import com.daygroups.app.ui.theme.Inverted
 import com.daygroups.app.util.Fmt
 import java.time.Instant
 import java.time.ZoneId
@@ -127,44 +120,41 @@ fun rememberTimers(): TimerClock {
     return clock
 }
 
-/** The timer card's own background: it empties from the top as the time goes. */
 @Composable
-fun TimerLevel(clock: TimerClock) {
-    val back = DgColors.Background
-    val level = DgColors.Tint
-    Canvas(Modifier.fillMaxSize()) {
-        drawRect(back)
-        val left = clock.main?.fraction(clock.now) ?: 0f
-        drawRect(level, Offset(0f, size.height * (1f - left)), Size(size.width, size.height * left))
-    }
-}
-
-@Composable
-fun timerFace(clock: TimerClock, idle: String): Face {
-    val t = clock.main ?: return Face(idle, "", "Start one")
+fun timerFace(clock: TimerClock): Face {
+    val is24 = is24Hour()
+    val t = clock.main ?: return Face("Go", "", "Timer", "start one", Strip.Level(0f, false))
     val others = clock.ordered.size - 1
     return Face(
-        Timers.clock(t.remaining(clock.now)), "",
-        nameOf(t) + (if (t.paused) ", paused" else "") + if (others > 0) "\n$others more" else ""
+        Timers.clock(t.remaining(clock.now)), "", nameOf(t),
+        (if (t.paused) "paused" else endText(t, is24)) + if (others > 0) ", $others more" else "", levelOf(t, clock.now)
     )
+}
+
+private fun levelOf(t: Timer, now: Long) = Strip.Level(t.fraction(now), !t.paused)
+
+private fun endText(t: Timer, is24: Boolean): String {
+    val at = Instant.ofEpochMilli(t.end).atZone(ZoneId.systemDefault())
+    return "ends ${Fmt.time(at.hour, at.minute, is24)}"
 }
 
 private fun nameOf(t: Timer) = t.name.ifEmpty { if (t.total > 0) lengthText((t.total / 1000).toInt()) else "Timer" }
 
 @Composable
-fun RowScope.TimerAction(clock: TimerClock) {
+fun TimerAction(clock: TimerClock) {
     val requestNotif = rememberNotifRequester()
     val t = clock.main
     if (t != null) GoButton(
-        "", { clock.toggle(t) }, icon = if (t.paused) R.drawable.ic_play else R.drawable.ic_pause,
-        description = if (t.paused) "Resume" else "Pause"
-    ) else listOf(5, 10, 25).forEach { m ->
-        GoButton("$m", { requestNotif(); clock.start(m * 60) }, description = "Start $m minutes")
+        if (t.paused) "Resume" else "Pause", { clock.toggle(t) }
+    ) else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(5, 10, 25).forEach { m ->
+            GoButton("$m", { requestNotif(); clock.start(m * 60) }, description = "Start $m minutes")
+        }
     }
 }
 
 @Composable
-fun TimerPage(clock: TimerClock, nav: NavController, onClose: () -> Unit, openNew: Boolean, onOpenNewHandled: () -> Unit) {
+fun TimerPage(clock: TimerClock, nav: NavController, openNew: Boolean, onOpenNewHandled: () -> Unit) {
     var presets by remember { mutableStateOf(Repo.timerPresets) }
     var editing by rememberSaveable { mutableStateOf(false) }
     // null = closed, "" = new timer, otherwise the saved timer being changed.
@@ -191,14 +181,10 @@ fun TimerPage(clock: TimerClock, nav: NavController, onClose: () -> Unit, openNe
         if (presets.isEmpty()) editing = false
     }
 
-    fun state(t: Timer): String {
-        if (t.paused) return "Paused"
-        val at = Instant.ofEpochMilli(t.end).atZone(ZoneId.systemDefault())
-        return "Ends ${Fmt.time(at.hour, at.minute, is24)}"
-    }
+    fun state(t: Timer) = if (t.paused) "Paused" else endText(t, is24).replaceFirstChar { it.uppercase() }
 
     Page(
-        Area.TIMER.title, onClose, closeLabel = "Show all four cards", closeIcon = Icons.Default.Close,
+        Area.TIMER.title, null,
         actions = { IconButton(onClick = { nav.navigate("settings") }) { Icon(painterResource(R.drawable.ic_settings), "Settings") } }
     ) {
         val main = clock.main
@@ -207,7 +193,8 @@ fun TimerPage(clock: TimerClock, nav: NavController, onClose: () -> Unit, openNe
         ) {
             item(key = "main") {
                 Column {
-                    Fig(if (main == null) "Go" else Timers.clock(main.remaining(clock.now)), Modifier.fillMaxWidth(), size = 150.dp)
+                    val figure = if (main == null) "Go" else Timers.clock(main.remaining(clock.now))
+                    DotHero(Area.TIMER, figure, if (main == null) Strip.Level(0f, false) else levelOf(main, clock.now), figure)
                     Say(if (main == null) "Tap the minutes\nand it starts" else "${nameOf(main)}\n${state(main)}")
                     if (main != null) MainButtons(
                         main,
@@ -304,13 +291,14 @@ private fun MainButtons(t: Timer, onAdd: () -> Unit, onToggle: () -> Unit, onRes
 
 @Composable
 private fun Minutes(minutes: Int, modifier: Modifier, onClick: () -> Unit) {
-    Inverted {
-        Box(
-            modifier.height(100.dp).clip(MaterialTheme.shapes.large).background(DgColors.Background)
-                .clickable(role = Role.Button, onClick = onClick)
-                .clearAndSetSemantics { contentDescription = "Start $minutes minutes"; role = Role.Button; onClick { onClick(); true } },
-            contentAlignment = Alignment.Center
-        ) { Fig("$minutes", size = 80.dp) }
+    Column(
+        modifier.height(84.dp).clip(MaterialTheme.shapes.large).background(DgColors.Soft)
+            .clickable(role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = "Start $minutes minutes"; role = Role.Button; onClick { onClick(); true } },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+    ) {
+        Fig("$minutes", size = 38.dp)
+        Text("min", color = DgColors.Secondary, style = MaterialTheme.typography.labelSmall)
     }
 }
 

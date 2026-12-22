@@ -1,81 +1,80 @@
 package com.daygroups.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.lerp
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavController
+import com.daygroups.app.R
 import com.daygroups.app.domain.Routine
-import com.daygroups.app.domain.Timer
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
-import kotlin.math.roundToInt
+import java.time.format.DateTimeFormatter
 
-/** Height of the three small cards under an open one. */
-val TAB_HEIGHT = 84.dp
+/** Height of the bar under an open page. */
+val DOCK_HEIGHT = 66.dp
 
-/** What a card says when it is not open: its [figure], with a [unit] such as AM, and one [line] about it. */
+/**
+ * What an area says at the start of the app: its [figure], with a [unit] such as AM, what that is ([title]), one [line]
+ * more about it, and a picture of it.
+ */
 @Immutable
-data class Face(val figure: String, val unit: String, val line: String)
+data class Face(val figure: String, val unit: String, val title: String, val line: String, val strip: Strip? = null) {
+    val spoken get() = listOf("$figure $unit".trim(), title, line).filter { it.isNotEmpty() }.joinToString(", ")
 
-private enum class Mode { PEEK, FULL, TAB }
+    companion object { val Empty = Face("", "", "", "") }
+}
 
-/** The start of the app: four cards, one of which can take the screen while the others wait at the bottom. */
+/** The start of the app: a wall of dots with all four areas on it, or one of them open with a bar to the others. */
 @Composable
 fun StackScreen(
-    open: Area?, onOpen: (Area?) -> Unit, night: Boolean, nav: NavController,
-    vm: MainViewModel, routine: RoutineViewModel, budget: BudgetViewModel,
+    open: Area?, onOpen: (Area?) -> Unit, nav: NavController,
+    vm: MainViewModel, routine: RoutineViewModel, budget: BudgetViewModel, wall: DotWall,
     newTimer: Boolean, onNewTimerHandled: () -> Unit
 ) {
     BackHandler(enabled = open != null) { onOpen(null) }
@@ -85,147 +84,143 @@ fun StackScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { routine.settle() }
     val pages = rememberSaveableStateHolder()
     val timers = rememberTimers()
-    val close = { onOpen(null) }
 
-    CardStack(open) { area, mode ->
-        CardTheme(area.colors(night)) {
-            if (area == Area.TIMER) TimerLevel(timers) else Box(Modifier.fillMaxSize().background(DgColors.Background))
-            val show = { onOpen(area) }
-            when (mode) {
-                Mode.FULL -> pages.SaveableStateProvider(area.name) {
-                    when (area) {
-                        Area.ALARMS -> AlarmsPage(vm, nav, close)
-                        Area.ROUTINE -> RoutinePage(routine, nav, close)
-                        Area.MONEY -> MoneyPage(budget, routine, nav, close)
-                        Area.TIMER -> TimerPage(timers, nav, close, newTimer, onNewTimerHandled)
+    CompositionLocalProvider(LocalWall provides wall) {
+        DotWallBox(wall, open) {
+            // The dots carry the change from one to the other; the words only fade in.
+            key(open) {
+                val shown = remember { Animatable(0f) }
+                LaunchedEffect(Unit) { shown.animateTo(1f, tween(280)) }
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }) {
+                    if (open == null) Home(onOpen, nav, vm, routine, budget, timers)
+                    else CardTheme(open.colors) {
+                        Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f).consumeWindowInsets(PaddingValues(bottom = DOCK_HEIGHT))) {
+                                pages.SaveableStateProvider(open.name) {
+                                    when (open) {
+                                        Area.ALARMS -> AlarmsPage(vm, nav)
+                                        Area.ROUTINE -> RoutinePage(routine, nav)
+                                        Area.MONEY -> MoneyPage(budget, routine, nav)
+                                        Area.TIMER -> TimerPage(timers, nav, newTimer, onNewTimerHandled)
+                                    }
+                                }
+                            }
+                            Dock(open, onOpen)
+                        }
                     }
                 }
-                Mode.PEEK -> when (area) {
-                    Area.ALARMS -> Peek(area, alarmsFace(vm), show, below = alarmsCanSkip(vm)) { AlarmsAction(vm) }
-                    Area.ROUTINE -> Peek(area, routineFace(routine), show) { RoutineAction(routine) }
-                    Area.MONEY -> Peek(area, moneyFace(budget), show, 128.dp) { MoneyAction(nav) }
-                    Area.TIMER -> Peek(area, timerFace(timers, "Timer"), show, 128.dp) { TimerAction(timers) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Home(
+    onOpen: (Area?) -> Unit, nav: NavController,
+    vm: MainViewModel, routine: RoutineViewModel, budget: BudgetViewModel, timers: TimerClock
+) {
+    val now by rememberMinute()
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).background(DgColors.Background).padding(start = 22.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                now.format(DateTimeFormatter.ofPattern("EEEE d MMMM")), Modifier.weight(1f), color = DgColors.Secondary,
+                style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            IconButton(onClick = { nav.navigate("settings") }) { Icon(painterResource(R.drawable.ic_settings), "Settings") }
+        }
+        val row: @Composable (Area, Modifier) -> Unit = { area, modifier ->
+            CardTheme(area.colors) {
+                val show = { onOpen(area) }
+                when (area) {
+                    Area.ALARMS -> AreaRow(area, alarmsFace(vm), show, modifier) { AlarmsAction(vm) }
+                    Area.ROUTINE -> AreaRow(area, routineFace(routine), show, modifier) { RoutineAction(routine) }
+                    Area.MONEY -> AreaRow(area, moneyFace(budget), show, modifier) { MoneyAction(nav) }
+                    Area.TIMER -> AreaRow(area, timerFace(timers), show, modifier) { TimerAction(timers) }
                 }
-                Mode.TAB -> Tab(
-                    area,
-                    when (area) {
-                        Area.ALARMS -> alarmsFace(vm)
-                        Area.ROUTINE -> routineFace(routine)
-                        Area.MONEY -> moneyFace(budget)
-                        Area.TIMER -> timerFace(timers, "0:00")
-                    }.figure,
-                    show
+            }
+        }
+        val config = LocalConfiguration.current
+        if (config.screenWidthDp > config.screenHeightDp) Area.entries.chunked(2).forEach { pair ->
+            Row(Modifier.weight(1f).fillMaxWidth()) { pair.forEach { row(it, Modifier.weight(1f).fillMaxHeight()) } }
+        } else Area.entries.forEach { row(it, Modifier.weight(1f).fillMaxWidth()) }
+    }
+}
+
+/** One area at the start of the app; tapping it anywhere but on its buttons opens it. */
+@Composable
+private fun AreaRow(area: Area, face: Face, onOpen: () -> Unit, modifier: Modifier, actions: @Composable () -> Unit) {
+    Column(
+        modifier.clickable(interactionSource = null, indication = null, onClickLabel = "Open ${area.title}", onClick = onOpen)
+            .semantics { contentDescription = "${area.title}: ${face.spoken}" }
+            .padding(start = 22.dp, end = 18.dp, bottom = 6.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
+            val back = Modifier.background(DgColors.Background)
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    face.title, back.weight(1f, fill = false).padding(end = 7.dp),
+                    style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                if (face.line.isNotEmpty()) Text(
+                    face.line, back.padding(end = 7.dp), color = DgColors.Secondary,
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-    }
-}
-
-/**
- * Lays the cards out and moves them between the two arrangements. Only positions and clips change while they move:
- * each card's content is measured once, at the size it ends up with.
- */
-@Composable
-private fun CardStack(open: Area?, card: @Composable (Area, Mode) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val density = LocalDensity.current
-        val w = constraints.maxWidth.toFloat()
-        val h = constraints.maxHeight.toFloat()
-        val tab = with(density) { TAB_HEIGHT.toPx() }
-        val target = remember(open, w, h, tab) { arrange(open, w, h, tab) }
-        var from by remember { mutableStateOf(target) }
-        var to by remember { mutableStateOf(target) }
-        val moved = remember { Animatable(1f) }
-        LaunchedEffect(target) {
-            if (target == to) return@LaunchedEffect
-            from = from.zip(to) { a, b -> lerp(a, b, moved.value) }
-            to = target
-            moved.snapTo(0f)
-            moved.animateTo(1f, tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)))
-        }
-
-        Area.entries.forEachIndexed { i, area ->
-            val mode = if (open == null) Mode.PEEK else if (open == area) Mode.FULL else Mode.TAB
-            Box(
-                Modifier.zIndex(if (mode == Mode.FULL) 1f else 0f)
-                    .layout { measurable, _ ->
-                        val r = lerp(from[i], to[i], moved.value)
-                        val placed = measurable.measure(Constraints.fixed(r.width.roundToInt(), r.height.roundToInt()))
-                        layout(placed.width, placed.height) { placed.place(r.left.roundToInt(), r.top.roundToInt()) }
-                    }
-                    .padding(3.dp).clip(MaterialTheme.shapes.extraLarge)
-            ) {
-                Crossfade(mode, animationSpec = tween(260), label = "card") { m ->
-                    val r = arrange(if (m == Mode.PEEK) null else if (m == Mode.FULL) area else Area.entries.first { it != area }, w, h, tab)[i]
-                    val size = with(density) { (r.width.toDp() - 6.dp) to (r.height.toDp() - 6.dp) }
-                    Box(
-                        Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(size.first, size.second)
-                            .then(if (m == Mode.FULL) Modifier.consumeWindowInsets(PaddingValues(bottom = TAB_HEIGHT)) else Modifier)
-                    ) { card(area, m) }
-                }
-            }
-        }
-    }
-}
-
-/** Where each card goes: a stack of four (two by two on a wide screen), or one large with the rest in a row under it. */
-private fun arrange(open: Area?, w: Float, h: Float, tab: Float): List<Rect> {
-    var next = 0
-    return Area.entries.mapIndexed { i, area ->
-        when {
-            open == null && w > h -> Rect(i % 2 * w / 2, i / 2 * h / 2, (i % 2 + 1) * w / 2, (i / 2 + 1) * h / 2)
-            open == null -> Rect(0f, i * h / 4, w, (i + 1) * h / 4)
-            open == area -> Rect(0f, 0f, w, h - tab)
-            else -> Rect(next * w / 3, h - tab, (next + 1) * w / 3, h).also { next++ }
-        }
-    }
-}
-
-/** One closed card. With [below] the buttons get their own row, so that they do not squeeze the line of text. */
-@Composable
-private fun Peek(
-    area: Area, face: Face, onOpen: () -> Unit, size: Dp = 142.dp, below: Boolean = false,
-    actions: @Composable RowScope.() -> Unit
-) {
-    Column(
-        Modifier.fillMaxSize().clickable(onClickLabel = "Open ${area.title}", onClick = onOpen)
-            .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)
-    ) {
-        Fig(face.figure, Modifier.weight(1f).fillMaxWidth(), face.unit, size)
-        // Large text on a short screen: the second row of buttons would leave the figure no room.
-        val tight = below && LocalDensity.current.fontScale > 1.15f && LocalConfiguration.current.screenHeightDp < 700
-        val text = MaterialTheme.typography.bodyMedium.let { if (tight) it.copy(fontSize = 13.sp, lineHeight = 17.sp) else it }
-        val line: @Composable (Modifier) -> Unit = {
-            Text(
-                face.line, it.padding(end = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                style = text.copy(fontWeight = FontWeight.SemiBold)
+            if (face.unit.isNotEmpty()) Text(
+                face.unit, back.padding(start = 7.dp), color = DgColors.Accent, style = MaterialTheme.typography.titleSmall, maxLines = 1
             )
         }
-        if (below) line(Modifier.fillMaxWidth().padding(bottom = 4.dp))
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
-        ) {
-            if (!below) line(Modifier.weight(1f))
-            actions()
+        Row(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DotNumber(area, face.figure, 15, Modifier.weight(1f).fillMaxHeight())
+            Column(
+                Modifier.fillMaxHeight(), horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
+            ) { actions() }
+        }
+        DotStrip(area, face.strip)
+    }
+}
+
+/** The way back to all four, and straight to the others. */
+@Composable
+private fun Dock(open: Area, onOpen: (Area?) -> Unit) {
+    Column(Modifier.fillMaxWidth().background(DgColors.Background)) {
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(DgColors.Tint))
+        Row(Modifier.fillMaxWidth().height(DOCK_HEIGHT - 1.dp).padding(horizontal = 6.dp)) {
+            DockItem("All", R.drawable.ic_all, "Show all four", false, Modifier.weight(1f)) { onOpen(null) }
+            Area.entries.forEach { a ->
+                val icon = when (a) {
+                    Area.ALARMS -> R.drawable.ic_alarms
+                    Area.ROUTINE -> R.drawable.ic_routine
+                    Area.MONEY -> R.drawable.ic_budget
+                    Area.TIMER -> R.drawable.ic_timer
+                }
+                DockItem(a.title, icon, a.title, a == open, Modifier.weight(1f)) { onOpen(a) }
+            }
         }
     }
 }
 
 @Composable
-private fun Tab(area: Area, figure: String, onOpen: () -> Unit) {
+private fun DockItem(text: String, icon: Int, description: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val color = if (on) DgColors.Accent else DgColors.Secondary
     Column(
-        Modifier.fillMaxSize().clickable(onClick = onOpen)
+        modifier.fillMaxHeight().clickable(interactionSource = null, indication = null, onClick = onClick)
             .clearAndSetSemantics {
-                contentDescription = "${area.title}, $figure"
+                contentDescription = description
                 role = Role.Tab
-                onClick { onOpen(); true }
-            }
-            .padding(horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+                selected = on
+                onClick { onClick(); true }
+            },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
-        Fig(figure, size = 38.dp)
-        Text(area.title, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        Icon(painterResource(icon), null, Modifier.size(24.dp), tint = color)
+        Text(
+            text, color = color, maxLines = 1, softWrap = false,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold)
+        )
     }
 }

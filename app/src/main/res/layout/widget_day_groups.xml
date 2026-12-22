@@ -17,7 +17,7 @@
         android:text="Ledger (open)"
         android:textColor="@color/alarms"
         android:textSize="13sp"
-        android:fontFamily="sans-serif-black"
+        android:fontFamily="sans-serif-medium"
         android:paddingStart="6dp" />
     <TextView
         android:id="@+id/widget_active"
@@ -27,7 +27,7 @@
         android:maxLines="2"
         android:textColor="@color/on_alarms"
         android:textSize="20sp"
-        android:fontFamily="sans-serif-black"
+        android:fontFamily="sans-serif-medium"
         android:background="@drawable/widget_card_alarms"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
