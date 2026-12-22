@@ -3,12 +3,9 @@
 package com.daygroups.app.ui
 
 import android.widget.Toast
-import androidx.compose.ui.semantics.heading
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,23 +16,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,15 +38,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.Repo
@@ -67,6 +54,7 @@ import com.daygroups.app.data.ST_PAUSED
 import com.daygroups.app.data.ST_RETIRED
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Routine
+import com.daygroups.app.domain.Schedule
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Fmt
 import kotlinx.coroutines.launch
@@ -77,24 +65,13 @@ fun ProductScreen(vm: RoutineViewModel, nav: NavController, productId: Long) {
     val now by rememberMinute()
     val today = Routine.routineDay(now)
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text(if (productId == 0L) "Add product" else "Edit product", modifier = Modifier.semantics { heading() }) },
-                navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        }
-    ) { pad ->
-        val d = data ?: return@Scaffold
+    Page(if (productId == 0L) "New product" else "Edit product", { nav.popBackStack() }) {
+        val d = data ?: return@Page
         val stored = if (productId == 0L) remember { ProductEntity(name = "") } else d.products.find { it.id == productId }
         if (stored == null) {
-            EmptyState(Icons.Default.Info, "Product not found", "It has been deleted.", Modifier.padding(pad))
+            EmptyState(Icons.Default.Info, "Product not found", "It has been deleted.")
         } else {
-            ProductForm(vm, nav, stored, Routine.effective(stored, d.logsOn(today)), d.products, Modifier.padding(pad))
+            ProductForm(vm, nav, stored, Routine.effective(stored, d.logsOn(today)), d.products)
         }
     }
 }
@@ -110,8 +87,7 @@ private fun ProductForm(
     nav: NavController,
     stored: ProductEntity,
     effective: ProductEntity,
-    allProducts: List<ProductEntity>,
-    modifier: Modifier
+    allProducts: List<ProductEntity>
 ) {
     val ctx = LocalContext.current
     val isNew = stored.id == 0L
@@ -162,7 +138,7 @@ private fun ProductForm(
     val valid = name.isNotBlank() && daysValid
 
     Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (!isNew) SettingsSection("Stock") {
@@ -173,30 +149,30 @@ private fun ProductForm(
                             ?: if (effective.usesLeft == null) "Not opened" else "Opened",
                         style = MaterialTheme.typography.headlineSmall
                     )
-                    Text("Spare packs: ${effective.spares}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Spare packs: ${effective.spares}")
                 }
                 StockPill(effective)
             }
             val opened = effective.usesLeft != null
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    WideButton(
                         enabled = !opened || effective.spares > 0,
                         onClick = { if (opened) ask = Ask.OPEN else vm.openPack(stored.id) },
                         modifier = Modifier.weight(1f)
                     ) { Text("Open bottle", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    OutlinedButton(
+                    WideButton(
                         onClick = { ask = Ask.BOUGHT },
                         modifier = Modifier.weight(1f)
                     ) { Text("Bought", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    WideButton(
                         enabled = opened,
                         onClick = { ask = Ask.STILL },
                         modifier = Modifier.weight(1f)
                     ) { Text("Adjust days", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    OutlinedButton(
+                    WideButton(
                         enabled = opened,
                         onClick = { ask = Ask.RAN_OUT },
                         modifier = Modifier.weight(1f)
@@ -207,12 +183,12 @@ private fun ProductForm(
 
         SettingsSection("Product") {
             LedgerField(name, "Name", { name = it })
-            if (name.isBlank()) Text("Enter a name.", color = MaterialTheme.colorScheme.error)
+            if (name.isBlank()) Text("Enter a name.", color = DgColors.Error)
             LedgerField(category, "Category", { category = it })
             if (existingCategories.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     existingCategories.forEach { cat ->
-                        FilterChip(
+                        Chip(
                             selected = category.trim().equals(cat, ignoreCase = true),
                             onClick = { category = cat },
                             label = { Text(cat) }
@@ -224,10 +200,10 @@ private fun ProductForm(
             LedgerField(instructions, "Instructions", { instructions = it }, singleLine = false)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Thumbnail(picture, 64.dp)
-                OutlinedButton(onClick = {
+                WideButton(onClick = {
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }) { Text(if (picture == null) "Add picture" else "Change picture") }
-                if (picture != null) TextButton(onClick = {
+                if (picture != null) MiniButton(onClick = {
                     picture?.let { if (it != kept) RoutineRepo.pictureFile(it).delete() }
                     picture = null
                 }) { Text("Remove") }
@@ -242,9 +218,9 @@ private fun ProductForm(
             Text("Night", style = MaterialTheme.typography.titleSmall)
             CompactDayRow(night) { night = it }
             Text("Contact timer", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CONTACT_TIMERS.forEach { (sec, label) ->
-                    FilterChip(
+                    Chip(
                         selected = timerSeconds == sec,
                         onClick = { timerSeconds = sec },
                         label = { Text(label) }
@@ -255,17 +231,13 @@ private fun ProductForm(
 
         SettingsSection("Packs") {
             LedgerNumberField(days, "One pack lasts (days)", 4) { days = it }
-            if (!daysValid) Text("Enter at least 1 day.", color = MaterialTheme.colorScheme.error)
+            if (!daysValid) Text("Enter at least 1 day.", color = DgColors.Error)
             LedgerNumberField(spares, "Spare packs", 3) { spares = it }
             Toggle("Optional", "Never counts against progress; uses stock only when ticked.", optional) { optional = it }
             Toggle("Warn before running out", "Warns 10 days before the last pack runs out and includes it in forecasts.", restock) { restock = it }
             Toggle("Health", "Counts toward Spent this month and Average per month in Routine.", health) { health = it }
             Text("Status", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(ST_ACTIVE to "Active", ST_PAUSED to "Paused", ST_RETIRED to "Retired").forEach { (v, l) ->
-                    FilterChip(selected = status == v, onClick = { status = v }, label = { Text(l) })
-                }
-            }
+            Segments(listOf(ST_ACTIVE to "Active", ST_PAUSED to "Paused", ST_RETIRED to "Retired"), status) { status = it }
         }
 
         PrimaryButton("Save product", enabled = valid && !saved) {
@@ -281,8 +253,8 @@ private fun ProductForm(
             )
             nav.popBackStack()
         }
-        if (!isNew) TextButton(onClick = { ask = Ask.DELETE }, modifier = Modifier.fillMaxWidth()) {
-            Text("Delete product", color = MaterialTheme.colorScheme.error)
+        if (!isNew) MiniButton(onClick = { ask = Ask.DELETE }, modifier = Modifier.fillMaxWidth()) {
+            Text("Delete product", color = DgColors.Error)
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -366,13 +338,12 @@ internal fun PurchaseSheet(product: ProductEntity, vm: RoutineViewModel, onDismi
         trailing = {
             Text(
                 "Total ${Fmt.cur(total)}",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
+                style = MaterialTheme.typography.titleMedium
             )
         }
     ) {
         if (product.name.isNotBlank()) {
-            Text(product.name, style = MaterialTheme.typography.titleSmall, color = DgColors.Secondary)
+            Text(product.name, style = MaterialTheme.typography.titleSmall)
         }
         Row(
             Modifier.fillMaxWidth(),
@@ -384,7 +355,6 @@ internal fun PurchaseSheet(product: ProductEntity, vm: RoutineViewModel, onDismi
                 Text(
                     "$qty",
                     style = MaterialTheme.typography.titleMedium,
-                    color = DgColors.Text,
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
                 StepButton("+", "Increase quantity", enabled = qty < 999) { if (qty < 999) qty++ }
@@ -394,16 +364,16 @@ internal fun PurchaseSheet(product: ProductEntity, vm: RoutineViewModel, onDismi
             }
         }
         Text("Paid from", style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             (listOf(-1 to "Don't log") + activeAccounts.map { it.id to it.name }).forEach { (v, l) ->
-                FilterChip(selected = paid == v, onClick = { paid = v }, label = { Text(l) })
+                Chip(selected = paid == v, onClick = { paid = v }, label = { Text(l) })
             }
         }
         if (paid >= 0) {
             Text("Budget category", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 budgetCategories.forEach { cat ->
-                    FilterChip(selected = budgetCategory == cat, onClick = { budgetCategory = cat }, label = { Text(cat) })
+                    Chip(selected = budgetCategory == cat, onClick = { budgetCategory = cat }, label = { Text(cat) })
                 }
             }
         }
@@ -416,16 +386,8 @@ internal fun PurchaseSheet(product: ProductEntity, vm: RoutineViewModel, onDismi
 
 @Composable
 private fun StepButton(symbol: String, description: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(40.dp)
-            .clip(MaterialTheme.shapes.small)
-            .border(1.dp, if (enabled) DgColors.Hairline else DgColors.Track, MaterialTheme.shapes.small)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(symbol, style = MaterialTheme.typography.titleMedium, color = if (enabled) DgColors.Text else DgColors.Muted)
+    MiniButton(onClick, Modifier.semantics { contentDescription = description }, enabled) {
+        Text(symbol, style = MaterialTheme.typography.titleLarge)
     }
 }
 
@@ -434,7 +396,7 @@ private fun Toggle(title: String, hint: String, checked: Boolean, onChange: (Boo
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(hint, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(hint, style = MaterialTheme.typography.bodySmall)
         }
         DgSwitch(checked, title, onChange)
     }

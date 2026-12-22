@@ -3,8 +3,6 @@
 package com.daygroups.app.ui
 
 import android.Manifest
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.heading
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -14,13 +12,18 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -28,39 +31,44 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchColors
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -72,27 +80,43 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -100,51 +124,210 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.daygroups.app.data.GroupEntity
 import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.ui.theme.Inverted
 import com.daygroups.app.util.Fmt
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 
-/** Small quiet tag. */
+/** Small tag. */
 @Composable
 fun Pill(text: String, bg: Color, fg: Color) {
     Text(
         text, color = fg, style = MaterialTheme.typography.labelSmall,
-        modifier = Modifier.background(bg, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 3.dp)
+        modifier = Modifier.background(bg, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp)
     )
 }
 
+/** A clock time in the poster figures, with a smaller AM or PM. */
 @Composable
-fun TimeText(text: String, color: Color = MaterialTheme.colorScheme.onBackground, size: TextUnit = 34.sp) {
-    Text(text, color = color, style = MaterialTheme.typography.displaySmall.copy(fontSize = size), maxLines = 1)
+fun TimeText(text: String, color: Color = LocalContentColor.current, size: TextUnit = 34.sp, modifier: Modifier = Modifier) {
+    Text(
+        buildAnnotatedString {
+            append(text.substringBefore(' '))
+            if (' ' in text) withStyle(SpanStyle(fontSize = size * 0.52f, letterSpacing = 0.sp)) { append(" " + text.substringAfter(' ')) }
+        },
+        modifier, color = color, style = MaterialTheme.typography.displaySmall.copy(fontSize = size, lineHeight = size * 1.08f),
+        maxLines = 1, softWrap = false
+    )
 }
 
-/** The one large figure on a screen. Sized in dp so a large system font cannot push it off the screen. */
+/**
+ * The poster figure of a card. It is sized in dp, so a large system font cannot push it off the screen, and shrinks
+ * to the space it is given; digits all take the same room, so a running clock does not jitter.
+ */
 @Composable
-fun BigTime(text: String, modifier: Modifier = Modifier, height: Dp = 88.dp) {
-    val size = with(LocalDensity.current) { height.toSp() }
-    Row(modifier) {
-        Text(
-            text.substringBefore(' '), color = MaterialTheme.colorScheme.primary, maxLines = 1,
-            style = MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.1f),
-            modifier = Modifier.alignByBaseline()
-        )
-        if (' ' in text) Text(
-            " " + text.substringAfter(' '), color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.headlineSmall, modifier = Modifier.alignByBaseline()
+fun Fig(text: String, modifier: Modifier = Modifier, unit: String = "", size: Dp = 148.dp, color: Color = LocalContentColor.current) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = MaterialTheme.typography.displayLarge.copy(letterSpacing = (-0.035).em)
+    val template = text.map { if (it.isDigit()) '0' else it }.joinToString("")
+    // Width at 100 px; it scales with the size.
+    val widthPer100 = remember(template, style, density) {
+        with(density) { measurer.measure(template, style.copy(fontSize = 100f.toSp()), softWrap = false, maxLines = 1).size.width }
+    }
+    BoxWithConstraints(modifier) {
+        with(density) {
+            val unitSize = 30.dp.toPx()
+            val unitRoom = if (unit.isEmpty()) 0f else unitSize * unit.length * 0.72f + 8.dp.toPx()
+            var px = size.toPx()
+            if (constraints.hasBoundedHeight) px = minOf(px, constraints.maxHeight / if (',' in text) FIG_LINE_COMMA else FIG_LINE)
+            if (constraints.hasBoundedWidth && widthPer100 > 0) px = minOf(px, (constraints.maxWidth - unitRoom) * 100f / widthPer100)
+            px = px.coerceAtLeast(12f)
+            Row {
+                Text(
+                    text, Modifier.alignByBaseline(), color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+                    style = style.copy(
+                        fontSize = px.toSp(), lineHeight = (px * FIG_LINE).toSp(),
+                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+                    )
+                )
+                if (unit.isNotEmpty()) Text(
+                    unit, Modifier.alignByBaseline().padding(start = 7.dp), color = color, maxLines = 1, softWrap = false,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = minOf(unitSize, px * 0.5f).toSp())
+                )
+            }
+        }
+    }
+}
+
+private const val FIG_LINE = 0.86f
+
+/** Room for the tail of a comma, which hangs below the line. */
+private const val FIG_LINE_COMMA = 1.08f
+
+/** Two short bold lines under a figure. */
+@Composable
+fun Say(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier.padding(top = 8.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineSmall)
+}
+
+/**
+ * One full card: a header with the way out, a title and [actions], then the body.
+ * [foot] stays put under a scrolling body, or beside it where the screen is too low for both.
+ */
+@Composable
+fun Page(
+    title: String, onClose: () -> Unit, modifier: Modifier = Modifier,
+    closeLabel: String = "Back", closeIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
+    actions: @Composable RowScope.() -> Unit = {}, foot: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier.fillMaxSize().imePadding()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 6.dp, end = 10.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            IconButton(onClick = onClose) { Icon(closeIcon, closeLabel) }
+            Text(
+                title, Modifier.weight(1f).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp)
+            )
+            actions()
+        }
+        val config = LocalConfiguration.current
+        if (foot != null && config.screenHeightDp < 520 && config.screenWidthDp > config.screenHeightDp) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.weight(1f).fillMaxHeight(), content = content)
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), content = foot)
+            }
+            return@Column
+        }
+        Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+        if (foot != null) {
+            Box(Modifier.fillMaxWidth().height(2.dp).background(DgColors.Tint))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 14.dp), content = foot)
+        }
+    }
+}
+
+/** The dark pill with the most likely next step. */
+@Composable
+fun GoButton(
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: Int? = null, description: String? = null
+) {
+    Row(
+        modifier.clip(CircleShape).background(DgColors.Text).clickable(role = Role.Button, onClick = onClick)
+            .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })
+            .heightIn(min = 48.dp).widthIn(min = 48.dp).padding(horizontal = 15.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+    ) {
+        if (icon != null) Icon(painterResource(icon), null, Modifier.size(20.dp), tint = DgColors.Background)
+        if (text.isNotEmpty()) Text(
+            text, color = DgColors.Background, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = if (description == null) Modifier else Modifier.clearAndSetSemantics { }
         )
     }
 }
 
+/** A wide button: filled with the text colour when [primary], tinted otherwise. */
 @Composable
-fun dgSwitchColors(): SwitchColors = SwitchDefaults.colors(
-    checkedTrackColor = MaterialTheme.colorScheme.primary,
-    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-    checkedBorderColor = MaterialTheme.colorScheme.primary,
-    uncheckedTrackColor = DgColors.Track,
-    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    uncheckedBorderColor = DgColors.Track
-)
+fun WideButton(
+    onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true,
+    minHeight: Dp = 56.dp, content: @Composable RowScope.() -> Unit
+) {
+    Box(
+        modifier.alpha(if (enabled) 1f else 0.4f).clip(MaterialTheme.shapes.medium)
+            .background(if (primary) DgColors.Text else DgColors.Soft)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        propagateMinConstraints = true
+    ) {
+        Inverted(primary) {
+            Row(
+                Modifier.heightIn(min = minHeight).padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+            ) {
+                ProvideTextStyle(MaterialTheme.typography.titleSmall.copy(textAlign = TextAlign.Center)) { content() }
+            }
+        }
+    }
+}
+
+/** A small tinted button inside a row or a heading. */
+@Composable
+fun MiniButton(
+    onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit
+) {
+    Row(
+        modifier.alpha(if (enabled) 1f else 0.4f).minimumInteractiveComponentSize().clip(RoundedCornerShape(14.dp)).background(DgColors.Soft)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 44.dp).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+    ) { ProvideTextStyle(MaterialTheme.typography.labelLarge) { content() } }
+}
+
+/** A choice: filled when picked. With [pick] off it is a plain button in the same shape, such as one that opens a menu. */
+@Composable
+fun Chip(
+    selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, minHeight: Dp = 46.dp, pick: Boolean = true,
+    label: @Composable () -> Unit
+) {
+    Box(
+        modifier.clip(RoundedCornerShape(14.dp)).background(if (selected) DgColors.Text else DgColors.Soft)
+            .then(
+                if (pick) Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
+                else Modifier.clickable(role = Role.Button, onClick = onClick)
+            ),
+        propagateMinConstraints = true
+    ) {
+        Inverted(selected) {
+            Box(Modifier.heightIn(min = minHeight).padding(horizontal = 13.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.Center)) { label() }
+            }
+        }
+    }
+}
+
+/** Two or three choices side by side, the same width. */
+@Composable
+fun <T> Segments(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { (v, name) ->
+            Chip(v == selected, { onPick(v) }, Modifier.weight(1f), 52.dp) { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+}
 
 fun soundTitle(ctx: Context, uri: String?, fallback: String): String {
     if (uri == null) return fallback
@@ -183,7 +366,7 @@ fun SoundField(title: String, uri: String?, emptyLabel: String, onChange: (Strin
     Column(Modifier.fillMaxWidth()) {
         Text(title, style = MaterialTheme.typography.titleSmall)
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-            OutlinedButton(
+            WideButton(
                 onClick = {
                     val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
                         putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
@@ -196,27 +379,7 @@ fun SoundField(title: String, uri: String?, emptyLabel: String, onChange: (Strin
                 },
                 modifier = Modifier.weight(1f)
             ) { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            if (uri != null) TextButton(onClick = { onChange(null) }) { Text("Reset") }
-        }
-    }
-}
-
-/** Mon..Sun toggle chips plus Select All. */
-@Composable
-fun DayChips(mask: Int, onChange: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Fmt.DAY_NAMES.forEachIndexed { i, n ->
-                val bit = 1 shl i
-                FilterChip(
-                    selected = (mask and bit) != 0,
-                    onClick = { onChange(mask xor bit) },
-                    label = { Text(n) }
-                )
-            }
-        }
-        TextButton(onClick = { onChange(if (mask == 127) 0 else 127) }) {
-            Text(if (mask == 127) "Clear all" else "Select all")
+            if (uri != null) MiniButton(onClick = { onChange(null) }, Modifier.padding(start = 8.dp)) { Text("Reset") }
         }
     }
 }
@@ -242,84 +405,97 @@ fun DateDialog(initialEpochDay: Long?, onDismiss: () -> Unit, maxEpochDay: Long?
     ) { DatePicker(state = state) }
 }
 
-/** Section heading underlined in gold, with an optional figure on the right. */
+/** Section heading, with an optional figure or small button on the right. */
 @Composable
 fun SectionTitle(text: String, trailing: String? = null, onTrailing: (() -> Unit)? = null, trailingDescription: String? = null) {
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(text, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), modifier = Modifier.weight(1f).semantics { heading() })
-            if (trailing != null) Text(
-                trailing, style = MaterialTheme.typography.titleLarge.copy(fontSize = 14.sp), color = DgColors.Muted,
-                modifier = (if (onTrailing == null) Modifier else
-                    Modifier.clickable(role = Role.Button, onClick = onTrailing).heightIn(min = 48.dp).padding(start = 20.dp, top = 16.dp))
-                    .then(if (trailingDescription == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = trailingDescription })
-            )
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+        val described = if (trailingDescription == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = trailingDescription }
+        if (trailing != null) {
+            if (onTrailing != null) MiniButton(onTrailing) { Text(trailing, described) }
+            else Text(trailing, described, style = MaterialTheme.typography.labelLarge)
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.primary)
     }
 }
 
 /** A line under whatever it is applied to. */
-fun Modifier.hairline(): Modifier = drawBehind {
-    val w = 1.dp.toPx()
-    drawLine(DgColors.Hairline, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), w)
+@Composable
+fun Modifier.hairline(): Modifier {
+    val color = DgColors.Tint
+    return drawBehind {
+        val w = 2.dp.toPx()
+        drawLine(color, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), w)
+    }
 }
 
-/** A list line: at least 56dp tall, ruled underneath, tappable when [onClick] is given. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+/** A list line: at least 58dp tall, ruled underneath, tappable when [onClick] is given, filled when [selected]. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RuledRow(
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     content: @Composable RowScope.() -> Unit
 ) {
-    Row(
-        modifier.fillMaxWidth()
-            .then(
-                when {
-                    onClick != null && onLongClick != null -> Modifier.combinedClickable(
-                        onClickLabel = onClickLabel, onClick = onClick,
-                        onLongClickLabel = onLongClickLabel, onLongClick = onLongClick
-                    )
-                    onClick != null -> Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick)
-                    else -> Modifier
-                }
-            )
-            .hairline().heightIn(min = 56.dp).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        content = content
-    )
+    val clicks = when {
+        onClick != null && onLongClick != null -> Modifier.combinedClickable(
+            onClickLabel = onClickLabel, onClick = onClick, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick
+        )
+        onClick != null -> Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick)
+        else -> Modifier
+    }
+    Inverted(selected) {
+        Row(
+            modifier.fillMaxWidth()
+                .then(
+                    if (selected) Modifier.clip(RoundedCornerShape(14.dp)).background(DgColors.Background).then(clicks).padding(horizontal = 12.dp)
+                    else clicks.hairline()
+                )
+                .heightIn(min = 58.dp).padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            content = content
+        )
+    }
 }
 
-/** A ruler of 2dp ticks, the first [fraction] of them in [color], with an optional [marker] line. */
+/** A bar that fills with [fraction]; striped once it is over the limit. [marker] is where it should be by now. */
 @Composable
-fun TickRuler(fraction: Float, color: Color, modifier: Modifier = Modifier, marker: Float? = null) {
-    Canvas(modifier.fillMaxWidth().height(10.dp)) {
-        val tick = 2.dp.toPx()
-        val count = (size.width / (tick * 3)).toInt().coerceAtLeast(2)
-        val step = (size.width - tick) / (count - 1)
-        val lit = (fraction.coerceIn(0f, 1f) * count).toInt()
-        repeat(count) { i ->
-            drawRect(if (i < lit) color else DgColors.Track, Offset(i * step, 0f), Size(tick, size.height))
-        }
+fun Meter(fraction: Float, modifier: Modifier = Modifier, marker: Float? = null) {
+    val on = DgColors.Text
+    val off = DgColors.Tint
+    val cut = DgColors.Background
+    Canvas(modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp))) {
+        drawRect(off)
+        val w = size.width * fraction.coerceIn(0f, 1f)
+        drawRect(on, size = Size(w, size.height))
+        if (fraction > 1f) stripes(off)
         if (marker != null) {
-            val pad = 2.dp.toPx()
-            val x = marker.coerceIn(0f, 1f) * (size.width - tick)
-            drawRect(DgColors.Text, Offset(x, -pad), Size(tick, size.height + pad * 2))
+            val x = size.width * marker.coerceIn(0f, 1f)
+            drawRect(if (x < w) cut else on, Offset(x - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), size.height))
         }
+    }
+}
+
+/** Diagonal lines over the whole canvas. */
+fun DrawScope.stripes(color: Color) {
+    val step = 13.dp.toPx()
+    var x = -size.height
+    while (x < size.width) {
+        drawLine(color, Offset(x, size.height), Offset(x + size.height, 0f), 3.5.dp.toPx())
+        x += step
     }
 }
 
 @Composable
 fun PrimaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(
-        onClick = onClick, enabled = enabled, shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-    ) { Text(text) }
+    WideButton(onClick, Modifier.fillMaxWidth(), primary = true, enabled = enabled) { Text(text) }
 }
 
 /** Current time, refreshed once a minute while the screen is visible. Read it only where it is shown. */
@@ -339,16 +515,37 @@ fun rememberMinute(): State<LocalDateTime> {
     return state
 }
 
-/** Switch with a haptic tick and a spoken description. */
+/** A square-cornered switch with a haptic tick and a spoken description. A null [onChange] leaves the tap to the row around it. */
 @Composable
-fun DgSwitch(checked: Boolean, label: String, onChange: (Boolean) -> Unit) {
+fun DgSwitch(checked: Boolean, label: String, onChange: ((Boolean) -> Unit)?) {
     val haptic = LocalHapticFeedback.current
-    Switch(
-        checked = checked,
-        onCheckedChange = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(it) },
-        colors = dgSwitchColors(),
-        modifier = Modifier.semantics { contentDescription = label }
-    )
+    val at by animateFloatAsState(if (checked) 1f else 0f, tween(180), label = "switch")
+    val on = DgColors.Text
+    val knob = DgColors.Background
+    Box(
+        Modifier.size(66.dp, 48.dp)
+            .then(
+                if (onChange == null) Modifier else Modifier.toggleable(
+                    checked, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Switch
+                ) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(it) }
+                    .semantics { contentDescription = label }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(62.dp, 36.dp)) {
+            val r = CornerRadius(12.dp.toPx())
+            drawRoundRect(on, cornerRadius = r, alpha = at)
+            val line = 3.dp.toPx()
+            drawRoundRect(
+                on, Offset(line / 2, line / 2), Size(size.width - line, size.height - line),
+                CornerRadius(10.5.dp.toPx()), style = Stroke(line)
+            )
+            drawRoundRect(
+                lerp(on, knob, at), Offset(8.dp.toPx() + 26.dp.toPx() * at, 8.dp.toPx()),
+                Size(20.dp.toPx(), 20.dp.toPx()), CornerRadius(6.dp.toPx())
+            )
+        }
+    }
 }
 
 /** A headed group of controls; no box. */
@@ -368,32 +565,29 @@ fun EmptyState(icon: ImageVector, title: String, hint: String, modifier: Modifie
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(icon, null, Modifier.size(32.dp), tint = DgColors.Muted)
+        Icon(icon, null, Modifier.size(36.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 
-/** M T W T F S S. Gold on a disc = the group runs that day; struck through = silenced by an exclusive day. */
+/** M T W T F S S. Filled = the group runs that day; struck through = silenced by an exclusive day. */
 @Composable
 fun DayDots(mask: Int, silenced: Int = 0, modifier: Modifier = Modifier) {
-    val warn = MaterialTheme.colorScheme.error
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Fmt.DAY_LETTERS.forEachIndexed { i, l ->
             val bit = 1 shl i
-            val runs = (mask and bit) != 0
             val muted = (silenced and bit) != 0
+            val runs = (mask and bit) != 0 && !muted
             Box(
-                Modifier
-                    .defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)
-                    .clip(CircleShape)
-                    .background(if (runs && !muted) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                    .then(if (muted) Modifier.border(1.dp, warn, CircleShape) else Modifier),
+                Modifier.defaultMinSize(28.dp, 32.dp).clip(RoundedCornerShape(9.dp))
+                    .background(if (runs) DgColors.Text else Color.Transparent)
+                    .then(if (runs) Modifier else Modifier.border(2.dp, if (muted) DgColors.Error else DgColors.Soft, RoundedCornerShape(9.dp))),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    l, style = MaterialTheme.typography.labelMedium,
-                    color = if (muted) warn else if (runs) MaterialTheme.colorScheme.onPrimaryContainer else DgColors.Muted,
+                    l, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = if (runs) DgColors.Background else if (muted) DgColors.Error else DgColors.Text,
                     textDecoration = if (muted) TextDecoration.LineThrough else null
                 )
             }
@@ -401,7 +595,7 @@ fun DayDots(mask: Int, silenced: Int = 0, modifier: Modifier = Modifier) {
     }
 }
 
-/** Standard Ledger modal bottom sheet with Fraunces title, gold hairline, and scrollable IME-aware body. */
+/** Bottom sheet in the card's colour, with a title and a scrollable body that keeps clear of the keyboard. */
 @Composable
 fun LedgerSheet(
     title: String,
@@ -412,7 +606,8 @@ fun LedgerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        containerColor = DgColors.Background,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = DgColors.Text) }
     ) {
         Column(
             Modifier
@@ -423,21 +618,13 @@ fun LedgerSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = DgColors.Text,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (trailing != null) trailing()
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.primary)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                if (trailing != null) trailing()
             }
             content()
         }
@@ -457,7 +644,7 @@ fun LedgerConfirm(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = DgColors.Background,
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = {
@@ -472,68 +659,46 @@ fun LedgerConfirm(
     )
 }
 
-/** Single horizontal row of 7 circular Mon..Sun day buttons plus an All pill. */
+/** Mon..Sun as seven toggles, and one more for all of them. */
 @Composable
 fun CompactDayRow(mask: Int, onChange: (Int) -> Unit) {
     val all = (mask and 127) == 127
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Fmt.DAY_LETTERS.forEachIndexed { i, l ->
             val bit = 1 shl i
-            val selected = (mask and bit) != 0
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(if (selected) DgColors.GoldDim else Color.Transparent)
-                    .border(1.dp, if (selected) DgColors.Gold else DgColors.Hairline, CircleShape)
-                    .clickable(role = Role.Checkbox) { onChange(mask xor bit) }
-                    .semantics { contentDescription = Fmt.DAY_FULL[i]; stateDescription = if (selected) "Selected" else "Not selected" },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    l,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) DgColors.OnGoldDim else DgColors.Muted
-                )
-            }
+            DayKey(l, Fmt.DAY_FULL[i], (mask and bit) != 0, Modifier.weight(1f)) { onChange(mask xor bit) }
         }
-        Box(
-            Modifier
-                .height(36.dp)
-                .clip(CircleShape)
-                .background(if (all) DgColors.GoldDim else Color.Transparent)
-                .border(1.dp, if (all) DgColors.Gold else DgColors.Hairline, CircleShape)
-                .clickable(role = Role.Button) { onChange(if (all) 0 else 127) }
-                .padding(horizontal = 10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "All",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (all) DgColors.OnGoldDim else DgColors.Muted
-            )
-        }
+        DayKey("All", "Every day", all, Modifier.weight(1.3f)) { onChange(if (all) 0 else 127) }
+    }
+}
+
+@Composable
+private fun DayKey(text: String, name: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) DgColors.Text else DgColors.Soft)
+            .toggleable(on, role = Role.Checkbox) { onClick() }.semantics { contentDescription = name },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text, Modifier.clearAndSetSemantics { }, color = if (on) DgColors.Background else DgColors.Text, maxLines = 1,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
+        )
     }
 }
 
 @Composable
 private fun ledgerFieldColors() = TextFieldDefaults.colors(
-    focusedContainerColor = Color.Transparent,
-    unfocusedContainerColor = Color.Transparent,
-    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-    unfocusedIndicatorColor = DgColors.Hairline,
-    focusedLabelColor = MaterialTheme.colorScheme.primary,
-    unfocusedLabelColor = DgColors.Muted,
-    cursorColor = MaterialTheme.colorScheme.primary,
-    focusedTextColor = DgColors.Text,
-    unfocusedTextColor = DgColors.Text
+    focusedContainerColor = DgColors.Tint, unfocusedContainerColor = DgColors.Tint,
+    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+    focusedLabelColor = DgColors.Text, unfocusedLabelColor = DgColors.Text,
+    focusedPlaceholderColor = DgColors.Muted, unfocusedPlaceholderColor = DgColors.Muted,
+    focusedLeadingIconColor = DgColors.Text, unfocusedLeadingIconColor = DgColors.Text,
+    cursorColor = DgColors.Text, focusedTextColor = DgColors.Text, unfocusedTextColor = DgColors.Text
 )
 
-/** Ledger-styled transparent text field with gold focus underline. */
+private val FieldShape = RoundedCornerShape(16.dp)
+
+/** Filled text field. */
 @Composable
 fun LedgerField(
     value: String,
@@ -546,14 +711,31 @@ fun LedgerField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
-        placeholder = if (placeholder.isEmpty()) null else { { Text(placeholder, color = DgColors.Muted) } },
+        placeholder = if (placeholder.isEmpty()) null else { { Text(placeholder) } },
         singleLine = singleLine,
         colors = ledgerFieldColors(),
+        shape = FieldShape,
+        textStyle = MaterialTheme.typography.titleMedium,
         modifier = Modifier.fillMaxWidth()
     )
 }
 
-/** Ledger-styled numeric text field accepting at most [digits] ASCII digits. */
+/** Search box with its own way to clear it. */
+@Composable
+fun SearchField(value: String, placeholder: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    TextField(
+        value = value, onValueChange = onChange, singleLine = true, shape = FieldShape, colors = ledgerFieldColors(),
+        textStyle = MaterialTheme.typography.titleSmall,
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(Icons.Default.Search, null) },
+        trailingIcon = if (value.isEmpty()) null else {
+            { IconButton(onClick = { onChange("") }) { Icon(Icons.Default.Close, "Clear search") } }
+        },
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = placeholder }
+    )
+}
+
+/** Numeric text field accepting at most [digits] ASCII digits. */
 @Composable
 fun LedgerNumberField(value: String, label: String, digits: Int, onChange: (String) -> Unit) {
     TextField(
@@ -563,6 +745,8 @@ fun LedgerNumberField(value: String, label: String, digits: Int, onChange: (Stri
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         colors = ledgerFieldColors(),
+        shape = FieldShape,
+        textStyle = MaterialTheme.typography.titleMedium,
         modifier = Modifier.fillMaxWidth()
     )
 }
@@ -596,24 +780,13 @@ fun ShiftGroupSheet(
     LedgerSheet(
         title = "Shift ${group.name}",
         onDismiss = onDismiss,
-        trailing = { TextButton(onClick = onDismiss) { Text("Done") } }
+        trailing = { MiniButton(onClick = onDismiss) { Text("Done") } }
     ) {
-        val modes = listOf(false to "Today only", true to "Permanently")
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            modes.forEachIndexed { i, (isPerm, label) ->
-                SegmentedButton(
-                    selected = permanent == isPerm,
-                    onClick = { permanent = isPerm },
-                    shape = SegmentedButtonDefaults.itemShape(i, modes.size),
-                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                )
-            }
-        }
+        Segments(listOf(false to "Today only", true to "Permanently"), permanent) { permanent = it }
         Text(
             if (permanent) "Permanently moves every alarm in this group and clears any today-only shift."
             else "Shifts today's alarms only. Future days stay unchanged.",
-            style = MaterialTheme.typography.bodySmall,
-            color = DgColors.Secondary
+            style = MaterialTheme.typography.bodySmall
         )
         if (hasShift) {
             val sign = if (group.shiftMinutes > 0) "+" else ""
@@ -624,13 +797,13 @@ fun ShiftGroupSheet(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = onClearToday) { Text("Clear today's shift") }
+                MiniButton(onClick = onClearToday) { Text("Clear") }
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(-60 to "−60m", -30 to "−30m", -15 to "−15m", 15 to "+15m", 30 to "+30m", 60 to "+60m").forEach { (delta, label) ->
-                FilterChip(
-                    selected = false,
+                Chip(
+                    selected = false, pick = false,
                     onClick = {
                         if (permanent) {
                             onShiftPermanent(delta)

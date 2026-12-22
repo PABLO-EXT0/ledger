@@ -2,9 +2,8 @@
 
 package com.daygroups.app.ui
 
+import android.provider.Settings
 import androidx.compose.animation.animateContentSize
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,16 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,13 +28,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.daygroups.app.R
+import com.daygroups.app.domain.Routine
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Perms
 
@@ -48,7 +43,9 @@ private val TOPICS = listOf(
     Topic(
         "How Ledger works",
         "An alarm belongs to a group (for example \"Thursday Home Early\"). Each group repeats on the weekdays you pick, " +
-            "optionally only inside a date range. The group switch turns every alarm in it on or off at once. " +
+            "optionally only inside a date range. On the Alarms card, tap a group to turn all its alarms on or off. The arrow " +
+            "opens the group. Its ⋮ menu has edit, shift, skip today, duplicate, info and delete. Hold a group to select " +
+            "several. Type an alarm time on the number keys (6 3 0). " +
             "Alarms that ring after midnight (like a 12:30 AM bedtime) use the \"Rings after midnight\" option so they " +
             "belong to the previous day's group."
     ),
@@ -66,21 +63,22 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Routine",
-        "The Routine tab lists the products due today in Morning, Shower and Night. Tick them as you go, or skip one for " +
-            "the day, and \"All done\" ticks everything still open for a time of day except optional products (Undo takes " +
-            "it back). Stock counts down from the first tick or \"Open bottle\": every scheduled use that passes is subtracted " +
+        "The Routine card lists the products due today in Morning, Shower and Night. Tick them as you go, or skip one for " +
+            "the day. \"All done\" ticks everything still open for a time of day except optional products (Undo takes " +
+            "it back). Stock counts down from the first tick or \"Open bottle\". Every scheduled use that passes is subtracted " +
             "unless skipped or paused (optional products only when ticked). You are warned 10 days before the last pack " +
-            "runs out, and each row shows the days left. Log purchases with \"Bought\", and correct the estimate with \"Adjust days\" or \"Ran out\". " +
-            "Shopping list, History and Price history are on the Routine tab. " +
+            "runs out, and then the product shows the days left. Log purchases with \"Bought\", and correct the estimate with " +
+            "\"Adjust days\" or \"Ran out\". Shopping list, History and Price history are on the Routine card. " +
             "Reminder times are in Settings. The routine day starts at 4 AM."
     ),
     Topic(
-        "Budget",
-        "Add money in and out on the Budget tab: pick the account, the type and, for spending, a category. Balances come " +
-            "from your entries. \"Categories and limits\" sets a monthly limit per category and warns you about it. " +
-            "\"Salary and bill reminders\" notifies you at 10:00 on the day of the month you set (the last day in shorter " +
-            "months). Nothing is logged until you tap \"Log it\"; there you can change the amount, or skip the month. " +
-            "Unanswered ones stay listed under Due."
+        "Money",
+        "To save an expense, open the Money card, tap \"Expense\", type the amount and tap its category. Use " +
+            "\"Add money\" for money coming in. Balances come from your entries. \"Categories and limits\" sets a monthly " +
+            "limit per category and warns you about it. \"Salary and bill reminders\" notifies you at 10:00 on the day of the " +
+            "month you set (the last day in shorter months). Nothing is logged until you tap \"Log it\", unless you set a " +
+            "reminder to post automatically. When you log one you can change the amount. You can also skip the month. " +
+            "Unanswered ones stay at the top of the Money card."
     ),
     Topic(
         "Backup",
@@ -124,6 +122,8 @@ private val TOPICS = listOf(
         "Good to know",
         "Do not force-stop the app: Android cancels its alarms until you open it again. Alarms use the alarm volume, so " +
             "check that it is not at zero. Do Not Disturb can silence alarms on some phones, so allow alarms in its settings. " +
+            "While an alarm rings, opening Ledger always shows the screen that snoozes or stops it, even if its notification " +
+            "was swiped away. Hold \"Hold to stop\" to stop it, or tap the big area to snooze. " +
             "A snoozed alarm is forgotten if the phone restarts before it rings."
     )
 )
@@ -133,20 +133,9 @@ fun HelpScreen(nav: NavController) {
     val ctx = LocalContext.current
     var expanded by remember { mutableStateOf(setOf(0)) }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("Help & reliability", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) },
-                navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        }
-    ) { pad ->
+    Page("Help & reliability", { nav.popBackStack() }) {
         Column(
-            Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column {
@@ -166,19 +155,18 @@ fun HelpScreen(nav: NavController) {
                                     t.title,
                                     Modifier.weight(1f),
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = if (isOpen) MaterialTheme.colorScheme.primary else DgColors.Text
+                                    color = if (isOpen) DgColors.Text else DgColors.Text
                                 )
                                 if (isOpen) {
-                                    Icon(painterResource(R.drawable.ic_down), null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(painterResource(R.drawable.ic_down), null)
                                 } else {
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = DgColors.Muted)
+                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
                                 }
                             }
                             if (isOpen) {
                                 Text(
                                     t.body,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = DgColors.Secondary,
                                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                                 )
                             }
@@ -195,7 +183,7 @@ fun HelpScreen(nav: NavController) {
                     ).forEach { (label, action) ->
                         RuledRow(onClick = action) {
                             Text(label, Modifier.weight(1f))
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = DgColors.Muted)
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
                         }
                     }
                 }

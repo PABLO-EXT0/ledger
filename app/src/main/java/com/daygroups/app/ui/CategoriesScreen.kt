@@ -3,8 +3,6 @@
 package com.daygroups.app.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,19 +13,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,8 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -56,27 +44,10 @@ fun CategoriesScreen(vm: BudgetViewModel, nav: NavController) {
     var removing by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("Categories and limits", modifier = Modifier.semantics { heading() }) },
-                navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { adding = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = CircleShape
-            ) { Icon(painterResource(R.drawable.ic_add), "Add category") }
-        }
-    ) { pad ->
-        val d = data ?: return@Scaffold
+    Page("Categories and limits", { nav.popBackStack() }, actions = {
+        GoButton("Add", { adding = true }, icon = R.drawable.ic_add, description = "Add category")
+    }) {
+        val d = data ?: return@Page
         val month = YearMonth.from(LocalDate.now())
         val totalSpent = remember(d.entries, month) { Budget.spent(d.entries, month) }
         val byCategory = remember(d.entries, month) { Budget.byCategory(d.entries, month) }
@@ -85,8 +56,8 @@ fun CategoriesScreen(vm: BudgetViewModel, nav: NavController) {
         val categories = remember(d.categories) { d.categories.filter { it.name != Budget.TOTAL } }
 
         LazyColumn(
-            Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 104.dp)
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 28.dp)
         ) {
             item { SectionTitle("Overall") }
             item { LimitRow("All spending", total, totalSpent) { editing = total } }
@@ -104,8 +75,8 @@ fun CategoriesScreen(vm: BudgetViewModel, nav: NavController) {
             onDismiss = { editing = null },
             trailing = if (c.name != Budget.TOTAL) {
                 {
-                    TextButton(onClick = { editing = null; removing = c.name }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                    MiniButton(onClick = { editing = null; removing = c.name }) {
+                        Text("Delete", color = DgColors.Error)
                     }
                 }
             } else null
@@ -159,11 +130,6 @@ fun CategoriesScreen(vm: BudgetViewModel, nav: NavController) {
 
 @Composable
 private fun LimitRow(name: String, c: CategoryEntity, spent: Long, onClick: () -> Unit) {
-    val color = when (Budget.level(spent, c.monthLimit)) {
-        2 -> DgColors.Error
-        1 -> DgColors.Warn
-        else -> MaterialTheme.colorScheme.primary
-    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -178,15 +144,19 @@ private fun LimitRow(name: String, c: CategoryEntity, spent: Long, onClick: () -
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(name, Modifier.weight(1f))
+            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text(
                 if (c.monthLimit > 0) "${Fmt.money(spent)} of ${Fmt.money(c.monthLimit.toLong())}"
                 else "${Fmt.money(spent)} spent",
-                color = if (c.monthLimit > 0 && (color == DgColors.Error || color == DgColors.Warn)) color else DgColors.Secondary
+                color = when (Budget.level(spent, c.monthLimit)) {
+                    2 -> DgColors.Error
+                    1 -> DgColors.Warn
+                    else -> DgColors.Text
+                }
             )
         }
         if (c.monthLimit > 0) {
-            TickRuler(spent.toFloat() / c.monthLimit, color)
+            Meter(spent.toFloat() / c.monthLimit)
         }
     }
 }

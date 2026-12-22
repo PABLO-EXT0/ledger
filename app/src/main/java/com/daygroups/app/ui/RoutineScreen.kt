@@ -2,8 +2,11 @@
 
 package com.daygroups.app.ui
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import android.graphics.BitmapFactory
-import androidx.compose.ui.semantics.heading
+import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,18 +14,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
@@ -31,18 +39,10 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -65,22 +64,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.R
 import com.daygroups.app.Repo
-import com.daygroups.app.domain.ProductSort
-import com.daygroups.app.domain.StatusFilter
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.TextButton
 import com.daygroups.app.RoutineRepo
 import com.daygroups.app.data.LOG_COUNTED
 import com.daygroups.app.data.LOG_DONE
@@ -89,8 +81,12 @@ import com.daygroups.app.data.ProductEntity
 import com.daygroups.app.data.ST_ACTIVE
 import com.daygroups.app.data.ST_PAUSED
 import com.daygroups.app.data.ST_RETIRED
+import com.daygroups.app.domain.ProductSort
 import com.daygroups.app.domain.Routine
+import com.daygroups.app.domain.StatusFilter
+import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.ui.theme.Inverted
 import com.daygroups.app.util.Fmt
 import com.daygroups.app.util.Search
 import java.time.LocalDate
@@ -98,9 +94,42 @@ import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Today's progress and what comes next, for the closed card. */
 @Composable
-fun RoutineScreen(vm: RoutineViewModel, nav: NavController) {
+fun routineFace(vm: RoutineViewModel): Face {
     val data by vm.data.collectAsStateWithLifecycle()
+    val now by rememberMinute()
+    val d = data ?: return Face("", "", "")
+    val (done, due) = Routine.progress(d.products, d.logs, Routine.routineDay(now))
+    val next = Routine.nextUp(d.products, d.logs, now)
+    return Face(
+        "$done/$due", "",
+        when {
+            next != null -> "${next.first.name}, next up"
+            d.products.isEmpty() -> "Nothing in your routine yet"
+            due == 0 -> "Nothing due today"
+            else -> "All done today"
+        }
+    )
+}
+
+@Composable
+fun RoutineAction(vm: RoutineViewModel) {
+    val data by vm.data.collectAsStateWithLifecycle()
+    val now by rememberMinute()
+    val undo = LocalUndo.current
+    val (p, slot) = data?.let { Routine.nextUp(it.products, it.logs, now) } ?: return
+    val day = Routine.routineDay(now).toEpochDay()
+    GoButton("Done", {
+        vm.setLog(p.id, slot, LOG_DONE)
+        undo.offer("${p.name} ticked", { vm.restoreLog(day, p.id, slot, null) })
+    }, icon = R.drawable.ic_tick, description = "Tick ${p.name}")
+}
+
+@Composable
+fun RoutinePage(vm: RoutineViewModel, nav: NavController, onClose: () -> Unit) {
+    val data by vm.data.collectAsStateWithLifecycle()
+    val days by vm.days.collectAsStateWithLifecycle()
     val now by rememberMinute()
     val today = Routine.routineDay(now)
     var week by rememberSaveable { mutableStateOf(false) }
@@ -113,43 +142,17 @@ fun RoutineScreen(vm: RoutineViewModel, nav: NavController) {
     var query by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(Unit) { requestNotif() }
-    LaunchedEffect(today) { vm.settle() }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.settle() }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(undo.state) },
-        topBar = {
-            TopAppBar(
-                title = { Text("Routine", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() }) },
-                actions = {
-                    IconButton(onClick = {
-                        searching = !searching
-                        if (!searching) query = ""
-                    }) {
-                        Icon(
-                            Icons.Default.Search,
-                            contentDescription = if (searching) "Close product search" else "Search products",
-                            tint = if (searching) MaterialTheme.colorScheme.primary else DgColors.Secondary
-                        )
-                    }
-                    IconButton(onClick = { nav.navigate("settings") }) {
-                        Icon(painterResource(R.drawable.ic_settings), "Settings", tint = DgColors.Secondary)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { nav.navigate("product/0") },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = CircleShape
-            ) { Icon(painterResource(R.drawable.ic_add), "Add product") }
+    Page(
+        Area.ROUTINE.title, onClose, closeLabel = "Show all four cards", closeIcon = Icons.Default.Close,
+        actions = {
+            IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                Icon(Icons.Default.Search, if (searching) "Close product search" else "Search products")
+            }
+            IconButton(onClick = { nav.navigate("settings") }) { Icon(painterResource(R.drawable.ic_settings), "Settings") }
         }
-    ) { pad ->
-        val d = data ?: return@Scaffold
+    ) {
+        val d = data ?: return@Page
         val effective = remember(d, today) { d.effective(today) }
         val states = remember(d, today) { d.logsOn(today).associate { (it.productId to it.slot) to it.state } }
         val low = effective.filter(Routine::isLow)
@@ -162,108 +165,99 @@ fun RoutineScreen(vm: RoutineViewModel, nav: NavController) {
             Routine.listed(effective, sort, picked, status).filter { Search.product(it, query) }
         }
 
-        Column(Modifier.fillMaxSize().padding(pad)) {
-        if (searching) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    LedgerField(query, "Search products", { query = it }, placeholder = "Name or category")
-                }
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Default.Close, "Clear product search", tint = DgColors.Secondary)
-                    }
-                }
-            }
-        }
+        if (searching) SearchField(query, "Product name or category", { query = it }, Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 104.dp)
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp)
         ) {
-            if (low.isNotEmpty()) item {
-                Column {
-                    low.forEach { p ->
-                        RuledRow(onClick = { open(p.id) }, onClickLabel = "Open product") {
-                            Icon(Icons.Default.Warning, null, tint = DgColors.Warn, modifier = Modifier.size(20.dp))
-                            Text("${p.name}: ${daysText(Routine.daysLeft(p)!!)} left", color = DgColors.Warn)
+            if (query.isBlank()) {
+                item(key = "figure") {
+                    val streak = days?.let { Routine.streak(it, today, due, done) } ?: 0
+                    Column(Modifier.clearAndSetSemantics { contentDescription = "Done today: $done of $due. Streak: ${daysText(streak)}" }) {
+                        Fig("$done/$due", Modifier.fillMaxWidth(), size = 176.dp)
+                        Say(
+                            (if (due == 0) "Nothing due today" else if (done >= due) "Done for today" else "${due - done} to go") +
+                                if (streak > 0) "\n$streak day streak" else ""
+                        )
+                    }
+                }
+                if (low.isNotEmpty()) item(key = "low") {
+                    Column(Modifier.padding(bottom = 8.dp)) {
+                        low.forEach { p ->
+                            RuledRow(onClick = { open(p.id) }, onClickLabel = "Open product") {
+                                Icon(Icons.Default.Warning, null, tint = DgColors.Error, modifier = Modifier.size(20.dp))
+                                Text(
+                                    "${p.name}: ${daysText(Routine.daysLeft(p)!!)} left", color = DgColors.Error,
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
                         }
                     }
                 }
-            }
-            item {
-                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DoneFigure(done, due)
-                    TickRuler(if (due == 0) 0f else done.toFloat() / due, MaterialTheme.colorScheme.primary)
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        listOf(false to "Today", true to "Week").forEachIndexed { i, (v, label) ->
-                            SegmentedButton(
-                                selected = week == v, onClick = { week = v },
-                                shape = SegmentedButtonDefaults.itemShape(i, 2), label = { Text(label) }
-                            )
-                        }
-                    }
-                }
-            }
-            if (week) {
-                items(7) { i -> WeekDay(i, d.products) }
-            } else {
-                Fmt.SLOT_NAMES.forEachIndexed { slot, name ->
+                item(key = "view") { Segments(listOf(false to "Today", true to "Week"), week) { week = it } }
+                if (week) items(7, key = { "week$it" }) { i -> WeekDay(i, d.products) }
+                else Fmt.SLOT_NAMES.forEachIndexed { slot, name ->
                     val rows = d.products.filter { Routine.isDue(it, slot, today) }
-                    if (rows.isNotEmpty()) item {
-                        val (slotDone, slotDue) = Routine.progress(d.products, d.logs, today, slot)
-                        Column {
-                            SectionTitle(name, if (slotDue == 0) null else "$slotDone of $slotDue")
-                            rows.forEach { p ->
+                    if (rows.isEmpty()) return@forEachIndexed
+                    val open0 = Routine.pending(d.products, d.logs, slot, today).isNotEmpty()
+                    item(key = "slot$slot") {
+                        val day = today.toEpochDay()
+                        SectionTitle(
+                            name, if (open0) "All done" else null, trailingDescription = "All done, $name",
+                            onTrailing = if (open0) {
+                                { vm.allDone(slot, day) { ids -> undo.offer("$name marked done", { vm.undoAllDone(slot, day, ids) }) } }
+                            } else null
+                        )
+                    }
+                    items(rows.chunked(2), key = { pair -> "slot$slot:${pair[0].id}" }) { pair ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 7.dp).height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            pair.forEach { p ->
                                 val before = states[p.id to slot]
                                 val eff = effective.first { it.id == p.id }
-                                CheckRow(
-                                    p = eff,
-                                    slot = name,
-                                    state = before,
+                                ProductTile(
+                                    eff, name, before, Modifier.weight(1f).fillMaxHeight(),
                                     onOpen = { open(p.id) },
                                     onTimer = {
                                         requestNotif()
                                         val timerId = Repo.startTimer(eff.timerSeconds, eff.name)
                                         undo.offer("${eff.name} timer started", { Repo.cancelTimer(timerId) })
                                     }
-                                ) { now ->
-                                    vm.setLog(p.id, slot, now)
-                                    if (now != null) undo.offer(
-                                        "${p.name} ${if (now == LOG_SKIP) "skipped" else "ticked"}",
+                                ) { state ->
+                                    vm.setLog(p.id, slot, state)
+                                    if (state != null) undo.offer(
+                                        "${p.name} ${if (state == LOG_SKIP) "skipped" else "ticked"}",
                                         { vm.restoreLog(today.toEpochDay(), p.id, slot, before) }
                                     )
                                 }
                             }
-                            if (Routine.pending(d.products, d.logs, slot, today).isNotEmpty()) {
-                                TextButton(
-                                    onClick = {
-                                        val day = today.toEpochDay()
-                                        vm.allDone(slot, day) { ids -> undo.offer("$name marked done", { vm.undoAllDone(slot, day, ids) }) }
-                                    },
-                                    modifier = Modifier.align(Alignment.End).semantics { contentDescription = "All done, $name" }
-                                ) { Text("All done") }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                item(key = "more") {
+                    Column {
+                        SectionTitle("More")
+                        listOf("shopping" to "Shopping list", "history" to "History", "prices" to "Price history").forEach { (to, label) ->
+                            RuledRow(onClick = { nav.navigate(to) }) {
+                                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                if (to == "shopping") Text("${Routine.needToBuy(effective).size}", style = MaterialTheme.typography.titleMedium)
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
                             }
                         }
                     }
                 }
+                item(key = "money") { MoneyBlock(effective, d, today) }
             }
-            item { MoneyBlock(effective, d, today) }
-            item {
-                Column(Modifier.padding(top = 12.dp)) {
-                    listOf("shopping" to "Shopping list", "history" to "History", "prices" to "Price history").forEach { (to, label) ->
-                        RuledRow(onClick = { nav.navigate(to) }) {
-                            Text(label, Modifier.weight(1f))
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = DgColors.Muted)
-                        }
-                    }
-                }
-            }
-            if (effective.isEmpty()) {
-                item { EmptyState(Icons.Default.CheckCircle, "No products yet", "Add what you use to build your routine.") }
+            if (effective.isEmpty()) item(key = "empty") {
+                EmptyState(Icons.Default.CheckCircle, "No products yet", "Add what you use to build your routine.")
             } else {
-                item {
+                item(key = "all") {
                     Column {
                         SectionTitle("All products", if (listed.size == effective.size) "${effective.size}" else "${listed.size} of ${effective.size}")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Menu("Sort", ProductSort.entries, sort, { it.label }) { sort = it; Repo.productSort = it.name }
                             Menu("Category", listOf<String?>(null) + categories, picked, { it ?: "All" }, active = picked != null) {
                                 category = it; Repo.productCategory = it
@@ -274,39 +268,25 @@ fun RoutineScreen(vm: RoutineViewModel, nav: NavController) {
                         }
                     }
                 }
-                if (listed.isEmpty()) item {
+                if (listed.isEmpty()) item(key = "none") {
                     Text(
                         if (query.isNotBlank()) "No products match \"${query.trim()}\"." else "No products match these filters.",
-                        color = DgColors.Secondary
+                        Modifier.padding(vertical = 12.dp)
                     )
                 }
                 items(listed, key = { it.id }) { p -> ProductRow(p) { open(p.id) } }
             }
-        }
-        }
-    }
-}
-
-/** How much of today's routine is done, as the screen's large figure. */
-@Composable
-private fun DoneFigure(done: Int, due: Int) {
-    if (due == 0) {
-        Text("Nothing due today", style = MaterialTheme.typography.headlineSmall)
-        return
-    }
-    Column(Modifier.clearAndSetSemantics { contentDescription = "Done today: $done of $due" }) {
-        Text("Done today", style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary)
-        Row {
-            Text(
-                "$done", style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.alignByBaseline()
-            )
-            Text(" / $due", style = MaterialTheme.typography.headlineMedium, color = DgColors.Muted, modifier = Modifier.alignByBaseline())
+            item(key = "new") {
+                WideButton({ nav.navigate("product/0") }, Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                    Icon(painterResource(R.drawable.ic_add), null, Modifier.size(20.dp))
+                    Text("New product")
+                }
+            }
         }
     }
 }
 
-/** A "Label: value ▾" Ledger filter chip that opens its choices. */
+/** A "Label: value ▾" chip that opens its choices. */
 @Composable
 private fun <T> Menu(
     label: String, options: List<T>, selected: T, name: (T) -> String,
@@ -314,16 +294,13 @@ private fun <T> Menu(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        FilterChip(
-            selected = active,
-            onClick = { open = true },
-            label = { Text("$label: ${name(selected)} ▾", maxLines = 1) }
-        )
+        Chip(active, { open = true }, pick = false) { Text("$label: ${name(selected)} ▾", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { o ->
                 DropdownMenuItem(
-                    text = { Text(name(o), color = if (o == selected) MaterialTheme.colorScheme.primary else DgColors.Text) },
-                    onClick = { open = false; onPick(o) }
+                    text = { Text(name(o), style = if (o == selected) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyLarge) },
+                    onClick = { open = false; onPick(o) },
+                    trailingIcon = if (o == selected) { { Icon(painterResource(R.drawable.ic_tick), "Selected", Modifier.size(18.dp)) } } else null
                 )
             }
         }
@@ -332,116 +309,113 @@ private fun <T> Menu(
 
 fun daysText(days: Int) = "$days day${if (days == 1) "" else "s"}"
 
+/** One step of the routine: tapping it anywhere ticks it, and it fills. */
 @Composable
-private fun CheckRow(
-    p: ProductEntity, slot: String, state: Int?,
+private fun ProductTile(
+    p: ProductEntity, slot: String, state: Int?, modifier: Modifier,
     onOpen: () -> Unit, onTimer: () -> Unit, onSet: (Int?) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
     val skipped = state == LOG_SKIP
-    val ticked = state == LOG_DONE || state == LOG_COUNTED
-    RuledRow {
-        TickBox(ticked, "${p.name}, $slot") { onSet(if (it) LOG_DONE else null) }
-        Thumbnail(p.picture, 40.dp)
-        Column(Modifier.weight(1f).clickable(onClickLabel = "Open product", onClick = onOpen)) {
-            Text(
-                p.name, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
-                color = if (ticked || skipped) DgColors.Muted else DgColors.Text,
-                textDecoration = if (ticked || skipped) TextDecoration.LineThrough else null
-            )
-            if (p.instructions.isNotBlank()) {
-                Text(p.instructions, style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary)
+    val done = state == LOG_DONE || state == LOG_COUNTED
+    Inverted(done) {
+        Column(
+            modifier.heightIn(min = 132.dp).clip(MaterialTheme.shapes.large)
+                .then(
+                    if (skipped) Modifier.border(3.dp, DgColors.Tint, MaterialTheme.shapes.large)
+                    else Modifier.background(if (done) DgColors.Background else DgColors.Tint)
+                )
+                .toggleable(done, role = Role.Checkbox) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSet(if (it) LOG_DONE else null)
+                }
+                .semantics {
+                    contentDescription = listOf(p.name, slot, p.instructions).filter { it.isNotBlank() }.joinToString(", ")
+                    if (skipped) stateDescription = "Skipped today"
+                }
+        ) {
+            Row(Modifier.padding(start = 14.dp, end = 10.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    p.name, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold)
+                )
+                Thumbnail(p.picture, 36.dp)
             }
-            if (skipped) Text("Skipped today", style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary)
-            StockPill(p)
-            if (p.optional) Pill("Optional", DgColors.Raised, DgColors.Secondary)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (p.timerSeconds > 0) {
-                val label = if (p.timerSeconds % 60 == 0) "${p.timerSeconds / 60}m" else "${p.timerSeconds}s"
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = "Start $label timer for ${p.name}") { onTimer() }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "▶ $label",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1
-                    )
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 10.dp, top = 4.dp)) {
+                val small = MaterialTheme.typography.bodySmall
+                val left = Routine.daysLeft(p)
+                when {
+                    skipped -> Text("Skipped today", style = small)
+                    done -> Text("Done", style = small)
+                    else -> {
+                        if (p.instructions.isNotBlank()) Text(p.instructions, style = small, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        if (p.optional) Text("Optional", style = small)
+                        if (Routine.isLow(p) && left != null) Text("${daysText(left)} left", style = small.copy(fontWeight = FontWeight.Bold), color = DgColors.Error)
+                    }
                 }
             }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More for ${p.name}", tint = DgColors.Muted) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(if (skipped) "Undo skip" else "Skip today") },
-                        onClick = { menu = false; onSet(if (skipped) null else LOG_SKIP) }
-                    )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End
+            ) {
+                if (p.timerSeconds > 0 && !done && !skipped) {
+                    val label = if (p.timerSeconds % 60 == 0) "${p.timerSeconds / 60} min" else "${p.timerSeconds} s"
+                    TileButton("▶ $label", "Start $label timer for ${p.name}", onTimer)
+                }
+                if (skipped) TileButton("Undo", "Undo skip of ${p.name}") { onSet(null) }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More for ${p.name}") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (!skipped) DropdownMenuItem(text = { Text("Skip today") }, onClick = { menu = false; onSet(LOG_SKIP) })
+                        DropdownMenuItem(text = { Text("Open product") }, onClick = { menu = false; onOpen() })
+                    }
                 }
             }
         }
     }
 }
 
-/** A 24dp box that fills gold when ticked, inside a 48dp touch target. */
 @Composable
-private fun TickBox(checked: Boolean, label: String, onChange: (Boolean) -> Unit) {
-    val haptic = LocalHapticFeedback.current
-    val gold = MaterialTheme.colorScheme.primary
+private fun TileButton(text: String, description: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(48.dp)
-            .toggleable(checked, role = Role.Checkbox) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(it) }
-            .semantics { contentDescription = label },
+        Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }.heightIn(min = 48.dp).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
-    ) {
-        Box(
-            Modifier.size(24.dp).clip(MaterialTheme.shapes.small)
-                .background(if (checked) gold else Color.Transparent)
-                .border(1.5.dp, if (checked) gold else DgColors.Muted, MaterialTheme.shapes.small),
-            contentAlignment = Alignment.Center
-        ) {
-            if (checked) Icon(painterResource(R.drawable.ic_tick), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
-        }
-    }
+    ) { Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
 }
 
 @Composable
 private fun WeekDay(index: Int, products: List<ProductEntity>) {
-    SettingsSection(Fmt.DAY_FULL[index]) {
+    Column {
+        SectionTitle(Fmt.DAY_FULL[index])
         var any = false
         Fmt.SLOT_NAMES.forEachIndexed { slot, name ->
             val names = products.filter { it.status == ST_ACTIVE && it.daysFor(slot) and (1 shl index) != 0 }
             if (names.isNotEmpty()) {
                 any = true
-                Column {
-                    Text(name, style = MaterialTheme.typography.titleSmall)
-                    names.forEach {
-                        Text(it.name + if (it.optional) " (optional)" else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                Row(Modifier.padding(vertical = 3.dp)) {
+                    Text(name, Modifier.width(92.dp), style = MaterialTheme.typography.titleSmall)
+                    Text(names.joinToString(", ") { it.name + if (it.optional) " (optional)" else "" }, Modifier.weight(1f))
                 }
             }
         }
-        if (!any) Text("Nothing scheduled", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!any) Text("Nothing scheduled")
     }
 }
 
 @Composable
 private fun MoneyBlock(effective: List<ProductEntity>, d: RoutineData, today: LocalDate) {
     Column {
-        SectionTitle("Money")
+        SectionTitle("What it costs")
         listOf(
-            "Need to buy (next 30 days)" to Routine.needToBuy(effective).sumOf { it.price },
+            "To buy in the next 30 days" to Routine.needToBuy(effective).sumOf { it.price },
             "Spent this month" to Routine.spentIn(d.purchases, d.products, YearMonth.from(today)),
             "Average per month" to Routine.monthlyAverage(effective)
         ).forEach { (label, amount) ->
             RuledRow {
-                Text(label, Modifier.weight(1f), color = DgColors.Secondary)
-                Text(Fmt.cur(amount), style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp))
+                Text(label, Modifier.weight(1f))
+                Text(Fmt.cur(amount), style = MaterialTheme.typography.titleMedium)
             }
         }
     }
@@ -450,11 +424,11 @@ private fun MoneyBlock(effective: List<ProductEntity>, d: RoutineData, today: Lo
 @Composable
 private fun ProductRow(p: ProductEntity, onOpen: () -> Unit) {
     RuledRow(onClick = onOpen, onClickLabel = "Open product") {
-        Thumbnail(p.picture, 40.dp)
+        Thumbnail(p.picture, 44.dp)
         Column(Modifier.weight(1f)) {
-            Text(p.name, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
-            val sub = listOf(p.category, Fmt.cur(p.price)).filter { it.isNotBlank() }.joinToString(" · ")
-            Text(sub, style = MaterialTheme.typography.bodySmall, color = DgColors.Muted)
+            Text(p.name, style = MaterialTheme.typography.titleMedium)
+            val sub = listOf(p.category, Fmt.cur(p.price)).filter { it.isNotBlank() }.joinToString(", ")
+            Text(sub, style = MaterialTheme.typography.bodySmall)
         }
         StockPill(p)
     }
@@ -472,7 +446,7 @@ fun StockPill(p: ProductEntity) {
         else -> "${daysText(days)} left" to when {
             p.restock && days <= 7 -> DgColors.Error
             p.restock && days <= 10 -> DgColors.Warn
-            else -> DgColors.Muted
+            else -> DgColors.Text
         }
     }
     Text(text, color = color, style = MaterialTheme.typography.labelMedium)

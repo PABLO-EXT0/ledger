@@ -2,41 +2,37 @@
 
 package com.daygroups.app.ui
 
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
-import androidx.compose.ui.semantics.heading
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,9 +45,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,8 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.daygroups.app.R
 import com.daygroups.app.data.ACC_CASH
-import com.daygroups.app.data.AccountEntity
 import com.daygroups.app.data.EntryEntity
 import com.daygroups.app.data.TX_ADD
 import com.daygroups.app.data.TX_CORRECT
@@ -73,22 +69,21 @@ import com.daygroups.app.data.TX_WITHDRAW
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Money
 import com.daygroups.app.ui.theme.DgColors
-import com.daygroups.app.ui.theme.Serif
 import com.daygroups.app.util.Fmt
 import java.time.LocalDate
 import kotlin.math.abs
 
 private enum class AccountPickerTarget { PRIMARY, TRANSFER_TO }
 
-/** Add (id 0) or edit one budget entry; a new one opens on the number pad as an expense. */
+/** Add (id 0) or edit one budget entry; a new one opens on the number pad as an expense, or as money in when [income]. */
 @Composable
-fun EntryScreen(vm: BudgetViewModel, nav: NavController, entryId: Long) {
+fun EntryScreen(vm: BudgetViewModel, nav: NavController, entryId: Long, income: Boolean = false) {
     val data by vm.data.collectAsStateWithLifecycle()
-    data?.let { EntryForm(vm, nav, entryId, it) }
+    data?.let { EntryForm(vm, nav, entryId, income, it) }
 }
 
 @Composable
-private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, d: BudgetData) {
+private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, income: Boolean, d: BudgetData) {
     // Read once: after a delete the row is gone while this screen is still animating out.
     val existing = remember { d.entries.firstOrNull { it.id == entryId } }
     if (entryId != 0L && existing == null) {
@@ -112,20 +107,16 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, d:
     }
 
     var account by rememberSaveable { mutableIntStateOf(defaultAccount) }
-    var type by rememberSaveable { mutableIntStateOf(existing?.type ?: TX_PAY) }
+    var type by rememberSaveable { mutableIntStateOf(existing?.type ?: if (income) TX_ADD else TX_PAY) }
     var incomeTag by rememberSaveable {
         mutableStateOf(
             when (existing?.type) {
                 TX_SALARY -> "Salary"
                 TX_ADD -> existing.category.takeIf { it in Budget.INCOME_TAGS } ?: "Other"
-                else -> Budget.INCOME_TAGS.first()
+                else -> "Other"
             }
         )
     }
-    var moreOpen by rememberSaveable {
-        mutableStateOf(existing?.type in listOf(TX_INVEST, TX_WITHDRAW, TX_CORRECT))
-    }
-
     // For Correct balance the figure is what the account really holds, not the difference.
     val start = remember {
         when {
@@ -144,6 +135,7 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, d:
     var note by rememberSaveable { mutableStateOf(existing?.note.orEmpty()) }
     var pickingDate by remember { mutableStateOf(false) }
     var pickingAccount by remember { mutableStateOf<AccountPickerTarget?>(null) }
+    var prefilled by rememberSaveable { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
 
     val undo = LocalUndo.current
@@ -164,7 +156,6 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, d:
         }
         account = newAccount
         type = t
-        if (t !in listOf(TX_INVEST, TX_WITHDRAW, TX_CORRECT)) moreOpen = false
     }
 
     val evaluated = if (correcting) {
@@ -174,161 +165,58 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, d:
     }
     val valid = evaluated != null && (correcting || evaluated > 0L) && (type != TX_TRANSFER || to != -1)
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text(if (existing == null) "New entry" else "Edit entry", modifier = Modifier.semantics { heading() }) },
-                navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                },
-                actions = {
-                    if (existing == null && last != null) {
-                        TextButton(onClick = {
-                            val targetAcc = if (activeAccounts.any { it.id == last.account }) last.account else account
-                            choose(targetAcc, TX_PAY)
-                            expr = last.amount.toString()
-                            category = last.category
-                            note = last.note
-                        }) { Text("Repeat last") }
-                    }
-                    if (existing != null) {
-                        TextButton(onClick = {
-                            if (!done) {
-                                done = true
-                                vm.delete(existing.id) { gone -> undo.offer("Entry deleted", { vm.restore(gone) }) }
-                                nav.popBackStack()
-                            }
-                        }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+    fun save(tag: String) {
+        if (done || !valid) return
+        done = true
+        val newType = if (type == TX_ADD || type == TX_SALARY) (if (tag == "Salary") TX_SALARY else TX_ADD) else type
+        vm.save(
+            EntryEntity(
+                id = existing?.id ?: 0L, day = day, account = account, type = newType,
+                amount = if (correcting) Budget.correction(
+                    d.entries, account, if (negative) -evaluated!! else evaluated!!, existing?.id ?: 0L, allAccounts
+                ) else evaluated!!.toInt(),
+                toAccount = if (type == TX_TRANSFER) to else -1,
+                category = if (newType == TX_PAY || newType == TX_ADD) tag else "",
+                note = note.trim()
             )
+        )
+        nav.popBackStack()
+    }
+
+    val tags = when (type) {
+        TX_PAY -> Budget.categoryOrder(names, d.entries).let { list ->
+            // An entry without a category, or with one that was deleted since, can be saved as it was.
+            if (category in list || (category.isEmpty() && (list.isEmpty() || (existing == null && !prefilled)))) list else list + category
         }
-    ) { pad ->
-        val typing = WindowInsets.isImeVisible
-        Column(
-            Modifier.fillMaxSize().padding(pad).imePadding().padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            DirectionBar(
-                type = type,
-                moreOpen = moreOpen,
-                canMove = others.isNotEmpty(),
-                tracksInvest = accEntity?.tracksInvest ?: false,
-                onSpend = { choose(account, TX_PAY) },
-                onAdd = { choose(account, if (incomeTag == "Salary") TX_SALARY else TX_ADD) },
-                onMove = { if (others.isNotEmpty()) choose(account, TX_TRANSFER) },
-                onToggleMore = { moreOpen = !moreOpen },
-                onPickMore = { t -> choose(account, t); moreOpen = true }
-            )
+        TX_ADD, TX_SALARY -> Budget.INCOME_TAGS
+        else -> emptyList()
+    }
+    // What this entry was saved as, or what the picked quick expense would be.
+    val was = when {
+        type == TX_PAY -> if (existing != null || prefilled) category else null
+        existing != null && existing.type == type -> incomeTag
+        else -> null
+    }
 
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                HeroAmount(
-                    expr = expr,
-                    type = type,
-                    negative = negative,
-                    accountName = Budget.accountName(account, allAccounts)
-                )
-
-                if (existing == null && type == TX_PAY && frequent.isNotEmpty()) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        frequent.forEach { q ->
-                            val label = q.note.ifBlank { q.category }.ifBlank { "Pay" }
-                            QuickChip("${label} · ${Fmt.money(q.amount.toLong())}") {
-                                val targetAcc = if (activeAccounts.any { it.id == q.account }) q.account else account
-                                choose(targetAcc, TX_PAY)
-                                expr = q.amount.toString()
-                                category = q.category
-                                note = q.note
-                            }
-                        }
-                    }
+    Page(
+        if (existing == null) "New entry" else "Edit entry", { nav.popBackStack() },
+        closeIcon = Icons.Default.Close, closeLabel = "Close",
+        actions = {
+            if (existing != null) MiniButton(onClick = {
+                if (!done) {
+                    done = true
+                    vm.delete(existing.id) { gone -> undo.offer("Entry deleted", { vm.restore(gone) }) }
+                    nav.popBackStack()
                 }
-
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(DgColors.Sheet)
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (type == TX_TRANSFER) {
-                            MetaPill(
-                                "${Budget.accountName(account, allAccounts)} ▾",
-                                Modifier.weight(1f)
-                            ) { pickingAccount = AccountPickerTarget.PRIMARY }
-                            Text("→", color = DgColors.Gold, style = MaterialTheme.typography.titleMedium)
-                            MetaPill(
-                                "${if (to >= 0) Budget.accountName(to, allAccounts) else "Account"} ▾",
-                                Modifier.weight(1f)
-                            ) { pickingAccount = AccountPickerTarget.TRANSFER_TO }
-                        } else {
-                            MetaPill(
-                                "${Budget.accountName(account, allAccounts)} ▾",
-                                Modifier.weight(1f)
-                            ) { pickingAccount = AccountPickerTarget.PRIMARY }
-                        }
-                        MetaPill(
-                            when (day) {
-                                today -> "Today ▾"
-                                today - 1 -> "Yesterday ▾"
-                                else -> "${Fmt.date(day)} ▾"
-                            }
-                        ) { pickingDate = true }
-                    }
-
-                    if (type == TX_PAY) {
-                        val ordered = remember(names, d.entries) { Budget.categoryOrder(names, d.entries) }
-                        val allCats = if (category.isEmpty() || category in ordered) ordered else ordered + category
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            allCats.forEach { cat ->
-                                LedgerTagChip(cat, selected = cat == category) { category = cat }
-                            }
-                        }
-                    } else if (type == TX_ADD || type == TX_SALARY) {
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Budget.INCOME_TAGS.forEach { tag ->
-                                val selected = (type == TX_SALARY && tag == "Salary") || (type == TX_ADD && incomeTag == tag)
-                                LedgerTagChip(tag, selected = selected, accent = DgColors.Sage, accentDim = DgColors.SageDim) {
-                                    incomeTag = tag
-                                    type = if (tag == "Salary") TX_SALARY else TX_ADD
-                                }
-                            }
-                        }
-                    }
-
-                    LedgerField(note, "Note (optional)", { note = it.take(80) })
-                }
-            }
-
-            if (!typing) {
+            }) { Text("Delete", color = DgColors.Error) }
+        },
+        foot = {
+            if (!WindowInsets.isImeVisible) {
                 NumberPad(
                     corner = if (correcting) "−" else "+",
                     onCorner = {
-                        if (correcting) {
-                            negative = !negative
-                        } else if (expr.isNotEmpty() && !expr.endsWith('+') && expr.length < 24) {
-                            expr += "+"
-                        }
+                        if (correcting) negative = !negative
+                        else if (expr.isNotEmpty() && !expr.endsWith('+') && expr.length < 24) expr += "+"
                     },
                     onDigit = { c ->
                         val lastSeg = expr.substringAfterLast('+')
@@ -339,44 +227,58 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, d:
                             lastSeg.length < 9 -> expr += c
                         }
                     },
-                    onErase = { expr = expr.dropLast(1) },
-                    ruled = true
+                    onErase = { expr = expr.dropLast(1) }
                 )
+                Spacer(Modifier.height(8.dp))
             }
+            if (tags.isEmpty()) PrimaryButton("Save entry", enabled = valid && !done) { save(category) }
+            else SaveKeys(tags, was, valid && !done) { save(it) }
+        }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val row = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            Row(row, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip(type == TX_PAY, { choose(account, TX_PAY) }) { Text("Spend") }
+                Chip(type == TX_ADD || type == TX_SALARY, { choose(account, TX_ADD) }) { Text("Add") }
+                if (others.isNotEmpty()) Chip(type == TX_TRANSFER, { choose(account, TX_TRANSFER) }) { Text("Move") }
+                if (TX_INVEST in allowedTypes) {
+                    Chip(type == TX_INVEST, { choose(account, TX_INVEST) }) { Text("Invest") }
+                    Chip(type == TX_WITHDRAW, { choose(account, TX_WITHDRAW) }) { Text("Withdraw") }
+                }
+                Chip(correcting, { choose(account, TX_CORRECT) }) { Text("Correct balance") }
+            }
+            Amount(expr, type, negative, Budget.accountName(account, allAccounts), tags.isNotEmpty())
 
-            Box(Modifier.padding(bottom = 10.dp)) {
-                PrimaryButton("Save entry", enabled = valid && !done) {
-                    done = true
-                    val value = if (correcting) {
-                        Budget.correction(
-                            d.entries,
-                            account,
-                            if (negative) -evaluated!! else evaluated!!,
-                            existing?.id ?: 0L,
-                            allAccounts
-                        )
-                    } else {
-                        evaluated!!.toInt()
+            if (existing == null && type == TX_PAY && (last != null || frequent.isNotEmpty())) {
+                fun fill(from: Int, amount: Int, cat: String, text: String) {
+                    choose(if (activeAccounts.any { it.id == from }) from else account, TX_PAY)
+                    expr = amount.toString()
+                    category = cat
+                    note = text
+                    prefilled = true
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (last != null) Chip(false, pick = false, onClick = { fill(last.account, last.amount, last.category, last.note) }) { Text("Repeat last") }
+                    frequent.forEach { q ->
+                        Chip(false, pick = false, onClick = { fill(q.account, q.amount, q.category, q.note) }) {
+                            Text("${q.note.ifBlank { q.category }.ifBlank { "Pay" }} ${Fmt.money(q.amount.toLong())}", maxLines = 1)
+                        }
                     }
-                    vm.save(
-                        EntryEntity(
-                            id = existing?.id ?: 0L,
-                            day = day,
-                            account = account,
-                            type = type,
-                            amount = value,
-                            toAccount = if (type == TX_TRANSFER) to else -1,
-                            category = when (type) {
-                                TX_PAY -> category
-                                TX_ADD -> incomeTag
-                                else -> ""
-                            },
-                            note = note.trim()
-                        )
-                    )
-                    nav.popBackStack()
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field(if (type == TX_TRANSFER) "From" else "Account", Budget.accountName(account, allAccounts), Modifier.weight(1f)) {
+                    pickingAccount = AccountPickerTarget.PRIMARY
+                }
+                if (type == TX_TRANSFER) Field("To", if (to >= 0) Budget.accountName(to, allAccounts) else "Pick one", Modifier.weight(1f)) {
+                    pickingAccount = AccountPickerTarget.TRANSFER_TO
+                }
+                Field("Day", when (day) { today -> "Today"; today - 1 -> "Yesterday"; else -> Fmt.date(day) }, Modifier.weight(1f)) { pickingDate = true }
+            }
+            LedgerField(note, "Note (optional)", { note = it.take(80) })
         }
     }
 
@@ -395,20 +297,20 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, d:
             options.forEach { acc ->
                 val m = money[acc.id] ?: Money(0L, 0L)
                 val active = acc.id == selectedId
-                RuledRow(onClick = {
+                RuledRow(selected = active, onClick = {
                     if (target == AccountPickerTarget.PRIMARY) choose(acc.id, type) else toAccount = acc.id
                     pickingAccount = null
                 }) {
                     Column(Modifier.weight(1f)) {
-                        Text(acc.name, color = if (active) DgColors.Gold else DgColors.Text)
+                        Text(acc.name, style = MaterialTheme.typography.titleMedium)
                         if (m.invested > 0) {
-                            Text("Invested ${Fmt.money(m.invested)}", style = MaterialTheme.typography.bodySmall, color = DgColors.Muted)
+                            Text("Invested ${Fmt.money(m.invested)}", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     Text(
                         Fmt.money(m.balance),
-                        color = if (m.balance < 0) DgColors.Error else if (active) DgColors.Gold else DgColors.Secondary,
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
+                        color = if (m.balance < 0) DgColors.Error else DgColors.Text,
+                        style = MaterialTheme.typography.titleMedium
                     )
                 }
             }
@@ -416,224 +318,85 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, d:
     }
 }
 
+/** The keys that save: one tap on what the money was for. [was] is the one it is saved under now. */
 @Composable
-private fun DirectionBar(
-    type: Int,
-    moreOpen: Boolean,
-    canMove: Boolean,
-    tracksInvest: Boolean,
-    onSpend: () -> Unit,
-    onAdd: () -> Unit,
-    onMove: () -> Unit,
-    onToggleMore: () -> Unit,
-    onPickMore: (Int) -> Unit
-) {
-    val isMoreType = type in listOf(TX_INVEST, TX_WITHDRAW, TX_CORRECT)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(DgColors.Sheet)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            SegmentBtn("− Spend", type == TX_PAY, DgColors.ErrorDim, DgColors.Error, Modifier.weight(1f), onClick = onSpend)
-            SegmentBtn("+ Add", type == TX_ADD || type == TX_SALARY, DgColors.SageDim, DgColors.Sage, Modifier.weight(1f), onClick = onAdd)
-            SegmentBtn("⇄ Move", type == TX_TRANSFER, DgColors.GoldDim, DgColors.Gold, Modifier.weight(1f), enabled = canMove, onClick = onMove)
-            SegmentBtn("More ▾", isMoreType || moreOpen, DgColors.GoldDim, DgColors.Gold, Modifier.weight(1f), onClick = onToggleMore)
-        }
-        if (moreOpen || isMoreType) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (tracksInvest) {
-                    LedgerTagChip("Invest", selected = type == TX_INVEST) { onPickMore(TX_INVEST) }
-                    LedgerTagChip("Withdraw", selected = type == TX_WITHDRAW, accent = DgColors.Sage, accentDim = DgColors.SageDim) {
-                        onPickMore(TX_WITHDRAW)
+private fun SaveKeys(tags: List<String>, was: String?, enabled: Boolean, onSave: (String) -> Unit) {
+    Column(
+        Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        tags.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { tag ->
+                    WideButton(
+                        { onSave(tag) }, Modifier.weight(1f).semantics { contentDescription = "Save as ${tag.ifEmpty { "Uncategorized" }}" },
+                        primary = true, enabled = enabled, minHeight = 50.dp
+                    ) {
+                        if (tag == was) Icon(painterResource(R.drawable.ic_tick), null, Modifier.size(16.dp))
+                        Text(tag.ifEmpty { "No category" }, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                LedgerTagChip("Correct balance", selected = type == TX_CORRECT) { onPickMore(TX_CORRECT) }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
 @Composable
-private fun SegmentBtn(
-    label: String,
-    active: Boolean,
-    activeBg: Color,
-    activeFg: Color,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (active) activeBg else Color.Transparent)
-            .then(if (enabled) Modifier.clickable(role = Role.Tab, onClick = onClick) else Modifier)
-            .padding(vertical = 9.dp, horizontal = 4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            color = when {
-                !enabled -> DgColors.Track
-                active -> activeFg
-                else -> DgColors.Secondary
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun HeroAmount(expr: String, type: Int, negative: Boolean, accountName: String) {
+private fun Amount(expr: String, type: Int, negative: Boolean, accountName: String, tapSaves: Boolean) {
     val correcting = type == TX_CORRECT
     val preview = if (correcting) (expr.toLongOrNull() ?: 0L) else Budget.previewExpression(expr)
-    val prefix = when (type) {
-        TX_PAY -> "−"
-        TX_ADD, TX_SALARY, TX_WITHDRAW -> "+"
-        TX_TRANSFER -> "⇄"
-        TX_CORRECT -> if (negative) "−" else ""
-        else -> ""
-    }
-    val color = when (type) {
-        TX_PAY -> DgColors.Error
-        TX_ADD, TX_SALARY, TX_WITHDRAW -> DgColors.Sage
-        else -> DgColors.Gold
-    }
-    val formatted = Fmt.money(preview)
-    val fontSize = if (formatted.length >= 8) 38.sp else 52.sp
-
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        if (correcting || type == TX_WITHDRAW) {
-            Text(
-                if (correcting) "What $accountName really holds" else "Taken out of invested",
-                style = MaterialTheme.typography.bodySmall,
-                color = DgColors.Secondary
-            )
-        }
-        if ('+' in expr) {
-            Text(
-                expr.replace("+", " + "),
-                style = MaterialTheme.typography.bodySmall,
-                color = DgColors.Muted
-            )
-        }
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "$prefix$formatted",
-                fontFamily = Serif,
-                fontSize = fontSize,
-                lineHeight = fontSize * 1.1f,
-                color = if (expr.isEmpty()) color.copy(alpha = 0.55f) else color,
-                maxLines = 1,
-                modifier = Modifier.alignByBaseline()
-            )
-            Text(
-                Fmt.currency,
-                style = MaterialTheme.typography.labelLarge,
-                color = DgColors.Secondary,
-                modifier = Modifier.alignByBaseline()
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickChip(text: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(DgColors.Raised)
-            .border(1.dp, DgColors.Hairline, RoundedCornerShape(10.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-    ) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = DgColors.Secondary, maxLines = 1)
-    }
-}
-
-@Composable
-private fun MetaPill(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(DgColors.Raised)
-            .border(1.dp, DgColors.Hairline, RoundedCornerShape(10.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = DgColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun LedgerTagChip(
-    text: String,
-    selected: Boolean,
-    accent: Color = DgColors.Gold,
-    accentDim: Color = DgColors.GoldDim,
-    onClick: () -> Unit
-) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(text) },
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = accentDim,
-            selectedLabelColor = accent,
-            containerColor = Color.Transparent,
-            labelColor = DgColors.Secondary
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = DgColors.Hairline,
-            selectedBorderColor = accent
-        )
-    )
-}
-
-@Composable
-internal fun <T> Choices(label: String, options: List<T>, selected: T, name: (T) -> String, onPick: (T) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { o -> FilterChip(selected = o == selected, onClick = { onPick(o) }, label = { Text(name(o)) }) }
-        }
-    }
-}
-
-@Composable
-internal fun NumberPad(corner: String, onCorner: () -> Unit, onDigit: (String) -> Unit, onErase: () -> Unit, ruled: Boolean = false) {
-    val haptic = LocalHapticFeedback.current
     Column {
-        val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(corner, "0", "⌫"))
-        rows.forEachIndexed { i, row ->
-            Row(if (ruled && i < rows.lastIndex) Modifier.hairline() else Modifier) {
-                row.forEach { key ->
-                    val spoken = when (key) { "⌫" -> "Erase digit"; "−" -> "Below zero"; "+" -> "Plus"; else -> key }
+        Fig((if (correcting && negative) "−" else "") + Fmt.money(preview), Modifier.fillMaxWidth(), size = 108.dp)
+        Text(
+            when {
+                '+' in expr -> expr.replace("+", " + ")
+                correcting -> "What $accountName really holds, ${Fmt.currency}"
+                type == TX_WITHDRAW -> "Taken out of invested, ${Fmt.currency}"
+                type == TX_INVEST -> "Put into invested, ${Fmt.currency}"
+                tapSaves -> "${Fmt.currency}. Type it, then tap what it was for to save."
+                else -> Fmt.currency
+            },
+            Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
+
+/** A tappable box with a small label over its value, the look of a filled text field. */
+@Composable
+private fun Field(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(MaterialTheme.shapes.extraSmall).background(DgColors.Tint).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall)
+        Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Phone-style keys; [corner] is the one at the bottom left. */
+@Composable
+internal fun NumberPad(corner: String, onCorner: () -> Unit, onDigit: (String) -> Unit, onErase: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    // Shorter keys on a short screen, so that what is typed stays in view.
+    val key = if (LocalConfiguration.current.screenHeightDp < 720) 46.dp else 54.dp
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(corner, "0", "⌫")).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                row.forEach { k ->
+                    val spoken = when (k) { "⌫" -> "Erase digit"; "−" -> "Below zero"; "+" -> "Plus"; else -> k }
                     Box(
-                        Modifier.weight(1f).heightIn(min = 50.dp)
-                            .then(
-                                if (key.isEmpty()) Modifier else Modifier.clickable(role = Role.Button) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    when (key) { "⌫" -> onErase(); corner -> onCorner(); else -> onDigit(key) }
-                                }.semantics { contentDescription = spoken }
-                            ),
+                        Modifier.weight(1f).height(key).clip(MaterialTheme.shapes.extraSmall).background(DgColors.Tint)
+                            .clickable(role = Role.Button) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                when (k) { "⌫" -> onErase(); corner -> onCorner(); else -> onDigit(k) }
+                            }
+                            .clearAndSetSemantics {
+                                contentDescription = spoken
+                                role = Role.Button
+                                onClick { when (k) { "⌫" -> onErase(); corner -> onCorner(); else -> onDigit(k) }; true }
+                            },
                         contentAlignment = Alignment.Center
-                    ) { Text(key, style = MaterialTheme.typography.headlineSmall) }
+                    ) { Text(k, style = MaterialTheme.typography.titleLarge.copy(fontSize = 27.sp)) }
                 }
             }
         }

@@ -2,14 +2,6 @@
 
 package com.daygroups.app.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,22 +10,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,18 +26,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.R
 import com.daygroups.app.data.AccountEntity
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Money
+import com.daygroups.app.domain.Restore
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Fmt
 
@@ -62,50 +47,33 @@ fun AccountsScreen(vm: BudgetViewModel, nav: NavController) {
     val data by vm.data.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf<AccountSheetState?>(null) }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("Accounts", modifier = Modifier.semantics { heading() }) },
-                navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { sheet = AccountSheetState(null) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = CircleShape
-            ) { Icon(painterResource(R.drawable.ic_add), "Add account") }
-        }
-    ) { pad ->
-        val d = data ?: return@Scaffold
+    Page("Accounts", { nav.popBackStack() }, actions = {
+        GoButton("Add", { sheet = AccountSheetState(null) }, icon = R.drawable.ic_add, description = "Add account")
+    }) {
+        val d = data ?: return@Page
         val money = remember(d.entries, d.accounts) { Budget.accountMap(d.entries, d.accounts) }
         val active = remember(d.accounts) { d.accounts.filter { !it.archived } }
         val archived = remember(d.accounts) { d.accounts.filter { it.archived } }
 
         LazyColumn(
-            Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp)
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 28.dp)
         ) {
             itemsIndexed(active, key = { _, acc -> acc.id }) { idx, acc ->
                 val m = money[acc.id] ?: Money(0L, 0L)
                 val sub = listOfNotNull(
                     if (acc.tracksInvest) "Tracks investments" else null,
                     if (m.invested > 0) "Invested ${Fmt.money(m.invested)}" else null
-                ).joinToString(" · ")
+                ).joinToString(", ")
                 RuledRow(onClick = { sheet = AccountSheetState(acc) }, onClickLabel = "Edit ${acc.name}") {
                     Column(Modifier.weight(1f)) {
-                        Text(acc.name)
-                        if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = DgColors.Muted)
+                        Text(acc.name, style = MaterialTheme.typography.titleMedium)
+                        if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall)
                     }
                     Text(
                         Fmt.money(m.balance),
                         color = if (m.balance < 0) DgColors.Error else DgColors.Text,
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
+                        style = MaterialTheme.typography.titleMedium
                     )
                     Row {
                         IconButton(
@@ -114,8 +82,7 @@ fun AccountsScreen(vm: BudgetViewModel, nav: NavController) {
                         ) {
                             Icon(
                                 painterResource(R.drawable.ic_up),
-                                "Move ${acc.name} up",
-                                tint = if (idx > 0) DgColors.Secondary else DgColors.Track
+                                "Move ${acc.name} up"
                             )
                         }
                         IconButton(
@@ -124,8 +91,7 @@ fun AccountsScreen(vm: BudgetViewModel, nav: NavController) {
                         ) {
                             Icon(
                                 painterResource(R.drawable.ic_down),
-                                "Move ${acc.name} down",
-                                tint = if (idx < active.lastIndex) DgColors.Secondary else DgColors.Track
+                                "Move ${acc.name} down"
                             )
                         }
                     }
@@ -137,14 +103,13 @@ fun AccountsScreen(vm: BudgetViewModel, nav: NavController) {
                     val m = money[acc.id] ?: Money(0L, 0L)
                     RuledRow {
                         Column(Modifier.weight(1f)) {
-                            Text(acc.name, color = DgColors.Secondary)
+                            Text(acc.name, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 Fmt.money(m.balance),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DgColors.Muted
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
-                        TextButton(onClick = { vm.setAccountArchived(acc.id, false) }) { Text("Restore") }
+                        MiniButton(onClick = { vm.setAccountArchived(acc.id, false) }) { Text("Restore") }
                     }
                 }
             }
@@ -197,8 +162,7 @@ private fun AccountSheet(
                 Text("Tracks investments", style = MaterialTheme.typography.titleSmall)
                 Text(
                     "Enables Invest and Withdraw on this account.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DgColors.Muted
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
             DgSwitch(tracksInvest, "Tracks investments") { tracksInvest = it }
@@ -209,37 +173,24 @@ private fun AccountSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    Modifier
-                        .clickable(role = Role.Button) { negative = !negative }
-                        .semantics { contentDescription = "Amount sign"; stateDescription = if (negative) "Negative, minus" else "Positive, plus" }
-                        .minimumInteractiveComponentSize()
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(if (negative) DgColors.ErrorDim else DgColors.SageDim)
-                        .border(1.dp, if (negative) DgColors.Error else DgColors.Sage, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        if (negative) "−" else "+",
-                        color = if (negative) DgColors.Error else DgColors.Sage,
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                }
+                MiniButton({ negative = !negative }, Modifier.semantics {
+                    contentDescription = "Amount sign"
+                    stateDescription = if (negative) "Negative, minus" else "Positive, plus"
+                }) { Text(if (negative) "−" else "+", style = MaterialTheme.typography.titleLarge) }
                 Box(Modifier.weight(1f)) {
                     LedgerNumberField(starting, "Starting balance (optional)", 9) { starting = it }
                 }
             }
         }
         if (existing != null) {
-            TextButton(
+            MiniButton(
                 onClick = { onArchive(existing.id) },
                 enabled = canArchive,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     if (canArchive) "Archive account" else "Cannot archive the last account",
-                    color = if (canArchive) MaterialTheme.colorScheme.error else DgColors.Muted
+                    color = if (canArchive) DgColors.Error else DgColors.Text
                 )
             }
         }

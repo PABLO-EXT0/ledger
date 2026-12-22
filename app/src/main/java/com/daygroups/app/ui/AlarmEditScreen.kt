@@ -2,39 +2,25 @@
 
 package com.daygroups.app.ui
 
-import android.text.format.DateFormat
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,11 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.data.AlarmEntity
@@ -85,159 +67,89 @@ fun AlarmEditScreen(vm: MainViewModel, nav: NavController, groupId: Long, alarmI
         )
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text(if (alarmId == 0L) "Add alarm" else "Edit alarm", modifier = Modifier.semantics { heading() }) },
-                navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        }
-    ) { pad ->
-        loaded?.let { initial ->
-            AlarmForm(
-                initial = initial,
-                group = group,
-                modifier = Modifier.padding(pad),
-                onSave = { a -> if (alarms.any { Schedule.sameAlarm(a, it) }) twin = a else save(a) }
-            )
-        }
+    loaded?.let { initial ->
+        AlarmForm(
+            title = if (alarmId == 0L) "New alarm" else "Edit alarm", initial = initial, group = group,
+            onClose = { nav.popBackStack() },
+            onSave = { a -> if (alarms.any { Schedule.sameAlarm(a, it) }) twin = a else save(a) }
+        )
     }
 }
 
 @Composable
-private fun AlarmForm(initial: AlarmEntity, group: GroupEntity?, modifier: Modifier, onSave: (AlarmEntity) -> Unit) {
-    val ctx = LocalContext.current
-    val is24 = remember { DateFormat.is24HourFormat(ctx) }
-    var hour by remember { mutableIntStateOf(initial.hour) }
-    var minute by remember { mutableIntStateOf(initial.minute) }
-    var showTimePicker by remember { mutableStateOf(false) }
-    var label by remember { mutableStateOf(initial.label) }
-    var nextDay by remember { mutableStateOf(initial.nextDay) }
-    var sound by remember { mutableStateOf(initial.soundUri) }
-    var vib by remember { mutableStateOf(initial.vibration) }
-    var snooze by remember { mutableIntStateOf(initial.snoozeMinutes) }
-    var rec by remember { mutableIntStateOf(initial.recurrence) }
-    var customDays by remember { mutableIntStateOf(initial.customDaysMask) }
-    var onceDay by remember { mutableStateOf(initial.oneTimeEpochDay) }
+private fun AlarmForm(
+    title: String, initial: AlarmEntity, group: GroupEntity?, onClose: () -> Unit, onSave: (AlarmEntity) -> Unit
+) {
+    val time = rememberTimeInput(initial.hour * 60 + initial.minute)
+    var label by rememberSaveable { mutableStateOf(initial.label) }
+    var nextDay by rememberSaveable { mutableStateOf(initial.nextDay) }
+    var sound by rememberSaveable { mutableStateOf(initial.soundUri) }
+    var vib by rememberSaveable { mutableStateOf(initial.vibration) }
+    var snooze by rememberSaveable { mutableIntStateOf(initial.snoozeMinutes) }
+    var rec by rememberSaveable { mutableIntStateOf(initial.recurrence) }
+    var customDays by rememberSaveable { mutableIntStateOf(initial.customDaysMask) }
+    var onceDay by rememberSaveable { mutableStateOf(initial.oneTimeEpochDay) }
     var pickDate by remember { mutableStateOf(false) }
+    val valid = (rec != REC_CUSTOM || customDays != 0) && (rec != REC_ONCE || onceDay != null)
 
-    Column(
-        modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        TimeCard(hour, minute, is24, group?.name) { showTimePicker = true }
-
-        SettingsSection("Label") {
-            OutlinedTextField(
-                value = label, onValueChange = { label = it }, placeholder = { Text("What is this alarm for?") },
-                singleLine = true, modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        SettingsSection("Repeats") {
-            val opts = listOf(REC_GROUP to "Group days", REC_CUSTOM to "Custom", REC_ONCE to "One-time")
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                opts.forEachIndexed { i, (v, l) ->
-                    SegmentedButton(
-                        selected = rec == v, onClick = { rec = v },
-                        shape = SegmentedButtonDefaults.itemShape(i, opts.size),
-                        label = { Text(l, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    Page(
+        title, onClose, closeIcon = Icons.Default.Close, closeLabel = "Close",
+        foot = {
+            // The keyboard for the label needs the room.
+            if (!WindowInsets.isImeVisible) TimeKeys(time)
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton("Save ${time.text}", enabled = valid) {
+                onSave(
+                    initial.copy(
+                        hour = time.hour, minute = time.minute, label = label.trim(), nextDay = nextDay,
+                        soundUri = sound, vibration = vib, snoozeMinutes = snooze,
+                        recurrence = rec, customDaysMask = customDays, oneTimeEpochDay = onceDay
                     )
-                }
-            }
-            when (rec) {
-                REC_GROUP -> Text(
-                    group?.let { "Follows the group: ${Fmt.days(it.daysMask)}" } ?: "Follows the group's days",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                REC_CUSTOM -> {
-                    CompactDayRow(customDays) { customDays = it }
-                    if (customDays == 0) Text("Pick at least one day.", color = MaterialTheme.colorScheme.error)
-                }
-                else -> {
-                    OutlinedButton(onClick = { pickDate = true }) {
-                        Text(if (onceDay == null) "Pick a date" else Fmt.date(onceDay))
+            }
+        }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            TypedTimeFigure(time)
+            Text("Type it: 6 3 0 is 6:30." + (group?.let { " In ${it.name}." } ?: ""))
+            LedgerField(label, "Label", { label = it }, placeholder = "What is this alarm for?")
+
+            SettingsSection("Repeats") {
+                Segments(listOf(REC_GROUP to "Group days", REC_CUSTOM to "Custom", REC_ONCE to "Once"), rec) { rec = it }
+                when (rec) {
+                    REC_GROUP -> Text(group?.let { "Follows the group: ${Fmt.days(it.daysMask)}" } ?: "Follows the group's days")
+                    REC_CUSTOM -> {
+                        CompactDayRow(customDays) { customDays = it }
+                        if (customDays == 0) Text("Pick at least one day.", color = DgColors.Error)
                     }
-                    if (onceDay == null) Text("Pick the date it should ring.", color = MaterialTheme.colorScheme.error)
+                    else -> {
+                        WideButton({ pickDate = true }, Modifier.fillMaxWidth()) { Text(if (onceDay == null) "Pick a date" else Fmt.date(onceDay)) }
+                        if (onceDay == null) Text("Pick the date it should ring.", color = DgColors.Error)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text("Rings after midnight", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Belongs to the day but rings on the next calendar day (e.g. a 12:30 AM bedtime).",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    DgSwitch(nextDay, "Rings after midnight") { nextDay = it }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Rings after midnight", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Belongs to the day but rings on the next calendar day (e.g. a 12:30 AM bedtime).",
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                DgSwitch(nextDay, "Rings after midnight") { nextDay = it }
-            }
-        }
-        if (pickDate) DateDialog(onceDay, { pickDate = false }) { onceDay = it }
 
-        SettingsSection("Sound and alerts") {
-            SoundField(title = "Alarm sound", uri = sound, emptyLabel = "Use group sound", onChange = { sound = it })
-            Text("Vibration", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf<Pair<Int?, String>>(null to "Group default", VIB_ON to "On", VIB_OFF to "Off").forEach { (v, l) ->
-                    FilterChip(selected = vib == v, onClick = { vib = v }, label = { Text(l) })
-                }
-            }
-            Text("Snooze (minutes)", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(5, 10, 15, 20, 30).forEach { m ->
-                    FilterChip(selected = snooze == m, onClick = { snooze = m }, label = { Text("$m") })
-                }
-            }
-        }
-
-        val valid = (rec != REC_CUSTOM || customDays != 0) && (rec != REC_ONCE || onceDay != null)
-        PrimaryButton("Save alarm", enabled = valid) {
-            onSave(
-                initial.copy(
-                    hour = hour, minute = minute, label = label.trim(), nextDay = nextDay,
-                    soundUri = sound, vibration = vib, snoozeMinutes = snooze,
-                    recurrence = rec, customDaysMask = customDays, oneTimeEpochDay = onceDay
-                )
-            )
-        }
-        Spacer(Modifier.height(24.dp))
-    }
-
-    if (showTimePicker) {
-        val state = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = is24)
-        LedgerSheet(title = "Set time", onDismiss = { showTimePicker = false }) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                TimePicker(state = state)
-            }
-            PrimaryButton("Set time") {
-                hour = state.hour
-                minute = state.minute
-                showTimePicker = false
+            SettingsSection("Sound and alerts") {
+                SoundField(title = "Alarm sound", uri = sound, emptyLabel = "Use group sound", onChange = { sound = it })
+                Text("Vibration", style = MaterialTheme.typography.titleSmall)
+                Segments(listOf<Pair<Int?, String>>(null to "Group default", VIB_ON to "On", VIB_OFF to "Off"), vib) { vib = it }
+                Text("Snooze, in minutes", style = MaterialTheme.typography.titleSmall)
+                Segments(listOf(5, 10, 15, 20, 30).map { it to "$it" }, snooze) { snooze = it }
             }
         }
     }
-}
-
-/** Big time readout; tap to open the time picker sheet. */
-@Composable
-private fun TimeCard(hour: Int, minute: Int, is24: Boolean, groupName: String?, onOpenPicker: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = "Set time", onClick = onOpenPicker)
-            .hairline()
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        BigTime(Fmt.time(hour, minute, is24), Modifier.padding(8.dp))
-        if (groupName != null) Text(groupName, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Tap the time to change it", style = MaterialTheme.typography.bodySmall, color = DgColors.Muted)
-    }
+    if (pickDate) DateDialog(onceDay, { pickDate = false }) { onceDay = it }
 }
