@@ -66,6 +66,16 @@ object Routine {
         return products.filter { isDue(it, slot, day) && !it.optional && it.id !in logged }
     }
 
+    /**
+     * The first open item to offer at [now], with its slot: through the day in order, and from 6 PM the night first,
+     * because a morning step that was missed is no longer the next one.
+     */
+    fun nextUp(products: List<ProductEntity>, logs: List<LogEntity>, now: LocalDateTime): Pair<ProductEntity, Int>? {
+        val evening = now.hour >= 18 || now.hour < DAY_START_HOUR
+        val slots = if (evening) listOf(2, 1, 0) else listOf(0, 1, 2)
+        return slots.firstNotNullOfOrNull { slot -> pending(products, logs, slot, routineDay(now)).firstOrNull()?.let { it to slot } }
+    }
+
     /** Done and due uses on [day], or in one [only] slot of it; optional and skipped ones do not count. */
     fun progress(products: List<ProductEntity>, logs: List<LogEntity>, day: LocalDate, only: Int? = null): Pair<Int, Int> {
         val states = logs.filter { it.day == day.toEpochDay() }.associate { (it.productId to it.slot) to it.state }

@@ -45,6 +45,8 @@ class AlarmService : Service() {
         const val ACTION_RING = "com.daygroups.app.service.RING"
         const val ACTION_DISMISS = "com.daygroups.app.service.DISMISS"
         const val ACTION_SNOOZE = "com.daygroups.app.service.SNOOZE"
+        /** The ringing notification was swiped away: put it back, because the sound goes on. */
+        const val ACTION_SHOW_AGAIN = "com.daygroups.app.service.SHOW_AGAIN"
         const val ACTION_CANCEL_SNOOZE = "com.daygroups.app.service.CANCEL_SNOOZE"
         private const val CHANNEL_ID = "alarm_ring"
         private const val SNOOZE_CHANNEL_ID = "alarm_snooze"
@@ -141,6 +143,10 @@ class AlarmService : Service() {
                 }
                 finishRinging()
             }
+            ACTION_SHOW_AGAIN -> {
+                val info = RingState.current.value
+                if (info == null) stopSelf() else startForegroundCompat(buildNotification(info, again = true))
+            }
             else -> stopSelf()
         }
         return START_NOT_STICKY
@@ -179,7 +185,8 @@ class AlarmService : Service() {
         ServiceCompat.startForeground(this, NOTIF_ID, n, type)
     }
 
-    private fun buildNotification(info: RingInfo): Notification {
+    /** [again] is a repeat of one that was swiped away: it stays in the shade instead of popping up once more. */
+    private fun buildNotification(info: RingInfo, again: Boolean = false): Notification {
         val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val full = PendingIntent.getActivity(
             this, 1,
@@ -192,6 +199,10 @@ class AlarmService : Service() {
         val snooze = PendingIntent.getService(
             this, 3, Intent(this, AlarmService::class.java).setAction(ACTION_SNOOZE), immutable
         )
+        // Android 14 lets people swipe away even ongoing notifications.
+        val swiped = PendingIntent.getService(
+            this, 4, Intent(this, AlarmService::class.java).setAction(ACTION_SHOW_AGAIN), immutable
+        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_clock)
             .setContentTitle(info.label)
@@ -202,9 +213,10 @@ class AlarmService : Service() {
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(full)
-            .setFullScreenIntent(full, true)
+            .setDeleteIntent(swiped)
             .addAction(0, "Snooze ${info.snoozeMinutes} min", snooze)
             .addAction(0, "Dismiss", dismiss)
+            .apply { if (again) setSilent(true) else setFullScreenIntent(full, true) }
             .build()
     }
 

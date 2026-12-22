@@ -1,7 +1,6 @@
 package com.daygroups.app.ui
 
-import com.daygroups.app.alarm.AutoBackup
-import androidx.lifecycle.lifecycleScope
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -10,78 +9,101 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import com.daygroups.app.alarm.Reminders
-import com.daygroups.app.alarm.TimerNotifications
-import com.daygroups.app.alarm.BudgetAlerts
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarData
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Text
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.daygroups.app.Repo
+import androidx.room.Update
 import androidx.room.withTransaction
+import com.daygroups.app.Repo
+import com.daygroups.app.alarm.AutoBackup
+import com.daygroups.app.alarm.BudgetAlerts
+import com.daygroups.app.alarm.Reminders
+import com.daygroups.app.alarm.RingState
+import com.daygroups.app.alarm.TimerNotifications
 import com.daygroups.app.data.AlarmEntity
 import com.daygroups.app.data.GroupEntity
+import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.domain.Upcoming
-import com.daygroups.app.ui.theme.DayGroupsTheme
+import com.daygroups.app.ui.theme.Area
+import com.daygroups.app.ui.theme.CardTheme
+import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.ui.theme.Ink
+import com.daygroups.app.ui.theme.isNight
 import com.daygroups.app.util.Fmt
-import androidx.compose.runtime.Immutable
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOn
+import com.daygroups.app.util.Updater
+import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.LocalDateTime
-import com.daygroups.app.ui.theme.DgColors
-import com.daygroups.app.R
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.foundation.layout.RowScope
+import kotlinx.coroutines.withContext
 
 /** One home-screen row: precomputed so cards never query or filter during composition. */
 @Immutable
@@ -396,9 +418,12 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         if (savedInstanceState == null) request = requested(intent)
-        setContent { DayGroupsTheme { AppRoot(request) { request = null } } }
+        setContent { AppRoot(request) { request = null } }
     }
 }
+
+private const val SLIDE_MS = 360
+private val Slide = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)
 
 @Composable
 private fun AppRoot(request: String?, onHandled: () -> Unit) {
@@ -408,100 +433,131 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     val budget: BudgetViewModel = viewModel()
     val scope = rememberCoroutineScope()
     val undo = remember { Undo(scope) }
-    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    val update by com.daygroups.app.util.Updater.ready.collectAsState()
+    val minute = rememberMinute()
+    val night by remember { derivedStateOf { isNight(minute.value.toLocalTime()) } }
+    var open by rememberSaveable { mutableStateOf<Area?>(null) }
+    var openNewTimer by remember { mutableStateOf(false) }
+    val onStack = nav.currentBackStackEntryAsState().value?.destination?.route.let { it == null || it == "home" }
+
+    CompositionLocalProvider(LocalUndo provides undo) {
+        CardTheme((open ?: Area.ALARMS).colors(night)) {
+            Box(Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
+                NavHost(
+                    navController = nav, startDestination = "home", modifier = Modifier.fillMaxSize(),
+                    enterTransition = { slideInVertically(tween(SLIDE_MS, easing = Slide)) { it } },
+                    // Stays in place under the page that slides over it.
+                    exitTransition = { fadeOut(tween(1, delayMillis = SLIDE_MS)) },
+                    popEnterTransition = { EnterTransition.None },
+                    popExitTransition = { slideOutVertically(tween(260)) { it } }
+                ) {
+                    composable("home") {
+                        StackScreen(open, { open = it }, night, nav, vm, routine, budget, openNewTimer) { openNewTimer = false }
+                    }
+                    /** A page over the stack, in the colour of the card it belongs to; with no area, of the one it was opened from. */
+                    fun page(route: String, area: Area?, vararg ids: String, content: @Composable (Bundle) -> Unit) =
+                        composable(route, ids.map { navArgument(it) { type = NavType.LongType } }) {
+                            CardTheme((area ?: open ?: Area.ALARMS).colors(night)) {
+                                Box(
+                                    Modifier.fillMaxSize().padding(3.dp).clip(MaterialTheme.shapes.extraLarge).background(DgColors.Background)
+                                ) { content(it.arguments ?: Bundle.EMPTY) }
+                            }
+                        }
+                    page("product/{id}", Area.ROUTINE, "id") { ProductScreen(routine, nav, it.getLong("id")) }
+                    page("shopping", Area.ROUTINE) { ShoppingScreen(routine, nav) }
+                    page("history", Area.ROUTINE) { HistoryScreen(routine, nav) }
+                    page("prices", Area.ROUTINE) { PricesScreen(routine, nav) }
+                    page("entry/{id}", Area.MONEY, "id") { EntryScreen(budget, nav, it.getLong("id")) }
+                    page("income", Area.MONEY) { EntryScreen(budget, nav, 0L, income = true) }
+                    page("categories", Area.MONEY) { CategoriesScreen(budget, nav) }
+                    page("reminders", Area.MONEY) { RemindersScreen(budget, nav) }
+                    page("accounts", Area.MONEY) { AccountsScreen(budget, nav) }
+                    page("group/{id}", Area.ALARMS, "id") { GroupDetailScreen(vm, nav, it.getLong("id")) }
+                    page("groupEdit/{id}", Area.ALARMS, "id") { GroupEditScreen(vm, nav, it.getLong("id")) }
+                    page("alarmEdit/{gid}/{id}", Area.ALARMS, "gid", "id") {
+                        AlarmEditScreen(vm, nav, it.getLong("gid"), it.getLong("id"))
+                    }
+                    page("settings", null) { SettingsScreen(vm, routine, nav) }
+                    page("trash", null) { TrashScreen(vm, nav) }
+                    page("help", null) { HelpScreen(nav) }
+                }
+                SnackbarHost(
+                    undo.state,
+                    Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = if (onStack) TAB_HEIGHT else 8.dp)
+                ) { UndoBar(it) }
+            }
+            UpdatePrompt()
+            // Last, so that it is above any sheet or dialog that was open when the alarm went off.
+            RingOverlay()
+        }
+    }
+    // After the NavHost, which is what installs the graph.
+    LaunchedEffect(request) {
+        if (request != null) {
+            nav.popBackStack("home", inclusive = false)
+            when (request) {
+                "routine" -> open = Area.ROUTINE
+                "budget", "expense" -> open = Area.MONEY
+                "timer", "new_timer" -> open = Area.TIMER
+            }
+            when (request) {
+                "expense" -> nav.navigate("entry/0")
+                "new_timer" -> openNewTimer = true
+                "settings" -> nav.navigate("settings")
+            }
+            onHandled()
+        }
+    }
+}
+
+@Composable
+private fun UndoBar(data: SnackbarData) {
+    Row(
+        Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium)
+            .background(Color(0xFF3A3021)).background(Ink.copy(alpha = 0.7f)).border(3.dp, Color.White.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+            .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            data.visuals.message, Modifier.weight(1f), color = MaterialTheme.colorScheme.inverseOnSurface,
+            style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis
+        )
+        data.visuals.actionLabel?.let {
+            TextButton(onClick = { data.performAction() }) {
+                Text(it, color = Area.ALARMS.colors(false).card, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdatePrompt() {
+    val ctx = LocalContext.current.applicationContext
+    val update by Updater.ready.collectAsState()
     var laterVersion by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(Unit) { com.daygroups.app.util.Updater.autoCheck(appCtx) }
+    LaunchedEffect(Unit) { Updater.autoCheck(ctx) }
     update?.takeIf { it.versionCode != laterVersion }?.let { f ->
         LedgerConfirm(
             title = "Update ready",
             body = "Version ${f.versionName} (build ${f.versionCode}) is downloaded and checked. Android will ask you to confirm the install. Your alarms and data are kept.",
             action = "Install", dismissText = "Later",
             onDismiss = { laterVersion = f.versionCode },
-            onConfirm = { com.daygroups.app.util.Updater.install(appCtx) }
+            onConfirm = { Updater.install(ctx) }
         )
     }
-    var openNewTimer by remember { mutableStateOf(false) }
-    val route = nav.currentBackStackEntryAsState().value?.destination?.route
-    val tabs = route == "home" || route == "routine" || route == "budget" || route == "timer"
-    CompositionLocalProvider(LocalUndo provides undo) {
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    // Bar owns the bottom inset while visible, so the screens above must not pad for it again.
-    Box(Modifier.weight(1f).then(if (tabs) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
-    NavHost(
-        navController = nav,
-        startDestination = "home",
-        enterTransition = { fadeIn(tween(140)) + slideInHorizontally(tween(180)) { it / 14 } },
-        exitTransition = { fadeOut(tween(90)) },
-        popEnterTransition = { fadeIn(tween(140)) },
-        popExitTransition = { fadeOut(tween(100)) + slideOutHorizontally(tween(160)) { it / 14 } }
-    ) {
-        composable("home") { HomeScreen(vm, nav) }
-        composable("routine") { RoutineScreen(routine, nav) }
-        composable("product/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
-            ProductScreen(routine, nav, it.arguments!!.getLong("id"))
-        }
-        composable("budget") { BudgetScreen(budget, routine, nav) }
-        composable("entry/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
-            EntryScreen(budget, nav, it.arguments!!.getLong("id"))
-        }
-        composable("categories") { CategoriesScreen(budget, nav) }
-        composable("reminders") { RemindersScreen(budget, nav) }
-        composable("accounts") { AccountsScreen(budget, nav) }
-        composable("shopping") { ShoppingScreen(routine, nav) }
-        composable("history") { HistoryScreen(routine, nav) }
-        composable("prices") { PricesScreen(routine, nav) }
-        composable("timer") { TimerScreen(nav = nav, openNew = openNewTimer, onOpenNewHandled = { openNewTimer = false }) }
-        composable("group/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
-            GroupDetailScreen(vm, nav, it.arguments!!.getLong("id"))
-        }
-        composable("groupEdit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
-            GroupEditScreen(vm, nav, it.arguments!!.getLong("id"))
-        }
-        composable(
-            "alarmEdit/{gid}/{id}",
-            listOf(navArgument("gid") { type = NavType.LongType }, navArgument("id") { type = NavType.LongType })
-        ) {
-            AlarmEditScreen(vm, nav, it.arguments!!.getLong("gid"), it.arguments!!.getLong("id"))
-        }
-        composable("settings") { SettingsScreen(vm, routine, nav) }
-        composable("trash") { TrashScreen(vm, nav) }
-        composable("help") { HelpScreen(nav) }
-    }
-    }
-    if (tabs) {
-        HorizontalDivider()
-        NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
-            val colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary,
-                unselectedIconColor = DgColors.Muted, unselectedTextColor = DgColors.Muted, indicatorColor = Color.Transparent
-            )
-            @Composable
-            fun RowScope.tab(to: String, icon: Int, label: String, onClick: () -> Unit) = NavigationBarItem(
-                selected = route == to, onClick = { if (route != to) onClick() }, colors = colors,
-                icon = { Icon(painterResource(icon), null) }, label = { Text(label) }
-            )
-            tab("home", R.drawable.ic_alarms, "Alarms") { nav.navigate("home") { popUpTo("home") { inclusive = true } } }
-            tab("routine", R.drawable.ic_routine, "Routine") { nav.navigate("routine") { popUpTo("home") } }
-            tab("budget", R.drawable.ic_budget, "Budget") { nav.navigate("budget") { popUpTo("home") } }
-            tab("timer", R.drawable.ic_timer, "Timer") { nav.navigate("timer") { popUpTo("home") } }
-        }
-    }
-    }
-    }
-    // After the NavHost, which is what installs the graph.
-    LaunchedEffect(request) {
-        if (request != null) {
-            if (request == "new_timer") openNewTimer = true
-            nav.navigate(
-                when (request) {
-                    "expense" -> "budget"
-                    "new_timer" -> "timer"
-                    else -> request
-                }
-            ) { popUpTo("home") }
-            if (request == "expense") nav.navigate("entry/0")
-            onHandled()
-        }
+}
+
+/**
+ * While something rings, opening the app always leads to the screen that stops it, even after its own window was left
+ * and its notification swiped away. Going back leaves the app rather than hiding a ringing alarm.
+ */
+@Composable
+private fun RingOverlay() {
+    val info by RingState.current.collectAsStateWithLifecycle()
+    val activity = LocalContext.current as? Activity
+    info?.let {
+        Dialog(
+            onDismissRequest = { activity?.moveTaskToBack(true) },
+            properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) { RingScreen(it) }
     }
 }

@@ -9,6 +9,7 @@ import com.daygroups.app.data.ProductEntity
 import com.daygroups.app.data.PurchaseEntity
 import com.daygroups.app.data.SLOT_MORNING
 import com.daygroups.app.data.SLOT_NIGHT
+import com.daygroups.app.data.SLOT_SHOWER
 import com.daygroups.app.data.ST_PAUSED
 import com.daygroups.app.domain.DayMark
 import com.daygroups.app.domain.Routine
@@ -226,5 +227,39 @@ class RoutineTest {
         assertFalse(Routine.isUntouched(fresh.copy(spares = 1), hasLogs = false, hasPurchases = false))
         assertFalse(Routine.isUntouched(fresh, hasLogs = true, hasPurchases = false))
         assertFalse(Routine.isUntouched(fresh, hasLogs = false, hasPurchases = true))
+    }
+
+    private fun next(products: List<ProductEntity>, logs: List<LogEntity>, hour: Int, minute: Int = 0, day: LocalDate = today) =
+        Routine.nextUp(products, logs, day.atTime(hour, minute))?.let { it.first.id to it.second }
+
+    private val oneOfEach = listOf(
+        daily(1).copy(morningDays = 0, nightDays = 127),
+        daily(2).copy(morningDays = 0, showerDays = 127),
+        daily(3)
+    )
+
+    @Test fun nextUpFollowsTheDayAndPutsTheNightFirstInTheEvening() {
+        assertEquals(3L to SLOT_MORNING, next(oneOfEach, emptyList(), 4))
+        assertEquals(3L to SLOT_MORNING, next(oneOfEach, emptyList(), 17, 59))
+        assertEquals(2L to SLOT_SHOWER, next(oneOfEach, listOf(log(t, id = 3)), 12))
+        assertEquals(1L to SLOT_NIGHT, next(oneOfEach, emptyList(), 18))
+        assertEquals(1L to SLOT_NIGHT, next(oneOfEach, emptyList(), 3, 59, today.plusDays(1)))
+        // Night done: the evening goes back through the shower, then the morning.
+        assertEquals(2L to SLOT_SHOWER, next(oneOfEach, listOf(LogEntity(1, t, SLOT_NIGHT, LOG_DONE)), 20))
+    }
+
+    @Test fun nextUpUsesTheRoutineDayAfterMidnight() {
+        val saturday = listOf(daily().copy(morningDays = 0, nightDays = 1 shl 5))
+        assertEquals(1L to SLOT_NIGHT, next(saturday, emptyList(), 0, 30, today.plusDays(1)))
+        assertNull(next(saturday, listOf(LogEntity(1, t, SLOT_NIGHT, LOG_DONE)), 0, 30, today.plusDays(1)))
+        assertNull(next(saturday, emptyList(), 4, 0, today.plusDays(1)))
+    }
+
+    @Test fun nextUpPassesOverTickedSkippedAndOptional() {
+        val ps = listOf(daily(1), daily(2), daily(3).copy(optional = true), daily(4))
+        val logs = listOf(log(t), log(t, LOG_SKIP, id = 2))
+        assertEquals(4L to SLOT_MORNING, next(ps, logs, 9))
+        assertNull(next(ps, logs + log(t, id = 4), 9))
+        assertNull(next(emptyList(), emptyList(), 9))
     }
 }

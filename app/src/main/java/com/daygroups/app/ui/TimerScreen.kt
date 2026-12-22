@@ -2,9 +2,9 @@
 
 package com.daygroups.app.ui
 
-import android.text.format.DateFormat
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
+import android.provider.Settings
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,36 +17,25 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableLongState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,22 +44,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -81,7 +65,9 @@ import com.daygroups.app.Repo
 import com.daygroups.app.domain.Preset
 import com.daygroups.app.domain.Timer
 import com.daygroups.app.domain.Timers
+import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.ui.theme.Inverted
 import com.daygroups.app.util.Fmt
 import java.time.Instant
 import java.time.ZoneId
@@ -89,36 +75,103 @@ import kotlinx.coroutines.delay
 
 private val QUICK = listOf(5, 10, 15, 20, 25, 30) // minutes
 
-private fun duration(seconds: Int) = Timers.clock(seconds * 1000L)
+private fun lengthText(seconds: Int) =
+    if (seconds % 60 == 0 && seconds < 3600) "${seconds / 60} min" else Timers.clock(seconds * 1000L)
 
-private fun title(p: Preset) =
-    p.name.ifEmpty { if (p.seconds % 60 == 0 && p.seconds < 3600) "${p.seconds / 60} min" else duration(p.seconds) }
+private fun title(p: Preset) = p.name.ifEmpty { lengthText(p.seconds) }
 
-@Composable
-fun TimerScreen(nav: NavController? = null, openNew: Boolean = false, onOpenNewHandled: () -> Unit = {}) {
-    var timers by remember { mutableStateOf(Repo.timers()) }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var presets by remember { mutableStateOf(Repo.timerPresets) }
-    var picked by rememberSaveable { mutableLongStateOf(0L) }
-    var editing by rememberSaveable { mutableStateOf(false) }
-    // null = closed, "" = new timer, otherwise the saved timer being changed.
-    var sheet by rememberSaveable { mutableStateOf<String?>(null) }
-    val requestNotif = rememberNotifRequester()
-    val undo = LocalUndo.current
-    val ctx = LocalContext.current
-    val is24 = remember { DateFormat.is24HourFormat(ctx) }
+/** The running timers and the clock they are read against; ticks only while something runs. */
+@Stable
+class TimerClock(picked: MutableLongState) {
+    var timers by mutableStateOf(Repo.timers())
+        private set
+    var now by mutableLongStateOf(System.currentTimeMillis())
+        private set
+    /** The timer that was tapped or last changed; it is shown large until another one starts. */
+    var picked by picked
+
+    val ordered get() = Timers.ordered(timers, now)
+    val main: Timer? get() = ordered.let { list -> list.find { it.id == picked } ?: list.firstOrNull() }
 
     fun refresh() {
         now = System.currentTimeMillis()
         timers = Repo.timers()
     }
 
+    fun start(seconds: Int, name: String = "") {
+        Repo.startTimer(seconds, name)
+        picked = 0L
+        refresh()
+    }
+
+    /** Keeps [t] in front: pausing or adding time must not swap another timer under the thumb. */
+    fun change(t: Timer, action: (Long) -> Unit) {
+        picked = main?.id ?: 0L
+        action(t.id)
+        refresh()
+    }
+
+    fun toggle(t: Timer) = change(t) { if (t.paused) Repo.resumeTimer(it) else Repo.pauseTimer(it) }
+}
+
+@Composable
+fun rememberTimers(): TimerClock {
+    val picked = rememberSaveable { mutableLongStateOf(0L) }
+    val clock = remember { TimerClock(picked) }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) {
-        owner.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { refresh(); delay(250) } }
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { clock.refresh(); delay(250) } }
     }
     // Covers the notification permission having just been granted.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { Repo.showTimers() }
+    return clock
+}
+
+/** The timer card's own background: it empties from the top as the time goes. */
+@Composable
+fun TimerLevel(clock: TimerClock) {
+    val back = DgColors.Background
+    val level = DgColors.Tint
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(back)
+        val left = clock.main?.fraction(clock.now) ?: 0f
+        drawRect(level, Offset(0f, size.height * (1f - left)), Size(size.width, size.height * left))
+    }
+}
+
+@Composable
+fun timerFace(clock: TimerClock, idle: String): Face {
+    val t = clock.main ?: return Face(idle, "", "Start one")
+    val others = clock.ordered.size - 1
+    return Face(
+        Timers.clock(t.remaining(clock.now)), "",
+        nameOf(t) + (if (t.paused) ", paused" else "") + if (others > 0) "\n$others more" else ""
+    )
+}
+
+private fun nameOf(t: Timer) = t.name.ifEmpty { if (t.total > 0) lengthText((t.total / 1000).toInt()) else "Timer" }
+
+@Composable
+fun RowScope.TimerAction(clock: TimerClock) {
+    val requestNotif = rememberNotifRequester()
+    val t = clock.main
+    if (t != null) GoButton(
+        "", { clock.toggle(t) }, icon = if (t.paused) R.drawable.ic_play else R.drawable.ic_pause,
+        description = if (t.paused) "Resume" else "Pause"
+    ) else listOf(5, 10, 25).forEach { m ->
+        GoButton("$m", { requestNotif(); clock.start(m * 60) }, description = "Start $m minutes")
+    }
+}
+
+@Composable
+fun TimerPage(clock: TimerClock, nav: NavController, onClose: () -> Unit, openNew: Boolean, onOpenNewHandled: () -> Unit) {
+    var presets by remember { mutableStateOf(Repo.timerPresets) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    // null = closed, "" = new timer, otherwise the saved timer being changed.
+    var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+    val requestNotif = rememberNotifRequester()
+    val undo = LocalUndo.current
+    val is24 = is24Hour()
 
     LaunchedEffect(openNew) {
         if (openNew) {
@@ -129,9 +182,7 @@ fun TimerScreen(nav: NavController? = null, openNew: Boolean = false, onOpenNewH
 
     fun start(seconds: Int, name: String = "") {
         requestNotif()
-        Repo.startTimer(seconds, name)
-        picked = 0L
-        refresh()
+        clock.start(seconds, name)
     }
 
     fun savePresets(list: List<Preset>) {
@@ -140,95 +191,71 @@ fun TimerScreen(nav: NavController? = null, openNew: Boolean = false, onOpenNewH
         if (presets.isEmpty()) editing = false
     }
 
-    fun ends(t: Timer): String {
+    fun state(t: Timer): String {
+        if (t.paused) return "Paused"
         val at = Instant.ofEpochMilli(t.end).atZone(ZoneId.systemDefault())
-        return Fmt.time(at.hour, at.minute, is24)
+        return "Ends ${Fmt.time(at.hour, at.minute, is24)}"
     }
 
-    fun toggle(t: Timer) {
-        if (t.paused) Repo.resumeTimer(t.id) else Repo.pauseTimer(t.id)
-        refresh()
-    }
-
-    val ordered = Timers.ordered(timers, now)
-    val main = ordered.find { it.id == picked } ?: ordered.firstOrNull()
-    val running = ordered.count { !it.paused }
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(undo.state) },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { sheet = "" },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = CircleShape
-            ) { Icon(painterResource(R.drawable.ic_add), "New timer") }
-        }
-    ) { pad ->
+    Page(
+        Area.TIMER.title, onClose, closeLabel = "Show all four cards", closeIcon = Icons.Default.Close,
+        actions = { IconButton(onClick = { nav.navigate("settings") }) { Icon(painterResource(R.drawable.ic_settings), "Settings") } }
+    ) {
+        val main = clock.main
         LazyColumn(
-            Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp)
+            Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp)
         ) {
-            item(key = "title") {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            item(key = "main") {
+                Column {
+                    Fig(if (main == null) "Go" else Timers.clock(main.remaining(clock.now)), Modifier.fillMaxWidth(), size = 150.dp)
+                    Say(if (main == null) "Tap the minutes\nand it starts" else "${nameOf(main)}\n${state(main)}")
+                    if (main != null) MainButtons(
+                        main,
+                        onAdd = { clock.change(main) { Repo.addMinute(it) } },
+                        onToggle = { clock.toggle(main) },
+                        onRestart = { clock.change(main) { Repo.restartTimer(it) } },
+                        onCancel = {
+                            val left = main.remaining(clock.now)
+                            Repo.cancelTimer(main.id)
+                            clock.refresh()
+                            undo.offer("Timer canceled", { Repo.restoreTimer(main, left); clock.refresh() })
+                        }
+                    )
+                }
+            }
+            items(clock.ordered.filter { it.id != main?.id }, key = { it.id }) { t ->
+                RuledRow(onClick = { clock.picked = t.id }, onClickLabel = "Show large") {
                     Column(Modifier.weight(1f)) {
-                        Text("Timer", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-                        Text(
-                            when {
-                                running > 0 -> "$running running"
-                                ordered.isNotEmpty() -> "${ordered.size} paused"
-                                else -> "Nothing running"
-                            },
-                            color = DgColors.Secondary, style = MaterialTheme.typography.bodySmall
-                        )
+                        Text(nameOf(t), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(state(t), style = MaterialTheme.typography.bodySmall)
                     }
-                    if (nav != null) IconButton(onClick = { nav.navigate("settings") }) {
-                        Icon(painterResource(R.drawable.ic_settings), "Settings", tint = DgColors.Secondary)
+                    Text(Timers.clock(t.remaining(clock.now)), style = MaterialTheme.typography.headlineLarge, maxLines = 1)
+                    IconButton(onClick = { clock.toggle(t) }) {
+                        Icon(painterResource(if (t.paused) R.drawable.ic_play else R.drawable.ic_pause), if (t.paused) "Resume" else "Pause")
                     }
                 }
             }
-            if (main != null) item(key = "main") {
-                MainTimer(
-                    main, now, if (main.paused) "Paused" else "Ends ${ends(main)}",
-                    // Holding it picked: pausing or adding time must not swap another timer under the thumb.
-                    onAdd = { picked = main.id; Repo.addMinute(main.id); refresh() },
-                    onToggle = { picked = main.id; toggle(main) },
-                    onRestart = { picked = main.id; Repo.restartTimer(main.id); refresh() },
-                    onCancel = {
-                        val snapshot = main
-                        val leftAtCancel = main.remaining(now)
-                        Repo.cancelTimer(main.id)
-                        refresh()
-                        undo.offer("Timer canceled", { Repo.restoreTimer(snapshot, leftAtCancel); refresh() })
-                    }
-                )
-            }
-            items(ordered.filter { it.id != main?.id }, key = { it.id }) { t ->
-                OtherTimer(t, now, if (t.paused) "Paused" else "Ends ${ends(t)}", { picked = t.id }, { picked = main?.id ?: 0L; toggle(t) })
-            }
             item(key = "quick") {
-                Column {
-                    SectionTitle("Quick start")
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     QUICK.chunked(3).forEach { row ->
-                        Row { row.forEachIndexed { i, m -> QuickCell(m, ruledRight = i < 2) { start(m * 60) } } }
+                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            row.forEach { m -> Minutes(m, Modifier.weight(1f)) { start(m * 60) } }
+                        }
                     }
+                    WideButton({ sheet = "" }, Modifier.fillMaxWidth()) { Text("Other length") }
                 }
             }
             if (presets.isNotEmpty()) {
-                item(key = "saved") {
-                    SectionTitle("Saved", if (editing) "Done" else "Edit", onTrailing = { editing = !editing })
-                }
+                item(key = "saved") { SectionTitle("Saved", if (editing) "Done" else "Edit", onTrailing = { editing = !editing }) }
                 items(presets, key = { "p${it.seconds}:${it.name}" }) { p ->
                     RuledRow(
                         onClick = { if (editing) sheet = Timers.formatPresets(listOf(p)) else start(p.seconds, p.name) },
                         onClickLabel = if (editing) "Change" else "Start"
                     ) {
-                        Text(title(p), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(duration(p.seconds), style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), maxLines = 1)
+                        Column(Modifier.weight(1f)) {
+                            Text(title(p), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (p.name.isNotEmpty()) Text(lengthText(p.seconds), style = MaterialTheme.typography.bodySmall)
+                        }
                         if (editing) IconButton(onClick = {
                             val before = presets
                             savePresets(presets - p)
@@ -237,8 +264,8 @@ fun TimerScreen(nav: NavController? = null, openNew: Boolean = false, onOpenNewH
                                 Repo.timerPresets = before
                                 presets = before
                             })
-                        }) { Icon(Icons.Default.Close, "Remove ${title(p)}", tint = DgColors.Secondary) }
-                        else Circle(R.drawable.ic_play)
+                        }) { Icon(Icons.Default.Close, "Remove ${title(p)}") }
+                        else Icon(painterResource(R.drawable.ic_play), null, Modifier.padding(12.dp).size(24.dp))
                     }
                 }
             }
@@ -259,103 +286,31 @@ fun TimerScreen(nav: NavController? = null, openNew: Boolean = false, onOpenNewH
     }
 }
 
-/** A gold-ringed icon, the look of the small round buttons in a row. */
 @Composable
-private fun Circle(icon: Int, description: String? = null) {
-    Box(Modifier.size(36.dp).border(1.dp, MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), description, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-    }
-}
-
-@Composable
-private fun MainTimer(
-    t: Timer, now: Long, state: String,
-    onAdd: () -> Unit, onToggle: () -> Unit, onRestart: () -> Unit, onCancel: () -> Unit
-) {
-    val clock = Timers.clock(t.remaining(now))
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
-        Text(
-            if (t.name.isEmpty()) state else "${t.name} · ${state.replaceFirstChar { it.lowercase() }}",
-            color = DgColors.Secondary, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis
-        )
-        // Hours need a smaller figure to stay on one line.
-        BigTime(clock.padStart(5, '0'), height = if (clock.length > 5) 68.dp else 88.dp)
-        TickRuler(t.fraction(now), if (t.paused) DgColors.Muted else DgColors.Gold, Modifier.padding(top = 4.dp).height(14.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Outline("+1 min", onClick = onAdd)
-            Filled(if (t.paused) "Resume" else "Pause", if (t.paused) R.drawable.ic_play else R.drawable.ic_pause, onClick = onToggle)
-            if (!(t.paused && t.total > 0)) Outline("Cancel", onClick = onCancel)
+private fun MainButtons(t: Timer, onAdd: () -> Unit, onToggle: () -> Unit, onRestart: () -> Unit, onCancel: () -> Unit) {
+    val restart = t.paused && t.total > 0
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!restart) WideButton(onCancel, Modifier.weight(1f)) { Text("Cancel", maxLines = 1) }
+            WideButton(onAdd, Modifier.weight(1f)) { Text("+1 min", maxLines = 1) }
+            WideButton(onToggle, Modifier.weight(1f), primary = true) { Text(if (t.paused) "Resume" else "Pause", maxLines = 1) }
         }
-        if (t.paused && t.total > 0) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Outline("Restart", onClick = onRestart)
-                Outline("Cancel", onClick = onCancel)
-            }
+        if (restart) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WideButton(onCancel, Modifier.weight(1f)) { Text("Cancel", maxLines = 1) }
+            WideButton(onRestart, Modifier.weight(1f)) { Text("Restart", maxLines = 1) }
         }
     }
 }
 
 @Composable
-private fun RowScope.Outline(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick, Modifier.weight(1f).heightIn(min = 48.dp), enabled = enabled, shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, DgColors.Hairline),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = DgColors.Text),
-        contentPadding = PaddingValues(horizontal = 8.dp)
-    ) { Text(text, maxLines = 1, softWrap = false) }
-}
-
-@Composable
-private fun RowScope.Filled(text: String, icon: Int, weight: Float = 1f, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(
-        onClick, Modifier.weight(weight).heightIn(min = 48.dp), enabled = enabled, shape = MaterialTheme.shapes.medium,
-        contentPadding = PaddingValues(horizontal = 8.dp)
-    ) {
-        Icon(painterResource(icon), null, Modifier.padding(end = 6.dp).size(16.dp))
-        Text(text, maxLines = 1, softWrap = false)
-    }
-}
-
-@Composable
-private fun OtherTimer(t: Timer, now: Long, state: String, onPick: () -> Unit, onToggle: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Show large", onClick = onPick).hairline().padding(vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(t.name.ifEmpty { "Timer" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(state, color = DgColors.Muted, style = MaterialTheme.typography.bodySmall)
-            }
-            Text(
-                Timers.clock(t.remaining(now)), style = MaterialTheme.typography.headlineMedium,
-                color = if (t.paused) DgColors.Muted else DgColors.Text, maxLines = 1
-            )
-            IconButton(onClick = onToggle) {
-                Circle(if (t.paused) R.drawable.ic_play else R.drawable.ic_pause, if (t.paused) "Resume" else "Pause")
-            }
-        }
-        TickRuler(t.fraction(now), if (t.paused) DgColors.Muted else DgColors.Gold, Modifier.padding(top = 4.dp).height(8.dp))
-    }
-}
-
-@Composable
-private fun RowScope.QuickCell(minutes: Int, ruledRight: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.weight(1f)
-            .clickable(role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics { contentDescription = "Start $minutes minutes"; this.role = Role.Button; this.onClick { onClick(); true } }
-            .hairline()
-            .drawBehind {
-                if (ruledRight) {
-                    val w = 1.dp.toPx()
-                    drawLine(DgColors.Hairline, Offset(size.width - w / 2, 0f), Offset(size.width - w / 2, size.height), w)
-                }
-            }
-            .heightIn(min = 68.dp).padding(vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Row {
-            Text("$minutes", style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp), modifier = Modifier.alignByBaseline())
-            Text(" min", style = MaterialTheme.typography.bodySmall, color = DgColors.Muted, modifier = Modifier.alignByBaseline())
-        }
+private fun Minutes(minutes: Int, modifier: Modifier, onClick: () -> Unit) {
+    Inverted {
+        Box(
+            modifier.height(100.dp).clip(MaterialTheme.shapes.large).background(DgColors.Background)
+                .clickable(role = Role.Button, onClick = onClick)
+                .clearAndSetSemantics { contentDescription = "Start $minutes minutes"; role = Role.Button; onClick { onClick(); true } },
+            contentAlignment = Alignment.Center
+        ) { Fig("$minutes", size = 80.dp) }
     }
 }
 
@@ -367,52 +322,20 @@ private fun TimerSheet(old: Preset?, onDismiss: () -> Unit, onSave: (Preset) -> 
     val seconds = Timers.seconds(digits)
     fun result() = Preset(seconds, name.trim())
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            SectionTitle(if (old == null) "New timer" else "Saved timer")
-            TypedTime(digits)
-            TextField(
-                name, { name = it.take(40) }, placeholder = { Text("Name, optional") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Name, optional" },
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                    unfocusedIndicatorColor = DgColors.Hairline
-                )
-            )
-            if (!WindowInsets.isImeVisible) NumberPad(
-                corner = "00", onCorner = { digits = Timers.type(digits, "00") },
-                onDigit = { digits = Timers.type(digits, it) }, onErase = { digits = digits.dropLast(1) }, ruled = true
-            )
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Outline("Save", enabled = seconds > 0) { onSave(result()) }
-                Filled("Start", R.drawable.ic_play, weight = 2f, enabled = seconds > 0) { onStart(result()) }
-            }
+    LedgerSheet(if (old == null) "New timer" else "Saved timer", onDismiss) {
+        val padded = digits.padStart(6, '0').chunked(2)
+        Column(Modifier.clearAndSetSemantics { contentDescription = "${padded[0]} hours ${padded[1]} minutes ${padded[2]} seconds" }) {
+            Fig(padded.joinToString(":"), Modifier.fillMaxWidth(), size = 110.dp)
+            Text("Hours, minutes, seconds", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
         }
-    }
-}
-
-/** The typed digits as 00h 00m 00s. Sized in dp so a large system font cannot wrap it. */
-@Composable
-private fun TypedTime(digits: String) {
-    val padded = digits.padStart(6, '0')
-    val parts = listOf(padded.substring(0, 2), padded.substring(2, 4), padded.substring(4))
-    val size = with(LocalDensity.current) { 56.dp.toSp() }
-    val color = if (digits.isEmpty()) DgColors.Muted else MaterialTheme.colorScheme.primary
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp)
-            .clearAndSetSemantics { contentDescription = "${parts[0]} hours ${parts[1]} minutes ${parts[2]} seconds" },
-        horizontalArrangement = Arrangement.Center
-    ) {
-        parts.zip(listOf("h", "m", "s")).forEach { (n, unit) ->
-            Text(
-                n, color = color, maxLines = 1, modifier = Modifier.alignByBaseline(),
-                style = MaterialTheme.typography.displayMedium.copy(fontSize = size, lineHeight = size * 1.15f)
-            )
-            Text(unit, color = DgColors.Muted, modifier = Modifier.alignByBaseline().padding(start = 2.dp).width(24.dp))
+        LedgerField(name, "Name (optional)", { name = it.take(40) })
+        if (!WindowInsets.isImeVisible) NumberPad(
+            corner = "00", onCorner = { digits = Timers.type(digits, "00") },
+            onDigit = { digits = Timers.type(digits, it) }, onErase = { digits = digits.dropLast(1) }
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WideButton({ onSave(result()) }, Modifier.weight(1f), enabled = seconds > 0) { Text("Save") }
+            WideButton({ onStart(result()) }, Modifier.weight(1.6f), primary = true, enabled = seconds > 0) { Text("Start") }
         }
     }
 }
