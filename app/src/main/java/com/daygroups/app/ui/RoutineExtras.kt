@@ -92,7 +92,7 @@ fun ShoppingScreen(vm: RoutineViewModel, nav: NavController) {
             }
             return@Page
         }
-        val total = Fmt.cur(list.sumOf { it.price })
+        val total = Fmt.cur(list.sumOf { it.price.toLong() })
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 24.dp)

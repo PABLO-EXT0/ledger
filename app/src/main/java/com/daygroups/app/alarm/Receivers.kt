@@ -10,6 +10,7 @@ import com.daygroups.app.Repo
 import com.daygroups.app.domain.Armed
 import com.daygroups.app.domain.DayAlarms
 import com.daygroups.app.domain.Event
+import com.daygroups.app.domain.Timers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,7 +106,7 @@ class AlarmReceiver : BroadcastReceiver() {
         if (kind == Armed.RINGING && entry == null) return
         // The clock was put forward under a countdown: it is not time yet.
         val corrected = entry?.let { ArmedStore.corrected(context, it) }
-        if (entry != null && corrected != null && corrected - System.currentTimeMillis() > 60_000) {
+        if (entry != null && corrected != null && corrected - System.currentTimeMillis() > Timers.CLOCK_SLACK) {
             if (ArmedStore.unlocked(context)) inBackground { AlarmScheduler.correctClock(context.applicationContext) }
             else AlarmScheduler.scheduleAt(context, id, corrected, kind == Armed.SNOOZE)
             return

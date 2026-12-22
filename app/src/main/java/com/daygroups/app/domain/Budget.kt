@@ -11,6 +11,9 @@ data class Comparison(val spent: Long, val sameDays: Long, val lastTotal: Long)
 
 data class Alert(val name: String, val level: Int, val spent: Long, val limit: Int)
 
+/** A correction [old] and what it must become so the balance stays as counted. */
+data class Recount(val old: EntryEntity, val new: EntryEntity)
+
 data class QuickExpense(val amount: Int, val category: String, val note: String, val account: Int)
 
 /** Pure money rules of the Budget tab. */
@@ -103,6 +106,40 @@ object Budget {
         return (target - now).coerceIn(-MAX_AMOUNT.toLong(), MAX_AMOUNT.toLong()).toInt()
     }
 
+    /** What [e] does to each account's balance. */
+    private fun effects(e: EntryEntity): List<Pair<Int, Long>> {
+        val n = e.amount.toLong()
+        return when (e.type) {
+            TX_PAY, TX_INVEST -> listOf(e.account to -n)
+            TX_TRANSFER -> listOf(e.account to -n, e.toAccount to n)
+            else -> listOf(e.account to n)
+        }
+    }
+
+    /**
+     * The corrections to adjust so that taking [removed] out of [entries] and putting [added] in leaves every counted
+     * balance as it was. A change only reaches the first correction after it. An entry not stored yet (id 0) counts as
+     * before a correction only when it is dated earlier.
+     */
+    fun keepCounted(entries: List<EntryEntity>, removed: List<EntryEntity>, added: List<EntryEntity>): List<Recount> {
+        val gone = removed.map { it.id }.toSet()
+        val corrections = entries.filter { it.type == TX_CORRECT && it.id !in gone }.sortedWith(compareBy({ it.day }, { it.id }))
+        val shift = mutableMapOf<EntryEntity, Long>()
+        fun apply(e: EntryEntity, sign: Int) {
+            for ((account, delta) in effects(e)) {
+                val c = corrections.firstOrNull {
+                    it.account == account && (it.day > e.day || (it.day == e.day && e.id != 0L && it.id > e.id))
+                } ?: continue
+                shift[c] = (shift[c] ?: 0L) + sign * delta
+            }
+        }
+        removed.forEach { apply(it, 1) }
+        added.forEach { apply(it, -1) }
+        return shift.filterValues { it != 0L }.map { (c, d) ->
+            Recount(c, c.copy(amount = (c.amount + d).coerceIn(-MAX_AMOUNT.toLong(), MAX_AMOUNT.toLong()).toInt()))
+        }
+    }
+
     /** True if another account already goes by [name]; CSV import could not tell them apart. */
     fun nameTaken(name: String, accounts: List<AccountEntity>, except: Int? = null): Boolean =
         accounts.any { it.id != except && it.name.trim().equals(name.trim(), ignoreCase = true) }
@@ -174,6 +211,16 @@ object Budget {
         spent >= limit -> 2
         spent * 100 >= limit * 80L -> 1
         else -> 0
+    }
+
+    /** Limits now below the step already [notified], with the step they are at, so it can be announced again. */
+    fun lowered(categories: List<CategoryEntity>, entries: List<EntryEntity>, month: YearMonth, notified: (String) -> Int): List<Pair<String, Int>> {
+        val by = byCategory(entries, month)
+        val total = spent(entries, month)
+        return categories.mapNotNull { c ->
+            val level = level(if (c.name == TOTAL) total else by[c.name] ?: 0L, c.monthLimit)
+            if (level < notified(c.name)) c.name to level else null
+        }
     }
 
     /** The running month is compared up to [today]'s day of month; a finished one as a whole. */

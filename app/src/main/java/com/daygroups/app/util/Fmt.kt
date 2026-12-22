@@ -41,6 +41,8 @@ object Fmt {
 
     fun cur(amount: Int): String = "%,d $currency".format(amount)
 
+    fun cur(amount: Long): String = "%,d $currency".format(amount)
+
     /** Log day heading: "Today", "Yesterday", then "Mon 7 Dec" (with the year when not this year). */
     fun dayHeader(day: Long, today: LocalDate): String = when (day) {
         today.toEpochDay() -> "Today"

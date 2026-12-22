@@ -92,6 +92,7 @@ class TodayWidget : AppWidgetProvider() {
     }
 
     companion object {
+        const val EXTRA_OPEN_ALARMS = "open_alarms"
         private const val ACTION_ADD_EXPENSE = "com.daygroups.app.ADD_EXPENSE"
 
         private fun activityIntent(ctx: Context): Intent =
@@ -116,7 +117,7 @@ class TodayWidget : AppWidgetProvider() {
                 alarmTime = "No alarms"
                 alarmLabel = ""
             } else {
-                alarmTime = Fmt.time(next.alarm.hour, next.alarm.minute, DateFormat.is24HourFormat(ctx))
+                alarmTime = Fmt.time(next.trigger.hour, next.trigger.minute, DateFormat.is24HourFormat(ctx))
                 val baseLabel = next.alarm.label.ifBlank { "Alarm" }
                 alarmLabel = if (next.trigger.toLocalDate() != LocalDate.now()) {
                     "${Fmt.badge(next.trigger, now)} · $baseLabel"
@@ -131,7 +132,11 @@ class TodayWidget : AppWidgetProvider() {
             val routineText = if (due == 0) "Nothing due" else "$done / $due done"
 
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            val openAlarm = PendingIntent.getActivity(ctx, 10, activityIntent(ctx), flags)
+            val openAlarm = PendingIntent.getActivity(
+                ctx, 10,
+                activityIntent(ctx).setData(Uri.parse("daygroups://alarms")).putExtra(EXTRA_OPEN_ALARMS, true),
+                flags
+            )
             val openRoutine = PendingIntent.getActivity(
                 ctx,
                 11,

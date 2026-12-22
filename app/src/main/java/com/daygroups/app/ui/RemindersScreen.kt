@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.R
+import com.daygroups.app.Repo
 import com.daygroups.app.data.ACC_CASH
 import com.daygroups.app.data.MoneyReminderEntity
 import com.daygroups.app.data.TX_ADD
@@ -70,6 +71,7 @@ fun RemindersScreen(vm: BudgetViewModel, nav: NavController) {
         }
     }) {
         val d = data ?: return@Page
+        val hidden = Repo.budgetHidden
         val billsTotal = remember(d.reminders) { d.reminders.filter { it.type == TX_PAY }.sumOf { it.amount.toLong() } }
         val incomeTotal = remember(d.reminders) {
             d.reminders.filter { it.type == TX_SALARY || it.type == TX_ADD }.sumOf { it.amount.toLong() }
@@ -90,8 +92,11 @@ fun RemindersScreen(vm: BudgetViewModel, nav: NavController) {
             } else {
                 item {
                     Column(Modifier.padding(top = 8.dp, bottom = 4.dp)) {
+                        val totals = "Bills −${Fmt.masked(Fmt.money(billsTotal), hidden)}, " +
+                            "Income +${Fmt.masked(Fmt.money(incomeTotal), hidden)}"
                         Text(
-                            "Bills −${Fmt.money(billsTotal)}, Income +${Fmt.money(incomeTotal)}",
+                            totals,
+                            Modifier.amountDesc(hidden, totals),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
@@ -118,8 +123,10 @@ fun RemindersScreen(vm: BudgetViewModel, nav: NavController) {
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        val amount = (if (isIncome) "+" else "−") + Fmt.masked(Fmt.cur(r.amount), hidden)
                         Text(
-                            (if (isIncome) "+" else "−") + Fmt.cur(r.amount),
+                            amount,
+                            Modifier.amountDesc(hidden, amount),
                             color = if (isIncome) DgColors.Good else DgColors.Text,
                             style = MaterialTheme.typography.titleMedium
                         )

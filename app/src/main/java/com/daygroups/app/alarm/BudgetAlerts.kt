@@ -27,14 +27,27 @@ object BudgetAlerts {
             .createNotificationChannel(NotificationChannel(CHANNEL, "Budget limits", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
+    /** For a deleted limit: its notice goes, and a new one with this name starts over. */
+    fun clear(ctx: Context, name: String) {
+        NotificationManagerCompat.from(ctx).cancel(TAG, name.hashCode())
+        Repo.setLimitAlerted("${YearMonth.now()}/$name", 0)
+    }
+
     /** Nothing is marked as told while notices cannot be shown. */
     @SuppressLint("MissingPermission")
     suspend fun post(ctx: Context) {
         val nm = NotificationManagerCompat.from(ctx)
-        if (!nm.areNotificationsEnabled() || nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return
         val dao = Repo.database.budget()
         val month = YearMonth.now()
-        val due = Budget.alerts(dao.categories(), dao.entries(), month) { Repo.limitAlerted("$month/$it") }
+        val categories = dao.categories()
+        val entries = dao.entries()
+        // A raised limit or a deleted entry: forget the higher step and take its notice down.
+        for ((name, level) in Budget.lowered(categories, entries, month) { Repo.limitAlerted("$month/$it") }) {
+            nm.cancel(TAG, name.hashCode())
+            Repo.setLimitAlerted("$month/$name", level)
+        }
+        if (!nm.areNotificationsEnabled() || nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return
+        val due = Budget.alerts(categories, entries, month) { Repo.limitAlerted("$month/$it") }
         if (due.isEmpty()) return
         val open = Intent(ctx, MainActivity::class.java)
             .setData(Uri.parse("daygroups://budget"))
@@ -48,7 +61,9 @@ object BudgetAlerts {
                 NotificationCompat.Builder(ctx, CHANNEL)
                     .setSmallIcon(R.drawable.ic_budget)
                     .setContentTitle(if (a.level >= 2) "$name: limit reached" else "$name: 80% of limit used")
-                    .setContentText("${Fmt.money(a.spent)} of ${Fmt.cur(a.limit)} this month")
+                    .setContentText(
+                        "${Fmt.masked(Fmt.money(a.spent), Repo.budgetHidden)} of ${Fmt.masked(Fmt.cur(a.limit), Repo.budgetHidden)} this month"
+                    )
                     .setContentIntent(tap)
                     .setAutoCancel(true)
                     .build()

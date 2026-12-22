@@ -220,6 +220,7 @@ object BudgetRepo {
             val all = dao.accounts()
             val target = all.firstOrNull { it.id == id } ?: return@withTransaction
             if (archived && all.count { !it.archived && it.id != id } < 1) return@withTransaction
+            if (archived && dao.reminders().any { it.account == id }) return@withTransaction
             dao.updateAccount(target.copy(archived = archived))
         }
     }
@@ -266,8 +267,14 @@ object BudgetRepo {
                 dao.update(r.copy(doneMonth = capped))
             }
         }
-        if (r.id != 0L) MoneyDue.cancel(Repo.context, r.id) // it would still offer the old amount
+        if (r.id != 0L) forgetNotice(r.id) // it would still offer the old amount
         MoneyDue.post(Repo.context)
+    }
+
+    /** Takes a reminder's notice down; if it is still due, the next post shows it again. */
+    private fun forgetNotice(id: Long) {
+        MoneyDue.cancel(Repo.context, id)
+        Repo.setReminderTold(id, 0)
     }
 
     suspend fun deleteReminder(id: Long): MoneyReminderEntity? {
@@ -280,6 +287,7 @@ object BudgetRepo {
     /** Puts a deleted reminder back exactly as it was, including which months were answered. */
     suspend fun restoreReminder(r: MoneyReminderEntity) {
         db.withTransaction { if (dao.reminder(r.id) == null) dao.insert(r) }
+        Repo.setReminderTold(r.id, 0)
         MoneyDue.post(Repo.context)
     }
 
@@ -314,6 +322,7 @@ object BudgetRepo {
             val out = ArrayList<EntryEntity>()
             val accounts = dao.accounts()
             for (r in dao.reminders()) {
+                if (accounts.any { it.id == r.account && it.archived }) continue // never into a hidden account
                 var done = r.doneMonth
                 for (month in Due.autoDue(r, now)) {
                     val e = Due.entry(r, month, r.amount, now.toLocalDate())
@@ -338,6 +347,8 @@ object BudgetRepo {
             if (a.entry != 0L) dao.delete(a.entry)
         }
         changed()
+        forgetNotice(a.reminder)
+        MoneyDue.post(Repo.context)
     }
 
     /**

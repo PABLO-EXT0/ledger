@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.R
+import com.daygroups.app.Repo
 import com.daygroups.app.data.AccountEntity
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Money
@@ -51,6 +52,7 @@ fun AccountsScreen(vm: BudgetViewModel, nav: NavController) {
         GoButton("Add", { sheet = AccountSheetState(null) }, icon = R.drawable.ic_add, description = "Add account")
     }) {
         val d = data ?: return@Page
+        val hidden = Repo.budgetHidden
         val money = remember(d.entries, d.accounts) { Budget.accountMap(d.entries, d.accounts) }
         val active = remember(d.accounts) { d.accounts.filter { !it.archived } }
         val archived = remember(d.accounts) { d.accounts.filter { it.archived } }
@@ -63,15 +65,17 @@ fun AccountsScreen(vm: BudgetViewModel, nav: NavController) {
                 val m = money[acc.id] ?: Money(0L, 0L)
                 val sub = listOfNotNull(
                     if (acc.tracksInvest) "Tracks investments" else null,
-                    if (m.invested > 0) "Invested ${Fmt.money(m.invested)}" else null
+                    if (m.invested > 0) "Invested ${Fmt.masked(Fmt.money(m.invested), hidden)}" else null
                 ).joinToString(", ")
                 RuledRow(onClick = { sheet = AccountSheetState(acc) }, onClickLabel = "Edit ${acc.name}") {
                     Column(Modifier.weight(1f)) {
                         Text(acc.name, style = MaterialTheme.typography.titleMedium)
-                        if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall)
+                        if (sub.isNotEmpty()) Text(sub, Modifier.amountDesc(hidden, sub), style = MaterialTheme.typography.bodySmall)
                     }
+                    val balance = Fmt.masked(Fmt.money(m.balance), hidden)
                     Text(
-                        Fmt.money(m.balance),
+                        balance,
+                        Modifier.amountDesc(hidden, balance),
                         color = if (m.balance < 0) DgColors.Error else DgColors.Text,
                         style = MaterialTheme.typography.titleMedium
                     )
@@ -104,8 +108,10 @@ fun AccountsScreen(vm: BudgetViewModel, nav: NavController) {
                     RuledRow {
                         Column(Modifier.weight(1f)) {
                             Text(acc.name, style = MaterialTheme.typography.titleMedium)
+                            val balance = Fmt.masked(Fmt.money(m.balance), hidden)
                             Text(
-                                Fmt.money(m.balance),
+                                balance,
+                                Modifier.amountDesc(hidden, balance),
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -121,6 +127,8 @@ fun AccountsScreen(vm: BudgetViewModel, nav: NavController) {
         AccountSheet(
             existing = s.account,
             canArchive = activeCount > 1,
+            accounts = data?.accounts.orEmpty(),
+            usedBy = data?.reminders.orEmpty().filter { it.account == s.account?.id }.map { it.name },
             onDismiss = { sheet = null },
             onSave = { name, tracksInvest, startingBalance ->
                 val acc = s.account
@@ -142,6 +150,9 @@ private data class AccountSheetState(val account: AccountEntity?)
 private fun AccountSheet(
     existing: AccountEntity?,
     canArchive: Boolean,
+    accounts: List<AccountEntity>,
+    /** Reminders that pay from or into this account. */
+    usedBy: List<String>,
     onDismiss: () -> Unit,
     onSave: (name: String, tracksInvest: Boolean, startingBalance: Int) -> Unit,
     onArchive: (Int) -> Unit
@@ -154,6 +165,8 @@ private fun AccountSheet(
 
     LedgerSheet(if (isNew) "Add account" else "Edit account", onDismiss) {
         LedgerField(name, "Name", { name = it.take(30) })
+        val taken = name.trim() != existing?.name && Budget.nameTaken(name.take(30), accounts, existing?.id)
+        if (taken) Text("Another account has that name.", color = DgColors.Error)
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -185,16 +198,20 @@ private fun AccountSheet(
         if (existing != null) {
             MiniButton(
                 onClick = { onArchive(existing.id) },
-                enabled = canArchive,
+                enabled = canArchive && usedBy.isEmpty(),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     if (canArchive) "Archive account" else "Cannot archive the last account",
-                    color = if (canArchive) DgColors.Error else DgColors.Text
+                    color = if (canArchive && usedBy.isEmpty()) DgColors.Error else DgColors.Text
                 )
             }
+            if (usedBy.isNotEmpty()) Text(
+                "To archive it, first move or delete these reminders: ${usedBy.joinToString(", ")}.",
+                style = MaterialTheme.typography.bodySmall
+            )
         }
-        PrimaryButton("Save", enabled = name.isNotBlank()) {
+        PrimaryButton("Save", enabled = name.isNotBlank() && !taken) {
             val raw = starting.toIntOrNull() ?: 0
             onSave(name, tracksInvest, if (negative) -raw else raw)
         }

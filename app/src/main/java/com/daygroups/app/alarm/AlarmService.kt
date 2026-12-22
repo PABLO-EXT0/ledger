@@ -293,7 +293,10 @@ class AlarmService : Service() {
 
         // Arm this alarm's next occurrence (and keep everything else armed).
         val ctx = applicationContext
-        if (ArmedStore.unlocked(this)) CoroutineScope(Dispatchers.IO).launch { AlarmScheduler.rescheduleAll(ctx) }
+        if (ArmedStore.unlocked(this)) CoroutineScope(Dispatchers.IO).launch {
+            AlarmScheduler.rescheduleAll(ctx)
+            com.daygroups.app.widget.TodayWidget.update(ctx) // it still shows the alarm now ringing
+        }
     }
 
     private fun dayAlarm(block: suspend () -> Unit) {

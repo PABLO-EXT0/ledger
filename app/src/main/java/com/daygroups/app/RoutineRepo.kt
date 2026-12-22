@@ -1,5 +1,6 @@
 package com.daygroups.app
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
@@ -7,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Base64
 import androidx.room.withTransaction
+import com.daygroups.app.alarm.Reminders
 import com.daygroups.app.data.DayRecordEntity
 import com.daygroups.app.data.EntryEntity
 import com.daygroups.app.data.TX_PAY
@@ -52,7 +54,7 @@ object RoutineRepo {
 
     private suspend fun settleNow() {
         val before = dao.products()
-        val s = Routine.settle(before, dao.logs(), today())
+        val s = Routine.settle(before, dao.logs(), today(), counted())
         s.products.filterIndexed { i, p -> p != before[i] }.forEach { dao.updateProduct(it) }
         dao.putDays(s.days)
     }
@@ -62,6 +64,7 @@ object RoutineRepo {
             settleNow()
             block()
         }
+        Reminders.refresh(Repo.context)
         Repo.afterChange()
         return result
     }
@@ -72,23 +75,50 @@ object RoutineRepo {
 
     // ---- checklist ----------------------------------------------------------------------------
 
+    // Ticks taken back after their use was already in the stock, so ticking again does not use a second one.
+    private fun countedPrefs() = Repo.context.getSharedPreferences("routine_counted", Context.MODE_PRIVATE)
+
+    private fun key(t: Routine.Tick) = "${t.product}:${t.day}:${t.slot}"
+
+    private fun counted(): Set<Routine.Tick> = countedPrefs().all.keys.mapNotNull { k ->
+        val f = k.split(':').mapNotNull { it.toLongOrNull() }
+        if (f.size == 3) Routine.Tick(f[0], f[1], f[2].toInt()) else null
+    }.toSet()
+
+    private fun setCounted(t: Routine.Tick, on: Boolean) {
+        val edit = countedPrefs().edit()
+        if (on) {
+            // Marks of days long settled are no longer read.
+            counted().filter { it.day < t.day - 7 }.forEach { edit.remove(key(it)) }
+            edit.putBoolean(key(t), true)
+        } else edit.remove(key(t))
+        edit.apply()
+    }
+
+    /** Writes a tick, skip or nothing ([state] null), remembering a use that was already counted. */
+    private suspend fun putState(t: Routine.Tick, state: Int?) {
+        val old = dao.logsOn(t.day).find { it.productId == t.product && it.slot == t.slot }?.state
+        if (old == LOG_COUNTED && state != LOG_DONE && state != LOG_COUNTED) setCounted(t, true)
+        when {
+            state == null -> dao.deleteLog(t.product, t.day, t.slot)
+            state == LOG_DONE && old == LOG_COUNTED -> Unit
+            dao.product(t.product) == null -> Unit
+            else -> {
+                val wasCounted = state == LOG_DONE && countedPrefs().contains(key(t))
+                dao.putLog(LogEntity(t.product, t.day, t.slot, if (wasCounted) LOG_COUNTED else state))
+                if (wasCounted) setCounted(t, false)
+            }
+        }
+    }
+
     /** Today only. [state] is LOG_DONE, LOG_SKIP or null to clear. */
     suspend fun setLog(productId: Long, slot: Int, state: Int?) = write {
-        val day = today().toEpochDay()
-        val old = dao.logsOn(day).find { it.productId == productId && it.slot == slot }?.state
-        when {
-            // shortcut: unticking a counted tick refunds nothing, so ticking it again uses one more; add a state if that matters.
-            state == null -> dao.deleteLog(productId, day, slot)
-            state == LOG_DONE && old == LOG_COUNTED -> Unit
-            dao.product(productId) != null -> dao.putLog(LogEntity(productId, day, slot, state))
-        }
+        putState(Routine.Tick(productId, today().toEpochDay(), slot), state)
     }
 
     /** Puts a tick back the way it was ([state] null = none); a [day] that is over stays as it is. */
     suspend fun restoreLog(day: Long, productId: Long, slot: Int, state: Int?) = write {
-        if (day != today().toEpochDay()) return@write
-        if (state == null) dao.deleteLog(productId, day, slot)
-        else if (dao.product(productId) != null) dao.putLog(LogEntity(productId, day, slot, state))
+        if (day == today().toEpochDay()) putState(Routine.Tick(productId, day, slot), state)
     }
 
     /**
@@ -99,14 +129,14 @@ object RoutineRepo {
         val date = today()
         if (day != date.toEpochDay()) return@write LongArray(0)
         val due = Routine.pending(dao.products(), dao.logsOn(day), slot, date)
-        due.forEach { dao.putLog(LogEntity(it.id, day, slot, LOG_DONE)) }
+        due.forEach { putState(Routine.Tick(it.id, day, slot), LOG_DONE) }
         due.map { it.id }.toLongArray()
     }
 
     suspend fun undoAllDone(slot: Int, day: Long, ids: LongArray) = write {
         if (day != today().toEpochDay()) return@write
-        dao.logsOn(day).filter { it.slot == slot && it.state == LOG_DONE && it.productId in ids }
-            .forEach { dao.deleteLog(it.productId, day, slot) }
+        dao.logsOn(day).filter { it.slot == slot && it.state != LOG_SKIP && it.productId in ids }
+            .forEach { putState(Routine.Tick(it.productId, day, slot), null) }
     }
 
     // ---- products -----------------------------------------------------------------------------
@@ -181,12 +211,16 @@ object RoutineRepo {
         val day = today().toEpochDay()
         dao.insertPurchase(PurchaseEntity(productId = id, name = p.name, qty = n, unitPrice = price, day = day))
         val total = (n.toLong() * price).coerceAtMost(Budget.MAX_AMOUNT.toLong()).toInt()
-        if (account != null && total > 0) db.budget().insert(
-            EntryEntity(
-                day = day, account = account, type = TX_PAY, amount = total, category = category,
+        if (account != null && total > 0) {
+            // Money is dated by the calendar like any other entry, not by the 04:00 routine day.
+            val entry = EntryEntity(
+                day = LocalDate.now().toEpochDay(), account = account, type = TX_PAY, amount = total, category = category,
                 note = if (n == 1) p.name else "${p.name} × $n"
             )
-        )
+            // The remembered account may have been archived or replaced since.
+            val accounts = db.budget().accounts()
+            if (accounts.any { it.id == account && !it.archived } && Budget.valid(entry, accounts)) db.budget().insert(entry)
+        }
     }
 
     /**

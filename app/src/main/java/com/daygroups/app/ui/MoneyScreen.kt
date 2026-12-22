@@ -81,6 +81,7 @@ import com.daygroups.app.data.TX_WITHDRAW
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Due
 import com.daygroups.app.domain.Money
+import com.daygroups.app.domain.Recount
 import com.daygroups.app.domain.Routine
 import com.daygroups.app.domain.Selection
 import com.daygroups.app.ui.theme.Area
@@ -91,6 +92,7 @@ import com.daygroups.app.util.Search
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import androidx.compose.ui.text.TextStyle
 
 private fun monthName(m: YearMonth) = m.format(DateTimeFormatter.ofPattern("MMMM"))
@@ -148,7 +150,7 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
 
     val month = YearMonth.from(today).minusMonths(back.toLong())
     val routineRestock = remember(routineData, routineToday) {
-        routineData?.let { Routine.needToBuy(it.effective(routineToday)).sumOf { p -> p.price }.toLong() } ?: 0L
+        routineData?.let { Routine.needToBuy(it.effective(routineToday)).sumOf { p -> p.price.toLong() } } ?: 0L
     }
     val dueForList = remember(data?.reminders, today) {
         data?.reminders.orEmpty().mapNotNull { r -> Due.pending(r, today).takeIf { it.isNotEmpty() }?.let { r to it } }
@@ -161,7 +163,7 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
         shown.filter { e ->
             (filterDay == null || e.day == filterDay) &&
                 (filterAccountId == null || e.account == filterAccountId || e.toAccount == filterAccountId) &&
-                (filterCategory == null || e.category == filterCategory) &&
+                Search.spendingIn(e, filterCategory) &&
                 Search.entry(e, dNow?.accounts.orEmpty(), q)
         }
     }
@@ -171,6 +173,17 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
     var sel by remember { mutableStateOf(Selection()) }
     val selection = sel.within(visibleIds)
     var categoryPicker by remember { mutableStateOf(false) }
+    var recount by remember { mutableStateOf<Pair<Set<Long>, List<Recount>>?>(null) }
+    fun deleteSelected(ids: Set<Long>, fixes: List<Recount>) {
+        sel = Selection()
+        vm.deleteMany(ids) { removed ->
+            fixes.forEach { vm.save(it.new) }
+            if (removed.isNotEmpty()) undo.offer(
+                "Deleted ${removed.size} ${if (removed.size == 1) "entry" else "entries"}",
+                { vm.restoreMany(removed); fixes.forEach { vm.save(it.old) } }
+            )
+        }
+    }
     BackHandler(enabled = selection.active) { sel = Selection() }
 
     Page(
@@ -190,13 +203,9 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
                     WideButton({ categoryPicker = true }, Modifier.weight(1.4f)) { Text("Category", maxLines = 1) }
                     WideButton({
                         val ids = selection.ids
-                        sel = Selection()
-                        vm.deleteMany(ids) { removed ->
-                            if (removed.isNotEmpty()) undo.offer(
-                                "Deleted ${removed.size} ${if (removed.size == 1) "entry" else "entries"}",
-                                { vm.restoreMany(removed) }
-                            )
-                        }
+                        val all = data?.entries.orEmpty()
+                        val fixes = Budget.keepCounted(all, all.filter { it.id in ids }, emptyList())
+                        if (fixes.isEmpty()) deleteSelected(ids, fixes) else recount = ids to fixes
                     }, Modifier.weight(1f)) { Text("Delete", color = DgColors.Error, maxLines = 1) }
                 }
             }
@@ -279,8 +288,8 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
                             "Spent in ${if (month.year == today.year) monthName(month) else monthTitle(month)}",
                             Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge
                         )
-                        IconButton(onClick = { back++ }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
-                        IconButton(onClick = { back-- }, enabled = back > 0) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
+                        IconButton(onClick = { back++; filterDay = null }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
+                        IconButton(onClick = { back--; filterDay = null }, enabled = back > 0) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
                     }
                     if (back == 0) Budget.dailyBudgetLeft(totalSpent, limits.firstOrNull { it.name == Budget.TOTAL }?.monthLimit ?: 0, today)?.let {
                         val text = "${Fmt.masked(sumText(it), hidden)} a day left to spend"
@@ -391,6 +400,10 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
         }
     }
 
+    recount?.let { (ids, fixes) ->
+        CountedDialog(fixes, { recount = null }) { recount = null; deleteSelected(ids, it) }
+    }
+
     if (categoryPicker) {
         val names = data?.categories.orEmpty().map { it.name }.filter { it.isNotBlank() }
         LedgerSheet(title = "Category for ${selection.count} selected", onDismiss = { categoryPicker = false }) {
@@ -413,7 +426,11 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
         }
     }
 
-    if (pickingDay) DateDialog(filterDay ?: today.toEpochDay(), { pickingDay = false }, maxEpochDay = today.toEpochDay()) { filterDay = it }
+    if (pickingDay) DateDialog(filterDay ?: today.toEpochDay(), { pickingDay = false }, maxEpochDay = today.toEpochDay()) {
+        filterDay = it
+        // The log shows one month, so go to the picked day's.
+        back = ChronoUnit.MONTHS.between(YearMonth.from(LocalDate.ofEpochDay(it)), YearMonth.from(today)).toInt().coerceAtLeast(0)
+    }
 
     val accounts = data?.accounts.orEmpty()
     logging?.let { (r, dueMonth) ->
@@ -530,7 +547,7 @@ private fun Figure(text: String, hidden: Boolean, color: Color = DgColors.Text, 
 }
 
 /** Screen readers hear "Amount hidden" instead of the dots while amounts are masked. */
-private fun Modifier.amountDesc(hidden: Boolean, shown: String): Modifier =
+internal fun Modifier.amountDesc(hidden: Boolean, shown: String): Modifier =
     if (!hidden) this else clearAndSetSemantics { contentDescription = hiddenDesc(shown) }
 
 private fun hiddenDesc(shown: String): String = shown.replace(Fmt.masked("", true), Fmt.HIDDEN_DESC)
