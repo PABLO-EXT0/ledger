@@ -16,7 +16,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -40,7 +39,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,7 +86,6 @@ import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.ui.theme.Ink
-import com.daygroups.app.ui.theme.isNight
 import com.daygroups.app.util.Fmt
 import com.daygroups.app.util.Updater
 import java.time.LocalDate
@@ -461,14 +458,14 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     val budget: BudgetViewModel = viewModel()
     val scope = rememberCoroutineScope()
     val undo = remember { Undo(scope) }
-    val minute = rememberMinute()
-    val night by remember { derivedStateOf { isNight(minute.value.toLocalTime()) } }
+    // Outlives the start screen, so that the dots pick up where they were on the way back.
+    val wall = rememberDotWall()
     var open by rememberSaveable { mutableStateOf<Area?>(null) }
     var openNewTimer by remember { mutableStateOf(false) }
     val onStack = nav.currentBackStackEntryAsState().value?.destination?.route.let { it == null || it == "home" }
 
     CompositionLocalProvider(LocalUndo provides undo) {
-        CardTheme((open ?: Area.ALARMS).colors(night)) {
+        CardTheme((open ?: Area.ALARMS).colors) {
             Box(Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
                 NavHost(
                     navController = nav, startDestination = "home", modifier = Modifier.fillMaxSize(),
@@ -479,15 +476,13 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                     popExitTransition = { slideOutVertically(tween(260)) { it } }
                 ) {
                     composable("home") {
-                        StackScreen(open, { open = it }, night, nav, vm, routine, budget, openNewTimer) { openNewTimer = false }
+                        StackScreen(open, { open = it }, nav, vm, routine, budget, wall, openNewTimer) { openNewTimer = false }
                     }
-                    /** A page over the stack, in the colour of the card it belongs to; with no area, of the one it was opened from. */
+                    /** A page over the start, in the colour of the area it belongs to; with no area, of the one it was opened from. */
                     fun page(route: String, area: Area?, vararg ids: String, content: @Composable (Bundle) -> Unit) =
                         composable(route, ids.map { navArgument(it) { type = NavType.LongType } }) {
-                            CardTheme((area ?: open ?: Area.ALARMS).colors(night)) {
-                                Box(
-                                    Modifier.fillMaxSize().padding(3.dp).clip(MaterialTheme.shapes.extraLarge).background(DgColors.Background)
-                                ) { content(it.arguments ?: Bundle.EMPTY) }
+                            CardTheme((area ?: open ?: Area.ALARMS).colors) {
+                                Box(Modifier.fillMaxSize().background(DgColors.Background)) { content(it.arguments ?: Bundle.EMPTY) }
                             }
                         }
                     page("product/{id}", Area.ROUTINE, "id") { ProductScreen(routine, nav, it.getLong("id")) }
@@ -510,7 +505,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                 }
                 SnackbarHost(
                     undo.state,
-                    Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = if (onStack) TAB_HEIGHT else 8.dp)
+                    Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = if (onStack && open != null) DOCK_HEIGHT else 8.dp)
                 ) { UndoBar(it) }
             }
             UpdatePrompt()
@@ -542,7 +537,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
 private fun UndoBar(data: SnackbarData) {
     Row(
         Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium)
-            .background(Color(0xFF3A3021)).background(Ink.copy(alpha = 0.7f)).border(3.dp, Color.White.copy(alpha = 0.2f), MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.inverseSurface)
             .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -552,7 +547,7 @@ private fun UndoBar(data: SnackbarData) {
         )
         data.visuals.actionLabel?.let {
             TextButton(onClick = { data.performAction() }) {
-                Text(it, color = Area.ALARMS.colors(false).card, style = MaterialTheme.typography.labelLarge)
+                Text(it, color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelLarge)
             }
         }
     }

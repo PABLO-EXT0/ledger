@@ -3,6 +3,7 @@ package com.daygroups.app.ui
 import android.content.Intent
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,18 +33,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daygroups.app.Repo
@@ -53,16 +56,17 @@ import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.ui.theme.Ink
-import com.daygroups.app.ui.theme.isNight
-import java.time.LocalTime
 import kotlin.math.roundToInt
 
 private const val HOLD_MS = 1200f
 private const val SETTLE_MS = 700L
 
+/** Where the middle of the time is, as a share of the height. */
+private const val TIME_AT = 0.3f
+
 /**
- * What a ringing alarm or timer shows, over the lock screen and inside the app: most of the screen snoozes on a tap,
- * the bottom has to be held to stop.
+ * What a ringing alarm or timer shows, over the lock screen and inside the app: rings of light around the time. A tap
+ * anywhere snoozes, and the button at the bottom has to be held to stop, which puts the lights out from the top.
  */
 @Composable
 fun RingScreen(info: RingInfo) {
@@ -72,52 +76,57 @@ fun RingScreen(info: RingInfo) {
     }
     val isTimer = info.alarmId >= Repo.TIMER_BASE
     val area = if (isTimer) Area.TIMER else Area.ALARMS
-    val night = remember { isNight(LocalTime.now()) }
     // It can appear under a finger that was already on its way to something else.
     val shownAt = remember(info) { SystemClock.uptimeMillis() }
+    val time = info.timeText.substringBefore(' ')
+    val unit = info.timeText.substringAfter(' ', "")
+    // Fresh for every ring, so a finger still holding cannot stop the next one too.
+    val held = remember(info.alarmId) { Animatable(0f) }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Ink).systemBarsPadding().padding(3.dp)) {
-        val holdHeight = (maxHeight * 0.26f).coerceAtMost(190.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // Bright at night too: this is the one screen that has to wake someone up.
-            CardTheme(area.colors(false)) {
+    CardTheme(area.colors) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Ink)) {
+            val low = maxHeight < 480.dp
+            val timeHeight = minOf(76.dp, maxHeight * 0.13f)
+            DotRinging(time, area, if (low) 0.2f else TIME_AT, { held.value }, Modifier.fillMaxSize())
+            Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp).padding(bottom = 12.dp)) {
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(DgColors.Background)
-                        .clickable(role = Role.Button) {
+                    Modifier.weight(1f).fillMaxWidth()
+                        .clickable(interactionSource = null, indication = null, role = Role.Button) {
                             if (SystemClock.uptimeMillis() - shownAt > SETTLE_MS) send(AlarmService.ACTION_SNOOZE)
                         }
-                        .padding(horizontal = 20.dp, vertical = 24.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                        .semantics { contentDescription = info.timeText }
+                        .padding(top = this@BoxWithConstraints.maxHeight * (if (low) 0.2f else TIME_AT) + timeHeight),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    val back = Modifier.clip(MaterialTheme.shapes.small).background(Ink).padding(horizontal = 14.dp, vertical = 3.dp)
+                    if (unit.isNotEmpty()) Text(unit, back, color = DgColors.Accent, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        info.label + "\n" + info.groupName, maxLines = 4, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 32.sp, lineHeight = 36.sp)
+                        info.label, back, maxLines = if (low) 1 else 3, overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp, lineHeight = 31.sp)
                     )
-                    Box(Modifier.weight(1f).padding(vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
-                        Fig(info.timeText.substringBefore(' '), unit = info.timeText.substringAfter(' ', ""), size = 210.dp)
-                    }
+                    if (info.groupName.isNotBlank()) Text(
+                        info.groupName, back, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge
+                    )
+                    Spacer(Modifier.weight(1f))
                     Text(
-                        if (isTimer) "Tap for one more minute" else "Tap to snooze ${info.snoozeMinutes} min",
-                        style = MaterialTheme.typography.titleLarge
+                        if (isTimer) "Tap for one more minute" else "Tap to snooze ${info.snoozeMinutes} min", back,
+                        style = MaterialTheme.typography.titleMedium
                     )
+                    Spacer(Modifier.height(10.dp))
                 }
-            }
-            CardTheme(area.colors(night)) {
-                // Fresh for every ring, so a finger still holding cannot stop the next one too.
                 key(info.alarmId) {
-                    HoldToStop(Modifier.fillMaxWidth().height(holdHeight)) { send(AlarmService.ACTION_DISMISS) }
+                    HoldToStop(held, Modifier.fillMaxWidth().height(if (low) 72.dp else 104.dp)) { send(AlarmService.ACTION_DISMISS) }
                 }
             }
         }
     }
 }
 
-/** Fills from the bottom while held; screen readers get it as a plain button. */
+/** Fills from the left while held; screen readers get it as a plain button. */
 @Composable
-private fun HoldToStop(modifier: Modifier, onStop: () -> Unit) {
+private fun HoldToStop(progress: Animatable<Float, AnimationVector1D>, modifier: Modifier, onStop: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     var holding by remember { mutableStateOf(false) }
-    val progress = remember { Animatable(0f) }
     val stop by rememberUpdatedState(onStop)
 
     LaunchedEffect(holding) {
@@ -131,14 +140,13 @@ private fun HoldToStop(modifier: Modifier, onStop: () -> Unit) {
         }
     }
 
-    val fill = DgColors.Background
+    val fill = DgColors.Accent
     Box(
         modifier
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(DgColors.Tint)
+            .background(Color.White)
             .drawBehind {
-                val h = size.height * progress.value.coerceIn(0f, 1f)
-                drawRect(fill, Offset(0f, size.height - h), Size(size.width, h))
+                drawRect(fill, size = Size(size.width * progress.value.coerceIn(0f, 1f), size.height))
             }
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
@@ -152,6 +160,9 @@ private fun HoldToStop(modifier: Modifier, onStop: () -> Unit) {
             },
         contentAlignment = Alignment.Center
     ) {
-        Text(if (holding) "Keep holding" else "Hold to stop", style = MaterialTheme.typography.displaySmall)
+        Text(
+            if (holding) "Keep holding" else "Hold to stop", color = Ink,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp)
+        )
     }
 }

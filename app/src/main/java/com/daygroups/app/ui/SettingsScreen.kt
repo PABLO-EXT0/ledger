@@ -94,7 +94,7 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
                 Text(
                     "On the days you pick, only one group rings: the one you switched on last. Any other group " +
                         "that runs that day is silenced for that day only and keeps ringing on its other days.",
-                    style = MaterialTheme.typography.bodySmall, color = DgColors.Text
+                    style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary
                 )
                 CompactDayRow(exclusive) { vm.setExclusiveDays(it) }
             }
@@ -103,7 +103,7 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
             SettingsSection("Currency") {
                 Text(
                     "Only the label changes. Amounts are not converted.",
-                    style = MaterialTheme.typography.bodySmall, color = DgColors.Text
+                    style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Fmt.CURRENCIES.forEach { c ->
@@ -121,7 +121,7 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
             SettingsSection("Backup and trash") {
                 Text(
                     "Export saves groups, alarms, your routine, your budget and your settings to a file. Import adds the groups and products you do not have yet; next to groups already here they arrive switched off. Budget entries are restored only if this phone has none, salary and bill reminders only if it has none, and settings only on a phone with no data yet.",
-                    style = MaterialTheme.typography.bodySmall, color = DgColors.Text
+                    style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary
                 )
                 Column {
                     NavRow("Export backup") { export.launch("ledger-backup.json") }
@@ -130,7 +130,7 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
                 }
                 Text(
                     "CSV saves your budget transactions as a spreadsheet file, with accounts and categories by name. Importing a CSV only adds transactions: it shows what it found first, skips lines already in your log, and changes nothing if any line is wrong.",
-                    style = MaterialTheme.typography.bodySmall, color = DgColors.Text
+                    style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary
                 )
                 Column {
                     NavRow("Export transactions (CSV)") { csvExport.launch("ledger-transactions.csv") }
@@ -142,7 +142,7 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
             SettingsSection("Updates") {
                 Text(
                     "Ledger checks GitHub for a newer release when it opens, at most once a day, and asks before installing. Nothing is sent except the request for the version file and the download.",
-                    style = MaterialTheme.typography.bodySmall, color = DgColors.Text
+                    style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary
                 )
                 NavRow("Check for updates") { scope.launch { toast(Updater.check(ctx)) } }
             }
@@ -159,7 +159,7 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
             SettingsSection("Oppo / Realme / Xiaomi / Vivo / Huawei") {
                 Text(
                     "These phones also need Auto-start enabled. This opens it if your phone allows it, otherwise this app's settings page.",
-                    style = MaterialTheme.typography.bodySmall, color = DgColors.Text
+                    style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary
                 )
                 Column {
                     NavRow("Auto-start settings") { Perms.autostart(ctx) }
@@ -244,7 +244,7 @@ private fun AutoBackupRows(vm: MainViewModel, version: Int, toast: (String) -> U
     Text(
         "Automatic backup writes this file to a folder you choose, every day around ${Backups.TIME / 60}:00, and keeps the newest " +
             "${Backups.KEEP}. The files are not encrypted, and they contain your money log.",
-        style = MaterialTheme.typography.bodySmall, color = DgColors.Text
+        style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary
     )
     if (folder != null) Column {
         val id = Uri.decode(folder.substringAfterLast('/'))
@@ -252,7 +252,7 @@ private fun AutoBackupRows(vm: MainViewModel, version: Int, toast: (String) -> U
         Text(
             if (last == null) "No backup saved yet" else "Last saved ${Fmt.date(last.toLocalDate().toEpochDay())}, " +
                 Fmt.time(last.hour, last.minute, DateFormat.is24HourFormat(ctx)),
-            style = MaterialTheme.typography.bodySmall, color = DgColors.Text
+            style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary
         )
         if (failing > 0) Text(
             "Failing since ${Fmt.date(failing)}: ${Repo.backupError}",

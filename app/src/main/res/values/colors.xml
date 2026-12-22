@@ -1,12 +1,12 @@
 <resources>
-    <color name="background">#FF17120B</color>
-    <color name="text">#FFFFF6E3</color>
-    <color name="text_secondary">#FFCFC6B4</color>
-    <color name="alarms">#FFFFC52E</color>
-    <color name="on_alarms">#FF17120B</color>
-    <color name="routine">#FF9FD4F2</color>
-    <color name="on_routine">#FF0C1C2A</color>
-    <color name="money">#FFFF7F5C</color>
-    <color name="on_money">#FF22090A</color>
-    <color name="icon_background">#FF141415</color>
+    <color name="background">#FF000000</color>
+    <color name="text">#FFFFFFFF</color>
+    <color name="text_secondary">#FFA8A8B4</color>
+    <color name="alarms">#FFFF7A3D</color>
+    <color name="on_alarms">#FF2E0F00</color>
+    <color name="routine">#FFFF6EA9</color>
+    <color name="on_routine">#FF3D0420</color>
+    <color name="money">#FF46E296</color>
+    <color name="on_money">#FF00301A</color>
+    <color name="icon_background">#FF000000</color>
 </resources>

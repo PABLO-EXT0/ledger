@@ -43,7 +43,7 @@ private val TOPICS = listOf(
     Topic(
         "How Ledger works",
         "An alarm belongs to a group (for example \"Thursday Home Early\"). Each group repeats on the weekdays you pick, " +
-            "optionally only inside a date range. On the Alarms card, tap a group to turn all its alarms on or off. The arrow " +
+            "optionally only inside a date range. On the Alarms page, tap a group to turn all its alarms on or off. The arrow " +
             "opens the group. Its ⋮ menu has edit, shift, skip today, duplicate, info and delete. Hold a group to select " +
             "several. Type an alarm time on the number keys (6 3 0). " +
             "Alarms that ring after midnight (like a 12:30 AM bedtime) use the \"Rings after midnight\" option so they " +
@@ -63,29 +63,29 @@ private val TOPICS = listOf(
     ),
     Topic(
         "One-day alarms",
-        "For a time you only need once: tap \"One-day alarm\" on the Alarms card, type the time, add a label if you " +
+        "For a time you only need once: tap \"Once\" next to the next alarm, or \"One-day alarm\" on the Alarms page, type the time, add a label if you " +
             "like and save. It has no group and rings once, today if the time is still ahead, otherwise tomorrow. After " +
             "you stop it, it stays listed as done until that day ends, then it is deleted for good. If the phone was off " +
             "at its time, you get a \"Missed alarm\" notification. Deleting one yourself moves it to Trash."
     ),
     Topic(
         "Routine",
-        "The Routine card lists the products due today in Morning, Shower and Night. Tick them as you go, or skip one for " +
+        "The Routine page lists the products due today in Morning, Shower and Night. Tick them as you go, or skip one for " +
             "the day. \"All done\" ticks everything still open for a time of day except optional products (Undo takes " +
             "it back). Stock counts down from the first tick or \"Open bottle\". Every scheduled use that passes is subtracted " +
             "unless skipped or paused (optional products only when ticked). You are warned 10 days before the last pack " +
             "runs out, and then the product shows the days left. Log purchases with \"Bought\", and correct the estimate with " +
-            "\"Adjust days\" or \"Ran out\". Shopping list, History and Price history are on the Routine card. " +
+            "\"Adjust days\" or \"Ran out\". Shopping list, History and Price history are on the Routine page. " +
             "Reminder times are in Settings. The routine day starts at 4 AM."
     ),
     Topic(
         "Money",
-        "To save an expense, open the Money card, tap \"Expense\", type the amount and tap its category. Use " +
+        "To save an expense, tap \"Spend\" on the start screen, or \"Expense\" on the Money page, type the amount and tap its category. Use " +
             "\"Add money\" for money coming in. Balances come from your entries. \"Categories and limits\" sets a monthly " +
             "limit per category and warns you about it. \"Salary and bill reminders\" notifies you at 10:00 on the day of the " +
             "month you set (the last day in shorter months). Nothing is logged until you tap \"Log it\", unless you set a " +
             "reminder to post automatically. When you log one you can change the amount. You can also skip the month. " +
-            "Unanswered ones stay at the top of the Money card."
+            "Unanswered ones stay near the top of the Money page."
     ),
     Topic(
         "Backup",
@@ -162,7 +162,7 @@ fun HelpScreen(nav: NavController) {
                                     t.title,
                                     Modifier.weight(1f),
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = if (isOpen) DgColors.Text else DgColors.Text
+                                    color = if (isOpen) DgColors.Accent else DgColors.Text
                                 )
                                 if (isOpen) {
                                     Icon(painterResource(R.drawable.ic_down), null)

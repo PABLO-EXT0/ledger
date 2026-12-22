@@ -94,21 +94,31 @@ import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Today's progress and what comes next, for the closed card. */
+/** Today's progress and what comes next, for the start of the app. */
 @Composable
 fun routineFace(vm: RoutineViewModel): Face {
     val data by vm.data.collectAsStateWithLifecycle()
     val now by rememberMinute()
-    val d = data ?: return Face("", "", "")
-    val (done, due) = Routine.progress(d.products, d.logs, Routine.routineDay(now))
+    val d = data ?: return Face.Empty
+    val today = Routine.routineDay(now)
+    val (done, due) = Routine.progress(d.products, d.logs, today)
     val next = Routine.nextUp(d.products, d.logs, now)
-    return Face(
-        "$done/$due", "",
-        when {
-            next != null -> "${next.first.name}, next up"
-            d.products.isEmpty() -> "Nothing in your routine yet"
-            due == 0 -> "Nothing due today"
-            else -> "All done today"
+    val title = when {
+        next != null -> next.first.name
+        d.products.isEmpty() -> "Nothing in your routine yet"
+        due == 0 -> "Nothing due today"
+        else -> "All done today"
+    }
+    return Face("$done/$due", "", title, if (next == null) "" else "next, ${Fmt.SLOT_NAMES[next.second].lowercase()}", stepsOf(d, today))
+}
+
+/** Every step that counts today, in the order of the day. */
+@Composable
+private fun stepsOf(d: RoutineData, today: LocalDate): Strip = remember(d, today) {
+    Strip.Steps(
+        (0..2).flatMap { slot ->
+            val (done, due) = Routine.progress(d.products, d.logs, today, slot)
+            List(due) { it < done }
         }
     )
 }
@@ -127,7 +137,7 @@ fun RoutineAction(vm: RoutineViewModel) {
 }
 
 @Composable
-fun RoutinePage(vm: RoutineViewModel, nav: NavController, onClose: () -> Unit) {
+fun RoutinePage(vm: RoutineViewModel, nav: NavController) {
     val data by vm.data.collectAsStateWithLifecycle()
     val days by vm.days.collectAsStateWithLifecycle()
     val now by rememberMinute()
@@ -144,7 +154,7 @@ fun RoutinePage(vm: RoutineViewModel, nav: NavController, onClose: () -> Unit) {
     LaunchedEffect(Unit) { requestNotif() }
 
     Page(
-        Area.ROUTINE.title, onClose, closeLabel = "Show all four cards", closeIcon = Icons.Default.Close,
+        Area.ROUTINE.title, null,
         actions = {
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
                 Icon(Icons.Default.Search, if (searching) "Close product search" else "Search products")
@@ -174,7 +184,7 @@ fun RoutinePage(vm: RoutineViewModel, nav: NavController, onClose: () -> Unit) {
                 item(key = "figure") {
                     val streak = days?.let { Routine.streak(it, today, due, done) } ?: 0
                     Column(Modifier.clearAndSetSemantics { contentDescription = "Done today: $done of $due. Streak: ${daysText(streak)}" }) {
-                        Fig("$done/$due", Modifier.fillMaxWidth(), size = 176.dp)
+                        DotHero(Area.ROUTINE, "$done/$due", stepsOf(d, today), "$done of $due")
                         Say(
                             (if (due == 0) "Nothing due today" else if (done >= due) "Done for today" else "${due - done} to go") +
                                 if (streak > 0) "\n$streak day streak" else ""
@@ -323,8 +333,8 @@ private fun ProductTile(
         Column(
             modifier.heightIn(min = 132.dp).clip(MaterialTheme.shapes.large)
                 .then(
-                    if (skipped) Modifier.border(3.dp, DgColors.Tint, MaterialTheme.shapes.large)
-                    else Modifier.background(if (done) DgColors.Background else DgColors.Tint)
+                    if (skipped) Modifier.border(1.5.dp, DgColors.Tint, MaterialTheme.shapes.large)
+                    else Modifier.background(if (done) DgColors.Background else DgColors.Soft)
                 )
                 .toggleable(done, role = Role.Checkbox) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -338,7 +348,7 @@ private fun ProductTile(
             Row(Modifier.padding(start = 14.dp, end = 10.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     p.name, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
                 )
                 Thumbnail(p.picture, 36.dp)
             }

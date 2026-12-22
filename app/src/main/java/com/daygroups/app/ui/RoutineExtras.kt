@@ -138,9 +138,9 @@ private val MARKS = listOf(DayMark.COMPLETE to "Complete", DayMark.PARTIAL to "P
 @Composable
 private fun Modifier.marked(mark: DayMark, shape: Shape): Modifier = clip(shape).then(
     when (mark) {
-        DayMark.COMPLETE -> Modifier.background(DgColors.Text)
+        DayMark.COMPLETE -> Modifier.background(DgColors.Accent)
         DayMark.PARTIAL -> Modifier.background(DgColors.Tint)
-        DayMark.MISSED -> Modifier.border(3.dp, DgColors.Tint, shape)
+        DayMark.MISSED -> Modifier.border(2.dp, DgColors.Error, shape)
         DayMark.NONE -> Modifier
     }
 )
@@ -222,12 +222,12 @@ private fun DayCell(date: LocalDate, mark: DayMark, isToday: Boolean, modifier: 
     val name = MARKS.firstOrNull { it.first == mark }?.second ?: "Nothing recorded"
     Box(
         modifier.aspectRatio(1f).marked(mark, shape)
-            .then(if (isToday && mark != DayMark.COMPLETE) Modifier.border(3.dp, DgColors.Text, shape) else Modifier)
+            .then(if (isToday && mark != DayMark.COMPLETE) Modifier.border(2.dp, DgColors.Text, shape) else Modifier)
             .clearAndSetSemantics { contentDescription = "${Fmt.date(date.toEpochDay())}, ${if (isToday) "today, " else ""}$name" },
         contentAlignment = Alignment.Center
     ) {
         Text(
-            date.dayOfMonth.toString(), color = if (mark == DayMark.COMPLETE) DgColors.Background else DgColors.Text,
+            date.dayOfMonth.toString(), color = if (mark == DayMark.COMPLETE) DgColors.OnAccent else DgColors.Text,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
         )
     }

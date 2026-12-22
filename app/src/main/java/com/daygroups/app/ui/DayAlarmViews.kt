@@ -129,7 +129,7 @@ fun OneDaySection(
 
 @Composable
 private fun OneDayRow(a: DayAlarmEntity, is24: Boolean, today: LocalDate, onClick: () -> Unit) {
-    val line = DgColors.Text
+    val line = DgColors.Accent
     val tag = when {
         a.missed -> "Missed"
         a.done -> "Done"
@@ -140,9 +140,9 @@ private fun OneDayRow(a: DayAlarmEntity, is24: Boolean, today: LocalDate, onClic
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
             .drawBehind {
-                val w = 3.dp.toPx()
+                val w = 1.5.dp.toPx()
                 drawRoundRect(
-                    line, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(16.dp.toPx()),
+                    line, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(14.dp.toPx()),
                     style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())))
                 )
             }
@@ -153,7 +153,7 @@ private fun OneDayRow(a: DayAlarmEntity, is24: Boolean, today: LocalDate, onClic
         TimeText(Fmt.time(a.hour, a.minute, is24), size = 27.sp, modifier = Modifier.widthIn(min = 92.dp))
         Column(Modifier.weight(1f)) {
             Text(a.label.ifBlank { "Alarm" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(tag, style = MaterialTheme.typography.labelLarge, color = if (a.missed) DgColors.Error else DgColors.Text)
+            Text(tag, style = MaterialTheme.typography.labelLarge, color = if (a.missed) DgColors.Error else DgColors.Accent)
         }
     }
 }

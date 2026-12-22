@@ -16,7 +16,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,7 +63,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,7 +79,6 @@ import com.daygroups.app.domain.Selection
 import com.daygroups.app.domain.Upcoming
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.DgColors
-import com.daygroups.app.ui.theme.Inverted
 import com.daygroups.app.util.Fmt
 import com.daygroups.app.util.Perms
 import com.daygroups.app.util.Search
@@ -90,32 +87,49 @@ import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.launch
 
-/** The next alarm, for the closed card. */
+/** The next alarm, for the start of the app. */
 @Composable
 fun alarmsFace(vm: MainViewModel): Face {
     val groups by vm.groups.collectAsStateWithLifecycle()
     val next by vm.upcoming.collectAsStateWithLifecycle()
     val now by rememberMinute()
     val is24 = is24Hour()
-    val u = next ?: return if (groups == null) Face("", "", "") else Face("Off", "", "No alarm coming up")
+    val strip = daySoFar(vm, now)
+    val u = next ?: return if (groups == null) Face.Empty else Face("Off", "", "No alarm coming up", "", strip)
     val time = Fmt.time(u.alarm.hour, u.alarm.minute, is24)
-    return Face(time.substringBefore(' '), time.substringAfter(' ', ""), "${labelOf(u.alarm)}, ${whenText(u.trigger, now)}")
+    return Face(time.substringBefore(' '), time.substringAfter(' ', ""), labelOf(u.alarm), whenText(u.trigger, now), strip)
 }
 
-/** Whether [AlarmsAction] shows two buttons: Skip as well as the one for a one-day alarm. */
+/** The day as a line, with what still rings today. */
 @Composable
-fun alarmsCanSkip(vm: MainViewModel): Boolean {
-    val next by vm.upcoming.collectAsStateWithLifecycle()
-    return next?.isOneDay == false
+private fun daySoFar(vm: MainViewModel, now: LocalDateTime): Strip {
+    val today by vm.today.collectAsStateWithLifecycle()
+    fun part(t: LocalDateTime) = (t.hour * 60 + t.minute) / 1440f
+    return Strip.Day(today.map { it.trigger }.filter { it.toLocalDate() == now.toLocalDate() }.sorted().map(::part), part(now))
 }
 
+/** With little room ([tight]), the two buttons stand side by side and the second is only its plus. */
 @Composable
-fun AlarmsAction(vm: MainViewModel) {
+fun AlarmsAction(vm: MainViewModel, tight: Boolean) {
     val next by vm.upcoming.collectAsStateWithLifecycle()
     val skip = rememberSkip(vm)
     val editDay = rememberDayAlarmEditor(vm)
-    next?.takeUnless { it.isOneDay }?.let { u -> GoButton("Skip", { skip(u) }, description = "Skip ${labelOf(u.alarm)} once") }
-    GoButton("One-day alarm", { editDay(null) })
+    val once: @Composable (String) -> Unit = {
+        GoButton(it, { editDay(null) }, icon = R.drawable.ic_add, description = DayAlarms.NAME, main = next == null)
+    }
+    val u = next?.takeUnless { it.isOneDay }
+    val skipOne: @Composable (Upcoming) -> Unit = { GoButton("Skip", { skip(it) }, description = "Skip ${labelOf(it.alarm)} once") }
+    when {
+        u == null -> once("Once")
+        tight -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            once("")
+            skipOne(u)
+        }
+        else -> {
+            skipOne(u)
+            once("Once")
+        }
+    }
 }
 
 private val Upcoming.isOneDay get() = DayAlarms.isDayAlarm(alarm.id)
@@ -160,7 +174,7 @@ private fun whenText(trigger: LocalDateTime, now: LocalDateTime): String {
 }
 
 @Composable
-fun AlarmsPage(vm: MainViewModel, nav: NavController, onClose: () -> Unit) {
+fun AlarmsPage(vm: MainViewModel, nav: NavController) {
     val home by vm.home.collectAsStateWithLifecycle()
     val byDay by vm.groupByDay.collectAsStateWithLifecycle()
     val todayOverride by vm.todayOverride.collectAsStateWithLifecycle()
@@ -209,8 +223,8 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController, onClose: () -> Unit) {
 
     Page(
         title = if (selection.active) "${selection.count} selected" else Area.ALARMS.title,
-        onClose = if (selection.active) { { sel = Selection() } } else onClose,
-        closeLabel = if (selection.active) "Close selection" else "Show all four cards",
+        onClose = if (selection.active) { { sel = Selection() } } else null,
+        closeLabel = "Close selection",
         closeIcon = Icons.Default.Close,
         actions = {
             if (selection.active) {
@@ -269,7 +283,6 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController, onClose: () -> Unit) {
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp)
         ) {
             if (query.isBlank()) {
-                if (missing.isNotEmpty()) item(key = "setup") { SetupCard(missing) { nav.navigate("settings") } }
                 item(key = "next") {
                     NextAlarm(vm, is24, onChange = { a ->
                         if (DayAlarms.isDayAlarm(a.id)) editDayById(a.id) else nav.navigate("alarmEdit/${a.groupId}/${a.id}")
@@ -282,6 +295,7 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController, onClose: () -> Unit) {
                         }
                     }
                 }
+                if (missing.isNotEmpty()) item(key = "setup") { SetupCard(missing) { nav.navigate("settings") } }
                 item(key = "later") {
                     LaterToday(vm, is24) { u -> if (u.isOneDay) editDayById(u.alarm.id) else nav.navigate("group/${u.group.id}") }
                 }
@@ -361,18 +375,16 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController, onClose: () -> Unit) {
 
 @Composable
 private fun SetupCard(missing: List<String>, onFix: () -> Unit) {
-    Inverted {
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(MaterialTheme.shapes.large).background(DgColors.Background)
-                .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Alarms may not ring", style = MaterialTheme.typography.titleMedium)
-                Text("To set up: ${missing.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
-            }
-            MiniButton(onClick = onFix) { Text("Fix") }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(MaterialTheme.shapes.large).background(DgColors.Soft)
+            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Alarms may not ring", color = DgColors.Error, style = MaterialTheme.typography.titleMedium)
+            Text("To set up: ${missing.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
         }
+        GoButton("Fix", onFix)
     }
 }
 
@@ -384,12 +396,12 @@ private fun NextAlarm(vm: MainViewModel, is24: Boolean, onChange: (AlarmEntity) 
     Column(Modifier.fillMaxWidth()) {
         val u = next
         if (u == null) {
-            Fig("Off", size = 176.dp)
+            DotHero(Area.ALARMS, "Off", daySoFar(vm, now), "Off")
             Say("No alarm coming up.\nTurn a group on to hear from it.")
         } else {
             val time = Fmt.time(u.alarm.hour, u.alarm.minute, is24)
-            Fig(time.substringBefore(' '), Modifier.fillMaxWidth(), time.substringAfter(' ', ""), 176.dp)
-            Say("${labelOf(u.alarm)}\n${whenText(u.trigger, now)}")
+            DotHero(Area.ALARMS, time.substringBefore(' '), daySoFar(vm, now), time)
+            Say("${labelOf(u.alarm)}\n${if (is24) "" else "${time.substringAfter(' ')}, "}${whenText(u.trigger, now)}")
         }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (u != null) {
@@ -451,7 +463,7 @@ private fun OnlyToday(groups: List<GroupUi>, todayBit: Int, overrideId: Long?, o
     }
 }
 
-/** A group as one big switch: filled while it is on. The arrow opens it; holding it starts a selection. */
+/** A group as one big switch. The arrow opens it; holding it starts a selection. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GroupSlab(
@@ -470,39 +482,35 @@ private fun GroupSlab(
         modifier.fillMaxWidth().padding(bottom = 7.dp).graphicsLayer { this.alpha = alpha }.height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Inverted(g.enabled) {
-            Column(
-                Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp).clip(MaterialTheme.shapes.medium)
-                    .then(
-                        if (g.enabled) Modifier.background(DgColors.Background)
-                        else Modifier.border(3.dp, DgColors.Tint, MaterialTheme.shapes.medium)
-                    )
-                    .combinedClickable(
-                        onClickLabel = if (selecting) "Select ${g.name}" else if (g.enabled) "Turn off" else "Turn on",
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (selecting) onSelect() else onToggle(!g.enabled)
-                        },
-                        onLongClickLabel = "Select groups", onLongClick = onSelect
-                    )
-                    .semantics {
-                        if (selecting) this.selected = selected
-                        else { role = Role.Switch; toggleableState = ToggleableState(g.enabled) }
-                    }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    g.name, style = MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis
+        Row(
+            Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp).clip(MaterialTheme.shapes.large).background(DgColors.Soft)
+                .combinedClickable(
+                    onClickLabel = if (selecting) "Select ${g.name}" else if (g.enabled) "Turn off" else "Turn on",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (selecting) onSelect() else onToggle(!g.enabled)
+                    },
+                    onLongClickLabel = "Select groups", onLongClick = onSelect
                 )
-                val small = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
-                Text("${Fmt.days(g.daysMask)}, ${if (g.enabled) "on" else "off"}", style = small)
+                .semantics {
+                    if (selecting) this.selected = selected
+                    else { role = Role.Switch; toggleableState = ToggleableState(g.enabled) }
+                }
+                .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    g.name, style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, lineHeight = 24.sp),
+                    color = if (g.enabled) DgColors.Text else DgColors.Secondary, maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                val small = MaterialTheme.typography.bodySmall
+                Text(Fmt.days(g.daysMask), style = small, color = DgColors.Secondary)
                 Text(
                     if (ui.count == 0) "No alarms yet"
                     else if (ui.count == 1) Fmt.key(ui.firstKey, is24)
                     else "${Fmt.key(ui.firstKey, is24)} to ${Fmt.key(ui.lastKey, is24)}, ${ui.count} alarms",
-                    style = small
+                    style = small, color = DgColors.Secondary
                 )
                 if (g.shiftEpochDay == todayEpoch && g.shiftMinutes != 0) {
                     Text("Shifted ${if (g.shiftMinutes > 0) "+" else ""}${g.shiftMinutes} min today", style = small, color = DgColors.Warn)
@@ -511,10 +519,11 @@ private fun GroupSlab(
                 else if (ui.overriddenTodayBy != null) Text("Quiet today, ${ui.overriddenTodayBy} rings instead", style = small, color = DgColors.Warn)
                 if (g.enabled && ui.silencedBy != null) Text(ui.silencedBy, style = small, color = DgColors.Error)
             }
+            DgSwitch(g.enabled, g.name, null)
         }
         when {
             selecting -> IconButton(onClick = onSelect) {
-                Icon(Icons.Default.CheckCircle, if (selected) "Deselect ${g.name}" else "Select ${g.name}", tint = if (selected) DgColors.Text else DgColors.Soft)
+                Icon(Icons.Default.CheckCircle, if (selected) "Deselect ${g.name}" else "Select ${g.name}", tint = if (selected) DgColors.Accent else DgColors.Muted)
             }
             onMove != null -> Column {
                 IconButton(onClick = { onMove(true) }, enabled = canUp) { Icon(painterResource(R.drawable.ic_up), "Move ${g.name} up") }

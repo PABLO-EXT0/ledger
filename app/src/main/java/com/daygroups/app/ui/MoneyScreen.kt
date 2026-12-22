@@ -8,7 +8,7 @@ import androidx.compose.ui.semantics.role
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -86,7 +85,6 @@ import com.daygroups.app.domain.Routine
 import com.daygroups.app.domain.Selection
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.DgColors
-import com.daygroups.app.ui.theme.Inverted
 import com.daygroups.app.util.Fmt
 import com.daygroups.app.util.Search
 import java.time.LocalDate
@@ -94,6 +92,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import androidx.compose.ui.text.TextStyle
+import kotlin.math.roundToInt
 
 private fun monthName(m: YearMonth) = m.format(DateTimeFormatter.ofPattern("MMMM"))
 private fun monthTitle(m: YearMonth) = m.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
@@ -106,13 +105,13 @@ private fun shortDay(day: Long, today: LocalDate): String = when (day) {
 private fun sumText(amount: Long) = "${Fmt.money(amount)} ${Fmt.currency}"
 private fun Money?.orZero() = this ?: Money(0L, 0L)
 
-/** What there is, and what is left per day, for the closed card. */
+/** What there is, and what is left per day, for the start of the app. */
 @Composable
 fun moneyFace(vm: BudgetViewModel): Face {
     val data by vm.data.collectAsStateWithLifecycle()
     val now by rememberMinute()
     val today = now.toLocalDate()
-    val d = data ?: return Face("", "", "")
+    val d = data ?: return Face.Empty
     val hidden = Repo.budgetHidden
     val total = remember(d) { Budget.accountMap(d.entries, d.accounts).values.sumOf { it.balance } }
     val spent = remember(d, today) { Budget.spent(d.entries, YearMonth.from(today)) }
@@ -120,18 +119,27 @@ fun moneyFace(vm: BudgetViewModel): Face {
     val perDay = Budget.dailyBudgetLeft(spent, limit, today)
     return Face(
         Fmt.masked(Fmt.money(total), hidden), "",
-        if (perDay != null) "${Fmt.masked(sumText(perDay), hidden)} a day left to spend"
-        else "${Fmt.masked(sumText(spent), hidden)} spent this month"
+        if (perDay != null) "${Fmt.masked(sumText(perDay), hidden)} a day" else "${Fmt.masked(sumText(spent), hidden)} spent",
+        if (perDay != null) "left to spend" else "this month", spendingOf(d, today, hidden)
     )
+}
+
+/** What each of the last three weeks' days cost; nothing while amounts are hidden. */
+@Composable
+private fun spendingOf(d: BudgetData, today: LocalDate, hidden: Boolean): Strip? = remember(d.entries, today, hidden) {
+    if (hidden) null else {
+        val byDay = d.entries.filter { it.type == TX_PAY }.groupBy { it.day }
+        Strip.Days((20L downTo 0L).map { ago -> byDay[today.toEpochDay() - ago].orEmpty().sumOf { it.amount.toLong() } })
+    }
 }
 
 @Composable
 fun MoneyAction(nav: NavController) {
-    GoButton("Expense", { nav.navigate("entry/0") }, icon = R.drawable.ic_add, description = "Add expense")
+    GoButton("Spend", { nav.navigate("entry/0") }, icon = R.drawable.ic_add, description = "Add expense")
 }
 
 @Composable
-fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController, onClose: () -> Unit) {
+fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController) {
     val data by vm.data.collectAsStateWithLifecycle()
     val routineData by routine.data.collectAsStateWithLifecycle()
     val now by rememberMinute()
@@ -188,8 +196,8 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
 
     Page(
         title = if (selection.active) "${selection.count} selected" else Area.MONEY.title,
-        onClose = if (selection.active) { { sel = Selection() } } else onClose,
-        closeLabel = if (selection.active) "Close selection" else "Show all four cards", closeIcon = Icons.Default.Close,
+        onClose = if (selection.active) { { sel = Selection() } } else null,
+        closeLabel = "Close selection", closeIcon = Icons.Default.Close,
         actions = {
             if (selection.active) MiniButton(
                 { sel = if (selection.allSelected(visibleIds)) Selection() else selection.selectAll(visibleIds) },
@@ -241,8 +249,11 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
                 val free = total - upcomingTotal
                 Column {
                     val totalText = Fmt.masked(Fmt.money(total), hidden)
-                    Fig(totalText, Modifier.fillMaxWidth().amountDesc(hidden, "Total balance $totalText"), size = 150.dp)
-                    val freeText = "${Fmt.masked(sumText(free), hidden)} free after\nwhat is coming up"
+                    DotHero(
+                        Area.MONEY, totalText, spendingOf(d, today, hidden),
+                        "Total balance ${if (hidden) Fmt.HIDDEN_DESC else totalText}"
+                    )
+                    val freeText = "${Fmt.masked(sumText(free), hidden)} free\nafter what is coming up"
                     Say(freeText, Modifier.amountDesc(hidden, freeText))
                     val small = listOfNotNull(
                         if (upcomingTotal > 0) "Coming up ${Fmt.masked(Fmt.money(upcomingTotal), hidden)}" else null,
@@ -470,23 +481,21 @@ private fun sumOf(entries: List<EntryEntity>, account: Int?): Long =
 
 @Composable
 private fun DueCard(name: String, text: String, textModifier: Modifier, onSkip: () -> Unit, onLog: () -> Unit) {
-    Inverted {
-        Column(
-            Modifier.fillMaxWidth().padding(top = 12.dp).clip(MaterialTheme.shapes.large).background(DgColors.Background).padding(16.dp)
-        ) {
-            Text("$name is due", style = MaterialTheme.typography.headlineSmall)
-            Text(text, textModifier.padding(top = 2.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WideButton(onSkip, Modifier.weight(1f).semantics { contentDescription = "Skip $name" }, minHeight = 50.dp) { Text("Skip") }
-                WideButton(onLog, Modifier.weight(1f).semantics { contentDescription = "Log $name" }, primary = true, minHeight = 50.dp) { Text("Log it") }
-            }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 12.dp).clip(MaterialTheme.shapes.large).border(1.5.dp, DgColors.Accent, MaterialTheme.shapes.large).padding(16.dp)
+    ) {
+        Text("$name is due", style = MaterialTheme.typography.headlineSmall)
+        Text(text, textModifier.padding(top = 2.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WideButton(onSkip, Modifier.weight(1f).semantics { contentDescription = "Skip $name" }, minHeight = 50.dp) { Text("Skip") }
+            WideButton(onLog, Modifier.weight(1f).semantics { contentDescription = "Log $name" }, primary = true, minHeight = 50.dp) { Text("Log it") }
         }
     }
 }
 
 private class Bar(val name: String, val spent: Long, val limit: Int)
 
-/** One upright bar per limit, filling as it is spent and striped once it is over; [marker] is where the month is. */
+/** One column of dots per limit, filling as it is spent and red once it is over; the white row, [marker], is where the month is. */
 @Composable
 private fun LimitBars(bars: List<Bar>, marker: Float?, hidden: Boolean, picked: String?, onPick: (String) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -496,9 +505,9 @@ private fun LimitBars(bars: List<Bar>, marker: Float?, hidden: Boolean, picked: 
             bars.forEach { b ->
                 val part = b.spent.toFloat() / b.limit
                 val name = b.name.ifEmpty { "All" }
-                val on = DgColors.Text
+                val on = if (part > 1f) DgColors.Error else DgColors.Accent
                 val off = DgColors.Tint
-                val back = DgColors.Background
+                val now = DgColors.Text
                 val spoken = if (hidden) "$name, ${Fmt.HIDDEN_DESC}" else "$name, ${Fmt.money(b.spent)} of ${Fmt.money(b.limit.toLong())}"
                 Column(
                     Modifier.width(each).clip(MaterialTheme.shapes.extraSmall).clickable(role = Role.Button) { onPick(b.name) }
@@ -510,14 +519,16 @@ private fun LimitBars(bars: List<Bar>, marker: Float?, hidden: Boolean, picked: 
                         },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Canvas(Modifier.fillMaxWidth().height(170.dp).clip(MaterialTheme.shapes.extraSmall)) {
-                        drawRect(off)
-                        val top = size.height * (1f - part.coerceIn(0f, 1f))
-                        drawRect(on, Offset(0f, top), Size(size.width, size.height - top))
-                        if (part > 1f) stripes(off)
-                        if (marker != null) {
-                            val y = size.height * (1f - marker)
-                            drawRect(if (y > top) back else on, Offset(0f, y - 1.5.dp.toPx()), Size(size.width, 3.dp.toPx()))
+                    Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+                        val rows = 15
+                        val step = size.height / rows
+                        val cols = (size.width / step).toInt().coerceIn(1, 8)
+                        val left = (size.width - (cols - 1) * step) / 2
+                        val lit = (part.coerceIn(0f, 1f) * rows).roundToInt().coerceAtLeast(if (b.spent > 0) 1 else 0)
+                        val due = marker?.let { (it * rows).roundToInt().coerceIn(1, rows) - 1 }
+                        for (r in 0 until rows) for (c in 0 until cols) {
+                            val color = if (r == due) now else if (r < lit) on else off
+                            drawCircle(color, step * if (r < lit || r == due) 0.42f else 0.3f, Offset(left + c * step, size.height - (r + 0.5f) * step))
                         }
                     }
                     Fig(Fmt.masked(Fmt.money(b.spent), hidden), Modifier.padding(top = 7.dp), size = 24.dp, color = if (Budget.level(b.spent, b.limit) == 2) DgColors.Error else DgColors.Text)
@@ -594,7 +605,7 @@ private fun EntryRow(
     ) {
         if (selecting) Icon(
             Icons.Default.CheckCircle, null,
-            tint = if (selected) DgColors.Text else DgColors.Soft
+            tint = if (selected) DgColors.Text else DgColors.Muted
         )
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
