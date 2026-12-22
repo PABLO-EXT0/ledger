@@ -1,0 +1,21 @@
+.roomy{--bg:#fff;--ink:#2a1433;--dim:#71607a;--line:#ece3ee;--soft:#f3ecf4;--acc:#b23a10;--on:#fff;--warn:#c21f3a;--good:#0b7a53;--r:10px;--tr:12px;--font:'Lexend',system-ui,sans-serif;--num:'Jersey 10','Lexend',monospace;--numw:400;--nums:0;--semi:600;--bold:700;--figs:104px;--barh:14px;--barr:4px}
+.roomy.night{--bg:#241338;--ink:#fbf3ff;--dim:#bfa9d2;--line:#ffffff1c;--soft:#ffffff17;--warn:#ff96a3;--good:#7fe0b4}
+.g-alarms{--acc:#b8450a}.g-routine{--acc:#0c7566}.g-money{--acc:#8a5a00}.g-timer{--acc:#c0283c}
+.night .g-alarms{--acc:#ffb02e;--on:#2a1433}.night .g-routine{--acc:#5fe0cb;--on:#2a1433}.night .g-money{--acc:#ffd450;--on:#2a1433}.night .g-timer{--acc:#ff8b8f;--on:#2a1433}
+.air{position:absolute;inset:0;transition:background .6s}.air.dawn{background:linear-gradient(#ff9d7a,#ffd9ae 55%)}.air.day{background:linear-gradient(#46b3e6,#b5e8f7 55%)}.air.night{background:linear-gradient(#1b1546,#4a2f7a 60%)}
+.view{position:absolute;left:0;right:0;top:4.5cqh;transform-origin:50% 50%;transition:transform .7s cubic-bezier(.4,0,.1,1)}.view svg{display:block;width:100%;overflow:visible}.view text{font-family:'Jersey 10',monospace;font-weight:400}
+.phone .tag{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#2a1433;min-height:44px;padding:0 12px;border-radius:9px;box-shadow:0 4px 0 #2a143333;animation:fade .4s .3s both}.tag::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-7px;border:7px solid transparent;border-top-color:#fff;border-bottom:3px solid transparent}
+.tag b{font-family:var(--num);font-size:31px;line-height:1;font-weight:400;font-variant-numeric:tabular-nums}
+.sheet{position:absolute;inset:auto 0 0;z-index:4;background:var(--bg);animation:up .35s cubic-bezier(.2,.8,.2,1)}
+.low{padding:8px 18px 14px;border-radius:22px 22px 0 0}.card{display:flex;align-items:center;gap:8px;min-height:calc((100cqh - 53cqh)/4);border-bottom:1px solid var(--line)}.card:last-child{border:0}.phone .card .main{flex:1;min-width:0}.card .main b{display:block;font-size:18px;font-weight:600}.card .main small{color:var(--dim)}
+.phone .do{background:var(--acc);color:var(--on);min-height:48px;padding:0 18px;border-radius:10px;font-weight:600;box-shadow:inset 0 -4px 0 #0003}.phone .do.n{padding:0;width:48px;text-align:center}
+.high{top:36cqh;border-radius:22px 22px 0 0;display:flex;flex-direction:column;overflow:hidden}.high .scroll{flex:1;min-height:0;padding:8px 20px 28px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:10px 12px 4px}.phone .tabs button{min-height:44px;border-radius:10px;text-align:center;font-size:15px;font-weight:500;color:var(--dim)}.phone .tabs [aria-pressed=true]{background:var(--acc);color:var(--on);font-weight:600}
+.roomy .row .t{font-size:29px}.roomy .amt.lg,.roomy .nums b{font-size:31px}.roomy .mins button{font-size:42px!important}.roomy .row .t small,.roomy .fig small{font-family:var(--font);font-weight:500}.roomy .fig small{font-size:20px}
+.roomy .top p{font-size:18px;font-weight:500;margin-top:4px}.roomy .top .fig{color:var(--acc)}
+.phone .gear,.phone .out{position:absolute;z-index:5;top:12px;right:12px;background:#fff!important;color:#2a1433}.phone .out{right:auto;left:12px}
+.flash{position:absolute;inset:0;z-index:2;animation:flash 1s steps(2) infinite!important}@keyframes flash{from{background:#ffb02e00}to{background:#ffb02e55}}
+.shake .clock{animation:sh .16s linear infinite;transform-box:fill-box;transform-origin:50% 100%}@keyframes sh{0%{rotate:-4deg}50%{rotate:4deg}100%{rotate:-4deg}}
+.stop{position:absolute;inset:auto 0 0;z-index:6;background:#fff;color:#2a1433;border-radius:22px 22px 0 0;padding:20px 16px 16px;display:flex;flex-direction:column;height:56cqh}.phone .snz2{flex:1;padding:0 6px;display:flex;flex-direction:column;align-items:flex-start}.snz2 .fig{font-size:120px;color:#b8450a}.snz2 b{font-size:24px;font-weight:600;margin-top:6px}.snz2 small{font-size:16px}.snz2 span{margin-top:auto;padding-bottom:14px;font-weight:600;font-size:18px}
+.roomy .hold{margin:0;border-radius:16px;background:#2a1433;color:#fff;box-shadow:inset 0 -8px 0 #0006;font-size:22px}.roomy .hold i{background:#e5484d}
+.roomy .toast{bottom:14px;z-index:20}
