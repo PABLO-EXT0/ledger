@@ -62,6 +62,13 @@ private val TOPICS = listOf(
             "already there are marked in the group. Nothing is removed for you."
     ),
     Topic(
+        "One-day alarms",
+        "For a time you only need once: tap \"One-day alarm\" on the Alarms card, type the time, add a label if you " +
+            "like and save. It has no group and rings once, today if the time is still ahead, otherwise tomorrow. After " +
+            "you stop it, it stays listed as done until that day ends, then it is deleted for good. If the phone was off " +
+            "at its time, you get a \"Missed alarm\" notification. Deleting one yourself moves it to Trash."
+    ),
+    Topic(
         "Routine",
         "The Routine card lists the products due today in Morning, Shower and Night. Tick them as you go, or skip one for " +
             "the day. \"All done\" ticks everything still open for a time of day except optional products (Undo takes " +

@@ -70,3 +70,25 @@ data class AlarmEntity(
 ) {
     val sortKey: Int get() = (if (nextDay) 1440 else 0) + hour * 60 + minute
 }
+
+/** A temporary alarm with no group. It rings once on [day] and is deleted when the day it rang is over. */
+@Entity(tableName = "day_alarms")
+data class DayAlarmEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val hour: Int,
+    val minute: Int,
+    val label: String = "",
+    /** Epoch day it is due to ring. */
+    val day: Long,
+    /** Epoch millis it was last set; settles a clock time that happens twice. */
+    val setAt: Long,
+    /** Epoch day it first rang, null until then. */
+    val firedDay: Long? = null,
+    /** Epoch millis of a pending snooze. */
+    val snoozeAt: Long? = null,
+    /** Stopped, or reported as missed: deleted once its day is over. */
+    val done: Boolean = false,
+    val missed: Boolean = false,
+    /** Epoch millis when moved to trash, null = live. */
+    val deletedAt: Long? = null
+)

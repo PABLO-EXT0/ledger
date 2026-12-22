@@ -178,7 +178,8 @@ class ReminderReceiver : BroadcastReceiver() {
                         Reminders.showSlot(context, slot)
                         Repo.afterChange() // arms tomorrow's
                     }
-                    Reminders.ACTION_STOCK, Reminders.ACTION_MONEY, Reminders.ACTION_BACKUP -> Repo.afterChange()
+                    Reminders.ACTION_STOCK, Reminders.ACTION_MONEY, Reminders.ACTION_BACKUP,
+                    DayAlarmRunner.ACTION_SWEEP -> Repo.afterChange()
                     MoneyDue.ACTION_LOG -> MoneyDue.log(context, intent)
                     Reminders.ACTION_ALL_DONE -> if (slot in 0..2) {
                         val day = intent.getLongExtra(Reminders.EXTRA_DAY, -1L)

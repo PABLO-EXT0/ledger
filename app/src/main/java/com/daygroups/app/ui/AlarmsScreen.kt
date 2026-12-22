@@ -75,6 +75,7 @@ import androidx.navigation.NavController
 import com.daygroups.app.R
 import com.daygroups.app.Repo
 import com.daygroups.app.data.AlarmEntity
+import com.daygroups.app.domain.DayAlarms
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.domain.Selection
 import com.daygroups.app.domain.Upcoming
@@ -105,8 +106,12 @@ fun alarmsFace(vm: MainViewModel): Face {
 fun AlarmsAction(vm: MainViewModel) {
     val next by vm.upcoming.collectAsStateWithLifecycle()
     val skip = rememberSkip(vm)
-    next?.let { u -> GoButton("Skip", { skip(u) }, description = "Skip ${labelOf(u.alarm)} once") }
+    val editDay = rememberDayAlarmEditor(vm)
+    next?.takeUnless { it.isOneDay }?.let { u -> GoButton("Skip", { skip(u) }, description = "Skip ${labelOf(u.alarm)} once") }
+    GoButton("One-day alarm", { editDay(null) })
 }
+
+private val Upcoming.isOneDay get() = DayAlarms.isDayAlarm(alarm.id)
 
 private fun labelOf(a: AlarmEntity) = a.label.ifBlank { "Alarm" }
 
@@ -166,6 +171,10 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController, onClose: () -> Unit) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var sel by remember { mutableStateOf(Selection()) }
+    val oneDay by vm.dayAlarms.collectAsStateWithLifecycle()
+    val editDay = rememberDayAlarmEditor(vm)
+    val editDayById = { pseudoId: Long -> oneDay.find { DayAlarms.pseudoId(it.id) == pseudoId }?.let { editDay(it) }; Unit }
+    val oneDayShown = remember(oneDay, query) { oneDay.filter { Search.matches(query, it.label, DayAlarms.NAME) } }
     val visible = remember(home, query) {
         home?.groups.orEmpty().let { gs -> if (query.isBlank()) gs else gs.filter { Search.group(it, query) } }
     }
@@ -255,7 +264,9 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController, onClose: () -> Unit) {
             if (query.isBlank()) {
                 if (missing.isNotEmpty()) item(key = "setup") { SetupCard(missing) { nav.navigate("settings") } }
                 item(key = "next") {
-                    NextAlarm(vm, is24, onChange = { a -> nav.navigate("alarmEdit/${a.groupId}/${a.id}") }) {
+                    NextAlarm(vm, is24, onChange = { a ->
+                        if (DayAlarms.isDayAlarm(a.id)) editDayById(a.id) else nav.navigate("alarmEdit/${a.groupId}/${a.id}")
+                    }) {
                         val groups = home?.groups.orEmpty()
                         when (groups.size) {
                             0 -> nav.navigate("groupEdit/0")
@@ -264,8 +275,11 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController, onClose: () -> Unit) {
                         }
                     }
                 }
-                item(key = "later") { LaterToday(vm, is24) { nav.navigate("group/$it") } }
+                item(key = "later") {
+                    LaterToday(vm, is24) { u -> if (u.isOneDay) editDayById(u.alarm.id) else nav.navigate("group/${u.group.id}") }
+                }
             }
+            item(key = "oneDay") { OneDaySection(oneDayShown, is24, query.isBlank(), { editDay(null) }, { editDay(it) }) }
 
             val ui = home ?: return@LazyColumn
             val todayBit = 1 shl today
@@ -292,7 +306,7 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController, onClose: () -> Unit) {
                     Icons.Default.Notifications, "No groups yet",
                     "A group is a set of alarms for certain days. Make your first one below."
                 )
-            } else if (visible.isEmpty()) item(key = "noResults") {
+            } else if (visible.isEmpty() && oneDayShown.isEmpty()) item(key = "noResults") {
                 EmptyState(Icons.Default.Search, "No results", "No group or alarm label matches \"${query.trim()}\".")
             }
             if (!byDay) {
@@ -372,7 +386,7 @@ private fun NextAlarm(vm: MainViewModel, is24: Boolean, onChange: (AlarmEntity) 
         }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (u != null) {
-                WideButton({ skip(u) }, Modifier.weight(1.15f)) { Text("Skip once", maxLines = 1) }
+                if (!u.isOneDay) WideButton({ skip(u) }, Modifier.weight(1.15f)) { Text("Skip once", maxLines = 1) }
                 WideButton({ onChange(u.alarm) }, Modifier.weight(1f)) { Text("Change", maxLines = 1) }
             }
             WideButton(onNew, Modifier.weight(1f), primary = true) {
@@ -385,7 +399,7 @@ private fun NextAlarm(vm: MainViewModel, is24: Boolean, onChange: (AlarmEntity) 
 
 /** The rest of today's alarms: three of them, or all once asked for. */
 @Composable
-private fun LaterToday(vm: MainViewModel, is24: Boolean, onOpen: (Long) -> Unit) {
+private fun LaterToday(vm: MainViewModel, is24: Boolean, onOpen: (Upcoming) -> Unit) {
     val next by vm.upcoming.collectAsStateWithLifecycle()
     val today by vm.today.collectAsStateWithLifecycle()
     val skip = rememberSkip(vm)
@@ -399,13 +413,13 @@ private fun LaterToday(vm: MainViewModel, is24: Boolean, onOpen: (Long) -> Unit)
             onTrailing = if (rest.size > few.size) { { all = !all } } else null
         )
         (if (all) rest else few).forEach { u ->
-            RuledRow(onClick = { onOpen(u.group.id) }, onClickLabel = "Open ${u.group.name}") {
+            RuledRow(onClick = { onOpen(u) }, onClickLabel = "Open ${u.group.name}") {
                 TimeText(Fmt.time(u.alarm.hour, u.alarm.minute, is24), size = 27.sp, modifier = Modifier.widthIn(min = 92.dp))
                 Column(Modifier.weight(1f)) {
                     Text(labelOf(u.alarm), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(u.group.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                MiniButton({ skip(u) }, Modifier.semantics { contentDescription = "Skip ${labelOf(u.alarm)}" }) { Text("Skip") }
+                if (!u.isOneDay) MiniButton({ skip(u) }, Modifier.semantics { contentDescription = "Skip ${labelOf(u.alarm)}" }) { Text("Skip") }
             }
         }
     }

@@ -16,6 +16,8 @@ import com.daygroups.app.R
 import com.daygroups.app.Repo
 import com.daygroups.app.RoutineRepo
 import com.daygroups.app.alarm.Reminders
+import com.daygroups.app.domain.DayAlarms
+import java.time.ZoneId
 import com.daygroups.app.domain.Routine
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.ui.MainActivity
@@ -103,7 +105,10 @@ class TodayWidget : AppWidgetProvider() {
             Repo.init(ctx)
 
             val now = LocalDateTime.now()
-            val next = Schedule.upcoming(Repo.dao.groups(), Repo.dao.alarms(), now, Repo.exclusiveDays, Repo.todayOverride())
+            val next = DayAlarms.next(
+                Schedule.upcoming(Repo.dao.groups(), Repo.dao.alarms(), now, Repo.exclusiveDays, Repo.todayOverride()),
+                Repo.dao.dayAlarms(), now, ZoneId.systemDefault()
+            )
             val alarmTime: String
             val alarmLabel: String
             if (next == null) {

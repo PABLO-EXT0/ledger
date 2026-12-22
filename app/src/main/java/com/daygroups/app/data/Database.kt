@@ -100,12 +100,37 @@ interface DayDao {
 
     @Query("UPDATE alarms SET enabled = :on WHERE id = :id")
     suspend fun setAlarmEnabled(id: Long, on: Boolean)
+
+    // ---- one-day alarms -----------------------------------------------------------------------
+    @Query("SELECT * FROM day_alarms WHERE deletedAt IS NULL ORDER BY day, hour, minute, id")
+    fun observeDayAlarms(): Flow<List<DayAlarmEntity>>
+
+    @Query("SELECT * FROM day_alarms WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+    fun observeTrashedDayAlarms(): Flow<List<DayAlarmEntity>>
+
+    @Query("SELECT * FROM day_alarms WHERE deletedAt IS NULL ORDER BY day, hour, minute, id")
+    suspend fun dayAlarms(): List<DayAlarmEntity>
+
+    @Query("SELECT * FROM day_alarms WHERE id = :id")
+    suspend fun dayAlarm(id: Long): DayAlarmEntity?
+
+    @Insert suspend fun insertDayAlarm(a: DayAlarmEntity): Long
+    @Update suspend fun updateDayAlarm(a: DayAlarmEntity)
+
+    @Query("DELETE FROM day_alarms WHERE id = :id")
+    suspend fun hardDeleteDayAlarm(id: Long)
+
+    @Query("DELETE FROM day_alarms WHERE deletedAt IS NOT NULL AND deletedAt < :before")
+    suspend fun purgeDayAlarms(before: Long)
+
+    @Query("DELETE FROM day_alarms WHERE deletedAt IS NOT NULL")
+    suspend fun emptyTrashDayAlarms()
 }
 
 @Database(
     entities = [GroupEntity::class, AlarmEntity::class, ProductEntity::class, LogEntity::class, PurchaseEntity::class, DayRecordEntity::class,
-        EntryEntity::class, CategoryEntity::class, MoneyReminderEntity::class, AccountEntity::class],
-    version = 11, exportSchema = false
+        EntryEntity::class, CategoryEntity::class, MoneyReminderEntity::class, AccountEntity::class, DayAlarmEntity::class],
+    version = 12, exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): DayDao
@@ -223,5 +248,16 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE money_reminders ADD COLUMN autoPost INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE budget_entries ADD COLUMN sourceKey TEXT")
+    }
+}
+
+/** v11 -> v12: one-day alarms, in a table of their own. Only adds; the SQL must match what Room generates. */
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `day_alarms` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `hour` INTEGER NOT NULL, " +
+                "`minute` INTEGER NOT NULL, `label` TEXT NOT NULL, `day` INTEGER NOT NULL, `setAt` INTEGER NOT NULL, " +
+                "`firedDay` INTEGER, `snoozeAt` INTEGER, `done` INTEGER NOT NULL, `missed` INTEGER NOT NULL, `deletedAt` INTEGER)"
+        )
     }
 }

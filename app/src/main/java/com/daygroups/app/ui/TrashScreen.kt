@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.Repo
+import com.daygroups.app.domain.DayAlarms
 import com.daygroups.app.domain.Restore
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Fmt
@@ -39,6 +40,7 @@ import com.daygroups.app.util.Fmt
 fun TrashScreen(vm: MainViewModel, nav: NavController) {
     val groups by vm.trashedGroups.collectAsStateWithLifecycle()
     val trashedAlarms by vm.trashedAlarms.collectAsStateWithLifecycle()
+    val oneDay by vm.trashedDayAlarms.collectAsStateWithLifecycle()
     val live by vm.groups.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val is24 = remember { DateFormat.is24HourFormat(ctx) }
@@ -50,11 +52,11 @@ fun TrashScreen(vm: MainViewModel, nav: NavController) {
     var confirmEmpty by remember { mutableStateOf(false) }
 
     Page("Trash", { nav.popBackStack() }, actions = {
-        if (groups.isNotEmpty() || loose.isNotEmpty()) {
+        if (groups.isNotEmpty() || loose.isNotEmpty() || oneDay.isNotEmpty()) {
             MiniButton(onClick = { confirmEmpty = true }) { Text("Empty", color = DgColors.Error) }
         }
     }) {
-        if (groups.isEmpty() && loose.isEmpty()) {
+        if (groups.isEmpty() && loose.isEmpty() && oneDay.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState(Icons.Default.Delete, "Trash is empty", "Deleted groups and alarms stay here for ${Repo.TRASH_DAYS} days.")
             }
@@ -75,6 +77,13 @@ fun TrashScreen(vm: MainViewModel, nav: NavController) {
                     TrashRow(
                         title = g.name, sub = "Group, $n alarm${if (n == 1) "" else "s"}, ${Fmt.days(g.daysMask)}",
                         onRestore = { vm.restoreGroup(g.id) }, onForever = { vm.deleteForever(g, null) }
+                    )
+                }
+                items(oneDay, key = { "d${it.id}" }) { a ->
+                    TrashRow(
+                        title = "${Fmt.time(a.hour, a.minute, is24)}  ${a.label.ifBlank { "Alarm" }}",
+                        sub = "${DayAlarms.NAME}. Once its time is over, restoring sets it for the next one",
+                        onRestore = { vm.restoreDayAlarm(a.id) }, onForever = { vm.deleteDayAlarmForever(a.id) }
                     )
                 }
                 items(loose, key = { "a${it.first.id}" }) { (a, groupName) ->
@@ -102,7 +111,7 @@ fun TrashScreen(vm: MainViewModel, nav: NavController) {
 private fun TrashRow(title: String, sub: String, onRestore: () -> Unit, onForever: () -> Unit) {
     Column(Modifier.fillMaxWidth().hairline().padding(vertical = 12.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniButton(onClick = onRestore) { Text("Restore") }
             MiniButton(onClick = onForever) { Text("Delete forever", color = DgColors.Error) }

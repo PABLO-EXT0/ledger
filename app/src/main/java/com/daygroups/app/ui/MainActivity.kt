@@ -76,6 +76,9 @@ import com.daygroups.app.alarm.Reminders
 import com.daygroups.app.alarm.RingState
 import com.daygroups.app.alarm.TimerNotifications
 import com.daygroups.app.data.AlarmEntity
+import com.daygroups.app.data.DayAlarmEntity
+import com.daygroups.app.domain.DayAlarms
+import java.time.ZoneId
 import com.daygroups.app.data.GroupEntity
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Schedule
@@ -205,16 +208,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         g?.let { buildHome(it, a, ex, ov, today) }
     }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, null)
 
+    val dayAlarms: StateFlow<List<DayAlarmEntity>> =
+        Repo.dao.observeDayAlarms().stateIn(viewModelScope, whileSubscribed, emptyList())
+
     val upcoming: StateFlow<Upcoming?> =
         combine(groups, alarms, exclusiveDays, todayOverride, minute) { g, a, ex, ov, n ->
-            Schedule.upcoming(g.orEmpty(), a, n, ex, ov?.takeIf { it.first == n.toLocalDate() })
-        }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, null)
+            n to Schedule.upcoming(g.orEmpty(), a, n, ex, ov?.takeIf { it.first == n.toLocalDate() })
+        }.combine(dayAlarms) { (n, next), d -> DayAlarms.next(next, d, n, ZoneId.systemDefault()) }
+            .distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, null)
 
     /** Collected only while the "Today" sheet is open. */
     val today: StateFlow<List<Upcoming>> =
         combine(groups, alarms, exclusiveDays, todayOverride, minute) { g, a, ex, ov, n ->
-            Schedule.remainingToday(g.orEmpty(), a, n, ex, ov?.takeIf { it.first == n.toLocalDate() })
-        }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, emptyList())
+            n to Schedule.remainingToday(g.orEmpty(), a, n, ex, ov?.takeIf { it.first == n.toLocalDate() })
+        }.combine(dayAlarms) { (n, list), d -> DayAlarms.today(list, d, n, ZoneId.systemDefault()) }
+            .distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, emptyList())
 
     private val _byDay = MutableStateFlow(Repo.groupByDay)
     val groupByDay = _byDay.asStateFlow()
@@ -259,6 +267,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val trashedAlarms: StateFlow<List<AlarmEntity>> =
         Repo.dao.observeTrashedAlarms().stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    val trashedDayAlarms: StateFlow<List<DayAlarmEntity>> =
+        Repo.dao.observeTrashedDayAlarms().stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    fun saveDayAlarm(id: Long, hour: Int, minute: Int, label: String, done: (DayAlarmEntity) -> Unit) {
+        viewModelScope.launch { done(Repo.saveDayAlarm(id, hour, minute, label)) }
+    }
+    fun putBackDayAlarm(a: DayAlarmEntity) { viewModelScope.launch { Repo.putBackDayAlarm(a) } }
+    fun deleteDayAlarm(id: Long) { viewModelScope.launch { Repo.deleteDayAlarm(id) } }
+    fun restoreDayAlarm(id: Long) { viewModelScope.launch { Repo.restoreDayAlarm(id) } }
+    fun deleteDayAlarmForever(id: Long) { viewModelScope.launch { Repo.deleteDayAlarmForever(id) } }
 
     fun restoreGroup(id: Long) { viewModelScope.launch { Repo.restoreGroup(id) } }
     fun restoreAlarm(id: Long) { viewModelScope.launch { Repo.restoreAlarm(id) } }

@@ -45,6 +45,11 @@ android {
     buildFeatures { compose = true }
 }
 
+// Room writes each database version's schema here; the migration test reads them.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.core:core-ktx:1.15.0")
@@ -67,4 +72,5 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303") // real org.json for the feed test; Android's is a stub on the JVM
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.3") // runs the Room migrations in a JVM test
 }

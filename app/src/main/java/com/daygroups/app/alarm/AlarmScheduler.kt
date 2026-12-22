@@ -71,7 +71,7 @@ object AlarmScheduler {
     }
 
     /** Arms the next occurrence of every enabled alarm; cancels the rest. Safe to call any time. */
-    suspend fun rescheduleAll(ctx: Context) = withContext(Dispatchers.IO) {
+    suspend fun rescheduleAll(ctx: Context, booted: Boolean = false) = withContext(Dispatchers.IO) {
         // Re-arm running timers and put their countdowns back (e.g. after reboot).
         // On the main thread, like every button, so a pause cannot land between the read and the arm.
         withContext(Dispatchers.Main) {
@@ -93,6 +93,7 @@ object AlarmScheduler {
                 cancel(ctx, a.id)
             }
         }
+        DayAlarmRunner.sweep(ctx, booted) // before the snoozes, which it may drop
         for ((id, triggerMs) in Repo.snoozedAlarms()) {
             scheduleAt(ctx, id, triggerMs, snooze = true)
             AlarmService.showSnoozeNotification(ctx, id, triggerMs)

@@ -25,8 +25,14 @@ import com.daygroups.app.data.MIGRATION_6_7
 import com.daygroups.app.data.MIGRATION_7_8
 import com.daygroups.app.data.MIGRATION_8_9
 import com.daygroups.app.data.MIGRATION_10_11
+import com.daygroups.app.data.MIGRATION_11_12
+import com.daygroups.app.data.DayAlarmEntity
+import com.daygroups.app.alarm.DayAlarmRunner
+import com.daygroups.app.domain.DayAlarms
+import java.time.ZoneId
 import com.daygroups.app.data.MIGRATION_9_10
 import androidx.room.withTransaction
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import com.daygroups.app.data.VIB_OFF
@@ -134,7 +140,7 @@ object Repo {
     fun init(ctx: Context) {
         if (::db.isInitialized) return
         app = ctx.applicationContext
-        db = Room.databaseBuilder(app, AppDatabase::class.java, "daygroups.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build()
+        db = Room.databaseBuilder(app, AppDatabase::class.java, "daygroups.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).build()
         prefs = app.getSharedPreferences("daygroups", Context.MODE_PRIVATE)
         com.daygroups.app.util.Fmt.currency = prefs.getString("currency", "EGP") ?: "EGP"
     }
@@ -297,8 +303,8 @@ object Repo {
     }
 
     /** Reschedule every alarm, refresh widget and Quick Settings tile. Call after any change. */
-    suspend fun afterChange() {
-        AlarmScheduler.rescheduleAll(app)
+    suspend fun afterChange(booted: Boolean = false) {
+        AlarmScheduler.rescheduleAll(app, booted)
         DayGroupsWidget.update(app)
         TodayWidget.update(app)
         DayGroupsTile.refresh(app)
@@ -482,6 +488,68 @@ object Repo {
         afterChange()
     }
 
+    // ---- one-day alarms -----------------------------------------------------------------------
+
+    /**
+     * Adds (id 0) or changes a one-day alarm and returns it. It is set for the next time [hour]:[minute] comes round,
+     * except that changing only the label of one still waiting to ring leaves its timing alone.
+     */
+    suspend fun saveDayAlarm(id: Long, hour: Int, minute: Int, label: String): DayAlarmEntity {
+        val saved = DayAlarmRunner.lock.withLock {
+            val old = if (id == 0L) null else dao.dayAlarm(id)
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+            if (old != null && old.hour == hour && old.minute == minute && (DayAlarms.due(old, zone) ?: 0) > now) {
+                old.copy(label = label).also { dao.updateDayAlarm(it) }
+            } else {
+                val new = DayAlarms.scheduled(
+                    DayAlarmEntity(id = old?.id ?: 0, hour = hour, minute = minute, label = label, day = 0, setAt = now), now, zone
+                )
+                if (old == null) new.copy(id = dao.insertDayAlarm(new)) else new.also { dao.updateDayAlarm(it); dropSnooze(it.id) }
+            }
+        }
+        afterChange()
+        return saved
+    }
+
+    /** Undoes an edit: the alarm exactly as it was, unless it has been deleted for good since. */
+    suspend fun putBackDayAlarm(a: DayAlarmEntity) {
+        DayAlarmRunner.lock.withLock {
+            dropSnooze(a.id)
+            dao.updateDayAlarm(a)
+        }
+        afterChange()
+    }
+
+    private fun dropSnooze(rowId: Long) {
+        val id = DayAlarms.pseudoId(rowId)
+        removeSnooze(id)
+        AlarmScheduler.cancelSnooze(app, id)
+        AlarmService.cancelSnoozeNotification(app, id)
+    }
+
+    suspend fun deleteDayAlarm(id: Long) {
+        DayAlarmRunner.lock.withLock {
+            val a = dao.dayAlarm(id) ?: return@withLock
+            AlarmScheduler.cancel(app, DayAlarms.pseudoId(id))
+            dropSnooze(id)
+            dao.updateDayAlarm(a.copy(deletedAt = System.currentTimeMillis()))
+        }
+        afterChange()
+    }
+
+    suspend fun restoreDayAlarm(id: Long) {
+        DayAlarmRunner.lock.withLock {
+            val a = dao.dayAlarm(id) ?: return@withLock
+            dao.updateDayAlarm(DayAlarms.restored(a, System.currentTimeMillis(), ZoneId.systemDefault()))
+        }
+        afterChange()
+    }
+
+    suspend fun deleteDayAlarmForever(id: Long) = dao.hardDeleteDayAlarm(id)
+
+    // ---- trash --------------------------------------------------------------------------------
+
     suspend fun deleteForever(group: GroupEntity?, alarm: AlarmEntity?) {
         group?.let { dao.hardDeleteGroup(it.id) }
         alarm?.let { dao.hardDeleteAlarm(it.id) }
@@ -490,12 +558,14 @@ object Repo {
     suspend fun emptyTrash() {
         dao.emptyTrashAlarms()
         dao.emptyTrashGroups()
+        dao.emptyTrashDayAlarms()
     }
 
     suspend fun purgeTrash() {
         val cutoff = System.currentTimeMillis() - TRASH_DAYS * 86_400_000L
         dao.purgeAlarms(cutoff)
         dao.purgeGroups(cutoff)
+        dao.purgeDayAlarms(cutoff)
     }
 
     // ---- export / import ----------------------------------------------------------------------
@@ -520,6 +590,7 @@ object Repo {
             )
         }
         val root = JSONObject().put("app", "daygroups").put("version", 5).put("exclusiveDays", exclusiveDays).put("groups", groups)
+            .put("dayAlarms", DayAlarms.toJson(dao.dayAlarms()))
         RoutineRepo.exportInto(root)
         BudgetRepo.exportInto(root)
         return root.toString(2)
@@ -570,6 +641,8 @@ object Repo {
                         )
                     })
                 }
+                DayAlarms.fromJson(root.optJSONArray("dayAlarms"), System.currentTimeMillis(), ZoneId.systemDefault())
+                    .forEach { dao.insertDayAlarm(it) }
                 entries = BudgetRepo.importFrom(root, replaceBudget)
                 RoutineRepo.importFrom(root, pictures, obsolete)
             }
@@ -598,6 +671,10 @@ object Repo {
             val n = java.time.LocalTime.now()
             val name = storedTimers().find { it.id == id }?.name.orEmpty()
             return RingInfo(id, name.ifEmpty { "Timer" }, "Time is up", Fmt.time(n.hour, n.minute, is24), null, true, 1)
+        }
+        if (DayAlarms.isDayAlarm(id)) {
+            val d = dao.dayAlarm(DayAlarms.rowId(id))?.takeIf { it.deletedAt == null } ?: return null
+            return RingInfo(id, d.label.ifBlank { "Alarm" }, DayAlarms.NAME, Fmt.time(d.hour, d.minute, is24), null, true, 10)
         }
         val a = dao.alarm(id) ?: return null
         val g = dao.group(a.groupId) ?: return null

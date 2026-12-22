@@ -26,6 +26,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.daygroups.app.R
 import com.daygroups.app.Repo
+import com.daygroups.app.domain.DayAlarms
 import com.daygroups.app.ui.MainActivity
 import com.daygroups.app.util.Fmt
 import kotlinx.coroutines.CoroutineScope
@@ -113,7 +114,10 @@ class AlarmService : Service() {
     private var player: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val timeout = Runnable { finishRinging() }
+    private val timeout = Runnable {
+        RingState.current.value?.let { stopped(it.alarmId) }
+        finishRinging()
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -133,6 +137,7 @@ class AlarmService : Service() {
                     Repo.addSnooze(it.alarmId, triggerMs)
                     AlarmScheduler.scheduleAt(this, it.alarmId, triggerMs, snooze = true)
                     showSnoozeNotification(this, it.alarmId, triggerMs, it.label)
+                    runBlocking(Dispatchers.IO) { DayAlarmRunner.snoozed(it.alarmId, triggerMs) }
                 }
                 finishRinging()
             }
@@ -140,6 +145,7 @@ class AlarmService : Service() {
                 RingState.current.value?.let {
                     Repo.removeSnooze(it.alarmId)
                     cancelSnoozeNotification(this, it.alarmId)
+                    stopped(it.alarmId)
                 }
                 finishRinging()
             }
@@ -166,6 +172,8 @@ class AlarmService : Service() {
             return
         }
         stopSound()
+        // Before anything can sweep, so this one is known to be ringing.
+        runBlocking(Dispatchers.IO) { DayAlarmRunner.fired(id) }
         RingState.current.value = info
         startForegroundCompat(buildNotification(info))
 
@@ -178,6 +186,13 @@ class AlarmService : Service() {
 
         // Arm this alarm's next occurrence (and keep everything else armed).
         CoroutineScope(Dispatchers.IO).launch { AlarmScheduler.rescheduleAll(applicationContext) }
+    }
+
+    /** The user (or the ten minute limit) ended this ring; a one-day alarm is now done. */
+    private fun stopped(id: Long) {
+        if (!DayAlarms.isDayAlarm(id)) return
+        runBlocking(Dispatchers.IO) { DayAlarmRunner.stopped(id) }
+        CoroutineScope(Dispatchers.IO).launch { Repo.afterChange() }
     }
 
     private fun startForegroundCompat(n: Notification) {
@@ -275,6 +290,7 @@ class AlarmService : Service() {
     }
 
     override fun onDestroy() {
+        DayAlarmRunner.ringingId = 0
         handler.removeCallbacks(timeout)
         stopSound()
         RingState.current.value = null

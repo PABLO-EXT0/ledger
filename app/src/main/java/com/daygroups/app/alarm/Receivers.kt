@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.daygroups.app.Repo
+import com.daygroups.app.domain.DayAlarms
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,18 @@ class AlarmReceiver : BroadcastReceiver() {
             Repo.removeSnooze(id)
             AlarmScheduler.cancelSnooze(context, id)
             AlarmService.cancelSnoozeNotification(context, id)
+            // For a one-day alarm, calling off the snooze is stopping it.
+            if (DayAlarms.isDayAlarm(id)) {
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        DayAlarmRunner.stopped(id)
+                        Repo.afterChange()
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
             return
         }
         if (id >= Repo.TIMER_BASE) TimerNotifications.cancel(context, id) // the ring takes over
@@ -51,10 +64,11 @@ class AlarmReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Repo.init(context)
+        val booted = intent.action == Intent.ACTION_BOOT_COMPLETED
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                Repo.afterChange()
+                Repo.afterChange(booted)
             } finally {
                 pending.finish()
             }
