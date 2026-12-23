@@ -82,6 +82,7 @@ fun GroupDetailScreen(vm: MainViewModel, nav: NavController, groupId: Long) {
     val exclusive by vm.exclusiveDays.collectAsStateWithLifecycle()
     val todayOverride by vm.todayOverride.collectAsStateWithLifecycle()
     val nowState = rememberMinute()
+    val pending by vm.skipped.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val is24 = remember { DateFormat.is24HourFormat(ctx) }
     val requestNotif = rememberNotifRequester()
@@ -189,6 +190,7 @@ fun GroupDetailScreen(vm: MainViewModel, nav: NavController, groupId: Long) {
                     a = a, group = group, is24 = is24,
                     isNext = a.id == nextId,
                     isDuplicate = a.id in duplicates,
+                    skipped = pending.any { it.alarm.id == a.id },
                     nowState = nowState, silenced = silenced,
                     todayOverride = activeOverride,
                     onToggle = { vm.setAlarmEnabled(a.id, it) },
@@ -291,6 +293,7 @@ private fun AlarmRow(
     is24: Boolean,
     isNext: Boolean,
     isDuplicate: Boolean,
+    skipped: Boolean,
     nowState: State<java.time.LocalDateTime>,
     silenced: Int,
     todayOverride: Pair<java.time.LocalDate, Long>?,
@@ -365,7 +368,6 @@ private fun AlarmRow(
                 DetailRow("Repeats", repeats)
                 DetailRow("Snooze", "${a.snoozeMinutes} min")
                 DetailRow("Next ring", next?.let { Fmt.dateTime(it, is24) } ?: "Not scheduled")
-                val skipped = a.skipTrigger != null && a.skipTrigger > nowState.value.atZone(java.time.ZoneId.systemDefault()).toEpochSecond()
                 if (skipped) DetailRow("Status", "Next ring skipped", MaterialTheme.colorScheme.error)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (group.enabled && a.enabled) MiniButton(onClick = { onSkip(!skipped) }) {

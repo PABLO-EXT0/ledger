@@ -108,7 +108,10 @@ class TodayWidget : AppWidgetProvider() {
 
             val now = LocalDateTime.now()
             val next = DayAlarms.next(
-                Schedule.upcoming(Repo.dao.groups(), Repo.dao.alarms(), now, Repo.exclusiveDays, Repo.scheduleOverride()),
+                // No "ringing now" minute: nothing redraws the widget when it ends.
+                Schedule.upcoming(
+                    Repo.dao.groups(), Repo.dao.alarms(), now, Repo.exclusiveDays, Repo.scheduleOverride(), graceSeconds = 0
+                ),
                 Repo.dao.dayAlarms(), now, ZoneId.systemDefault()
             )
             val alarmTime: String

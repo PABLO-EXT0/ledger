@@ -295,7 +295,7 @@ class AlarmService : Service() {
         val ctx = applicationContext
         if (ArmedStore.unlocked(this)) CoroutineScope(Dispatchers.IO).launch {
             AlarmScheduler.rescheduleAll(ctx)
-            com.daygroups.app.widget.TodayWidget.update(ctx) // it still shows the alarm now ringing
+            com.daygroups.app.widget.TodayWidget.update(ctx) // move it on from the alarm now ringing
         }
     }
 
