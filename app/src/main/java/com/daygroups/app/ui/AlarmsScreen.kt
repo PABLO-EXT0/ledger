@@ -84,7 +84,9 @@ import com.daygroups.app.util.Perms
 import com.daygroups.app.util.Search
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /** The next alarm, for the start of the app. */
@@ -95,9 +97,21 @@ fun alarmsFace(vm: MainViewModel): Face {
     val now by rememberMinute()
     val is24 = is24Hour()
     val strip = daySoFar(vm, now)
-    val u = next ?: return if (groups == null) Face.Empty else Face("Off", "", "No alarm coming up", "", strip)
+    val skipped by vm.skipped.collectAsStateWithLifecycle()
+    val left = if (skipped.isEmpty()) "" else "${skipped.size} skipped"
+    val u = next ?: return if (groups == null) Face.Empty else Face("Off", "", "No alarm coming up", "", strip, note = left)
     val time = Fmt.time(u.alarm.hour, u.alarm.minute, is24)
-    return Face(time.substringBefore(' '), time.substringAfter(' ', ""), labelOf(u.alarm), whenText(u.trigger, now), strip)
+    val figure = time.substringBefore(' ')
+    val unit = time.substringAfter(' ', "")
+    if (left.isEmpty()) return Face(figure, unit, labelOf(u.alarm), whenText(u.trigger, now), strip)
+    // The figures look the same before and after a skip, so another day is named large, on a line under the label.
+    val days = ChronoUnit.DAYS.between(now.toLocalDate(), u.trigger.toLocalDate())
+    val day = when {
+        !u.trigger.isAfter(now) || days == 0L -> ""
+        days == 1L -> "Tomorrow"
+        else -> u.trigger.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+    }
+    return Face(figure, unit, labelOf(u.alarm), "", strip, day, "${untilText(u.trigger, now)}, $left")
 }
 
 /** The day as a line, with what still rings today. */
@@ -117,7 +131,9 @@ fun AlarmsAction(vm: MainViewModel, tight: Boolean) {
     val once: @Composable (String) -> Unit = {
         GoButton(it, { editDay(null) }, icon = R.drawable.ic_add, description = DayAlarms.NAME, main = next == null)
     }
-    val u = next?.takeUnless { it.isOneDay }
+    val skipped by vm.skipped.collectAsStateWithLifecycle()
+    val now by rememberMinute()
+    val u = next?.takeIf { canSkip(it, now, skipped) }
     val skipOne: @Composable (Upcoming) -> Unit = { GoButton("Skip", { skip(it) }, description = "Skip ${labelOf(it.alarm)} once") }
     when {
         u == null -> once("Once")
@@ -134,6 +150,13 @@ fun AlarmsAction(vm: MainViewModel, tight: Boolean) {
 
 private val Upcoming.isOneDay get() = DayAlarms.isDayAlarm(alarm.id)
 
+/**
+ * Not for a one-day alarm, one that is ringing (the skip would land on the ring after it), or one with a skip already
+ * pending, as there is room for only one.
+ */
+private fun canSkip(u: Upcoming, now: LocalDateTime, skipped: List<Upcoming>) =
+    !u.isOneDay && u.trigger.isAfter(now) && skipped.none { it.alarm.id == u.alarm.id }
+
 private fun labelOf(a: AlarmEntity) = a.label.ifBlank { "Alarm" }
 
 @Composable
@@ -148,8 +171,11 @@ private fun rememberSkip(vm: MainViewModel): (Upcoming) -> Unit {
     val undo = LocalUndo.current
     val is24 = is24Hour()
     return { u ->
-        vm.setSkipNext(u.alarm, true)
-        undo.offer("Skipped ${Fmt.time(u.alarm.hour, u.alarm.minute, is24)}", { vm.setSkipNext(u.alarm, false) })
+        // The button may have been drawn before the alarm went off.
+        if (u.trigger.isAfter(LocalDateTime.now())) {
+            vm.setSkipNext(u.alarm, true)
+            undo.offer("Skipped ${Fmt.time(u.alarm.hour, u.alarm.minute, is24)}", { vm.setSkipNext(u.alarm, false) })
+        }
     }
 }
 
@@ -296,6 +322,7 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController) {
                     }
                 }
                 if (missing.isNotEmpty()) item(key = "setup") { SetupCard(missing) { nav.navigate("settings") } }
+                item(key = "skipped") { Skipped(vm, is24) { u -> nav.navigate("group/${u.group.id}") } }
                 item(key = "later") {
                     LaterToday(vm, is24) { u -> if (u.isOneDay) editDayById(u.alarm.id) else nav.navigate("group/${u.group.id}") }
                 }
@@ -393,6 +420,7 @@ private fun NextAlarm(vm: MainViewModel, is24: Boolean, onChange: (AlarmEntity) 
     val next by vm.upcoming.collectAsStateWithLifecycle()
     val now by rememberMinute()
     val skip = rememberSkip(vm)
+    val skipped by vm.skipped.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth()) {
         val u = next
         if (u == null) {
@@ -405,12 +433,40 @@ private fun NextAlarm(vm: MainViewModel, is24: Boolean, onChange: (AlarmEntity) 
         }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (u != null) {
-                if (!u.isOneDay) WideButton({ skip(u) }, Modifier.weight(1.15f)) { Text("Skip once", maxLines = 1) }
+                if (canSkip(u, now, skipped)) WideButton({ skip(u) }, Modifier.weight(1.15f)) { Text("Skip once", maxLines = 1) }
                 WideButton({ onChange(u.alarm) }, Modifier.weight(1f)) { Text("Change", maxLines = 1) }
             }
             WideButton(onNew, Modifier.weight(1f), primary = true) {
                 Icon(painterResource(R.drawable.ic_add), null, Modifier.size(20.dp))
                 Text(if (u == null) "New alarm" else "New", maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Rings that were skipped and have not passed yet, each with a way back. Nothing at all when there are none. */
+@Composable
+private fun Skipped(vm: MainViewModel, is24: Boolean, onOpen: (Upcoming) -> Unit) {
+    val skipped by vm.skipped.collectAsStateWithLifecycle()
+    val now by rememberMinute()
+    if (skipped.isEmpty()) return
+    Column {
+        SectionTitle("Skipped")
+        skipped.forEach { u ->
+            val time = Fmt.time(u.alarm.hour, u.alarm.minute, is24)
+            RuledRow(onClick = { onOpen(u) }, onClickLabel = "Open ${u.group.name}") {
+                TimeText(time, size = 27.sp, modifier = Modifier.widthIn(min = 92.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(labelOf(u.alarm), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${Fmt.badge(u.trigger, now)} · ${u.group.name}",
+                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                MiniButton(
+                    { vm.setSkipNext(u.alarm, false) },
+                    Modifier.semantics { contentDescription = "Bring back ${labelOf(u.alarm)} at $time" }
+                ) { Text("Bring back") }
             }
         }
     }
@@ -422,6 +478,8 @@ private fun LaterToday(vm: MainViewModel, is24: Boolean, onOpen: (Upcoming) -> U
     val next by vm.upcoming.collectAsStateWithLifecycle()
     val today by vm.today.collectAsStateWithLifecycle()
     val skip = rememberSkip(vm)
+    val skipped by vm.skipped.collectAsStateWithLifecycle()
+    val now by rememberMinute()
     var all by rememberSaveable { mutableStateOf(false) }
     val rest = today.filter { it.alarm.id != next?.alarm?.id }
     val few = Schedule.laterToday(today, next)
@@ -438,7 +496,7 @@ private fun LaterToday(vm: MainViewModel, is24: Boolean, onOpen: (Upcoming) -> U
                     Text(labelOf(u.alarm), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(u.group.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (!u.isOneDay) MiniButton({ skip(u) }, Modifier.semantics { contentDescription = "Skip ${labelOf(u.alarm)}" }) { Text("Skip") }
+                if (canSkip(u, now, skipped)) MiniButton({ skip(u) }, Modifier.semantics { contentDescription = "Skip ${labelOf(u.alarm)}" }) { Text("Skip") }
             }
         }
     }

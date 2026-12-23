@@ -175,19 +175,21 @@ object Schedule {
 
     /**
      * Earliest alarm across enabled groups/alarms. An alarm due within the last 60 seconds is still
-     * reported (its trigger is <= now), which the UI shows as "now".
+     * reported (its trigger is <= now), which the UI shows as "now". A surface that is not redrawn when that minute
+     * ends passes [graceSeconds] 0, or it would keep showing an alarm that is over.
      */
     fun upcoming(
         groups: List<GroupEntity>,
         alarms: List<AlarmEntity>,
         now: LocalDateTime,
         exclusiveDays: Int = 0,
-        todayOverride: Pair<LocalDate, Long>? = null
+        todayOverride: Pair<LocalDate, Long>? = null,
+        graceSeconds: Long = 60
     ): Upcoming? {
         val sup = suppressedDays(groups, exclusiveDays)
         val byId = groups.associateBy { it.id }
         val activeOverride = todayOverride?.takeIf { byId[it.second]?.enabled == true }
-        val from = now.minusSeconds(60)
+        val from = now.minusSeconds(graceSeconds)
         var best: Upcoming? = null
         for (a in alarms) {
             if (!a.enabled) continue
@@ -198,6 +200,40 @@ object Schedule {
             if (b == null || t.isBefore(b.trigger)) best = Upcoming(a, g, t)
         }
         return best
+    }
+
+    /** The ring of [a] that is being skipped and is still ahead, or null. A mark that no longer fits any ring is ignored. */
+    fun pendingSkip(
+        g: GroupEntity,
+        a: AlarmEntity,
+        now: LocalDateTime,
+        suppressed: Int = 0,
+        todayOverride: Pair<LocalDate, Long>? = null,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): LocalDateTime? {
+        val mark = a.skipTrigger ?: return null
+        if (mark <= now.atZone(zone).toEpochSecond()) return null
+        val before = Instant.ofEpochSecond(mark - 1)
+        val from = LocalDateTime.ofInstant(before, zone)
+        return nextOccurrence(g, a, from, suppressed, todayOverride, before, zone)
+            ?.takeIf { it.atZone(zone).toEpochSecond() == mark }
+    }
+
+    /** Every skipped ring still to come of the alarms that are on, soonest first; [Upcoming.trigger] is the skipped time. */
+    fun skipped(
+        groups: List<GroupEntity>,
+        alarms: List<AlarmEntity>,
+        now: LocalDateTime,
+        exclusiveDays: Int = 0,
+        todayOverride: Pair<LocalDate, Long>? = null
+    ): List<Upcoming> {
+        val sup = suppressedDays(groups, exclusiveDays)
+        val byId = groups.associateBy { it.id }
+        val activeOverride = todayOverride?.takeIf { byId[it.second]?.enabled == true }
+        return alarms.mapNotNull { a ->
+            val g = byId[a.groupId]?.takeIf { it.enabled && a.enabled } ?: return@mapNotNull null
+            pendingSkip(g, a, now, sup[g.id] ?: 0, activeOverride)?.let { Upcoming(a, g, it) }
+        }.sortedBy { it.trigger }
     }
 
     /** Alarms still to ring later on [now]'s calendar day, soonest first. */

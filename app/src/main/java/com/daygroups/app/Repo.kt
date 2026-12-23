@@ -481,13 +481,21 @@ object Repo {
         afterChange()
     }
 
-    /** Skips only the next ring of an alarm (null/false clears a pending skip). */
+    /**
+     * Skips only the next ring of an alarm; false clears a pending skip. There is room for one skip per alarm, so while
+     * one is pending another changes nothing: it must not bring back the first.
+     */
     suspend fun setSkipNext(a: AlarmEntity, skip: Boolean) {
         val g = dao.group(a.groupId) ?: return
         val groups = dao.groups()
         val sup = Schedule.suppressedDays(groups, exclusiveDays)[g.id] ?: 0
         val override = scheduleOverride()?.takeIf { (_, id) -> groups.any { it.id == id && it.enabled } }
-        val t = if (skip) Schedule.nextOccurrence(g, a, LocalDateTime.now(), sup, override) else null
+        val t = if (skip) {
+            val stored = dao.alarm(a.id) ?: return
+            val now = LocalDateTime.now()
+            if (Schedule.pendingSkip(g, stored, now, sup, override) != null) return
+            Schedule.nextOccurrence(g, stored, now, sup, override)
+        } else null
         dao.setSkip(a.id, t?.let { Schedule.epochSecond(it) })
         afterChange()
     }

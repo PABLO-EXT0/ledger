@@ -88,6 +88,7 @@ import com.daygroups.app.util.Fmt
 import com.daygroups.app.util.Updater
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -188,12 +189,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _todayOverride = MutableStateFlow(Repo.todayOverride())
     val todayOverride: StateFlow<Pair<LocalDate, Long>?> = _todayOverride.asStateFlow()
 
-    /** Emits at every minute boundary; only used inside flows whose result is de-duplicated. */
+    /**
+     * Emits at every minute boundary; only used inside flows whose result is de-duplicated. It looks every second because
+     * delay() stands still while the phone sleeps, and one long wait would leave a passed alarm on screen after waking.
+     */
     private val minute: Flow<LocalDateTime> = flow {
+        var shown: LocalDateTime? = null
         while (true) {
             val n = LocalDateTime.now()
-            emit(n)
-            delay(60_000L - (n.second * 1000L + n.nano / 1_000_000L))
+            val thisMinute = n.truncatedTo(ChronoUnit.MINUTES)
+            if (thisMinute != shown) {
+                shown = thisMinute
+                emit(n)
+            }
+            delay(1000L - n.nano / 1_000_000L)
         }
     }
 
@@ -209,16 +218,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val upcoming: StateFlow<Upcoming?> =
         combine(groups, alarms, exclusiveDays, todayOverride, minute) { g, a, ex, ov, n ->
-            n to Schedule.upcoming(g.orEmpty(), a, n, ex, ov?.takeIf { it.first == n.toLocalDate() })
+            n to Schedule.upcoming(g.orEmpty(), a, n, ex, overrideFor(ov, n.toLocalDate()))
         }.combine(dayAlarms) { (n, next), d -> DayAlarms.next(next, d, n, ZoneId.systemDefault()) }
             .distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, null)
 
     /** Collected only while the "Today" sheet is open. */
     val today: StateFlow<List<Upcoming>> =
         combine(groups, alarms, exclusiveDays, todayOverride, minute) { g, a, ex, ov, n ->
-            n to Schedule.remainingToday(g.orEmpty(), a, n, ex, ov?.takeIf { it.first == n.toLocalDate() })
+            n to Schedule.remainingToday(g.orEmpty(), a, n, ex, overrideFor(ov, n.toLocalDate()))
         }.combine(dayAlarms) { (n, list), d -> DayAlarms.today(list, d, n, ZoneId.systemDefault()) }
             .distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    /** Skipped rings still to come. */
+    val skipped: StateFlow<List<Upcoming>> =
+        combine(groups, alarms, exclusiveDays, todayOverride, minute) { g, a, ex, ov, n ->
+            Schedule.skipped(g.orEmpty(), a, n, ex, overrideFor(ov, n.toLocalDate()))
+        }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    /** What the scheduler goes by: today's override, or else yesterday's, for its after-midnight alarms. */
+    private fun overrideFor(shown: Pair<LocalDate, Long>?, today: LocalDate) =
+        shown?.takeIf { it.first == today } ?: Repo.scheduleOverride(today)?.takeIf { it.first != today }
 
     private val _byDay = MutableStateFlow(Repo.groupByDay)
     val groupByDay = _byDay.asStateFlow()

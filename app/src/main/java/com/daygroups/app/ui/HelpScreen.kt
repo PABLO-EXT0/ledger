@@ -47,7 +47,8 @@ private val TOPICS = listOf(
             "opens the group. Its ⋮ menu has edit, shift, skip today, duplicate, info and delete. Hold a group to select " +
             "several. Type an alarm time on the number keys (6 3 0). " +
             "Alarms that ring after midnight (like a 12:30 AM bedtime) use the \"Rings after midnight\" option so they " +
-            "belong to the previous day's group."
+            "belong to the previous day's group. \"Skip\" leaves out only the next ring. Skipped rings are listed on the " +
+            "Alarms page until their time passes, and \"Bring back\" sets one again."
     ),
     Topic(
         "Exclusive days, widget and tile",
