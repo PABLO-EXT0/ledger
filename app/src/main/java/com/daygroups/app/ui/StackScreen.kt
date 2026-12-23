@@ -61,11 +61,14 @@ val DOCK_HEIGHT = 66.dp
 
 /**
  * What an area says at the start of the app: its [figure], with a [unit] such as AM, what that is ([title]), one [line]
- * more about it, and a picture of it.
+ * more about it, and a picture of it. A [note] takes a line of its own under those, led by the [day] when that has to
+ * be seen at a glance.
  */
 @Immutable
-data class Face(val figure: String, val unit: String, val title: String, val line: String, val strip: Strip? = null) {
-    val spoken get() = listOf("$figure $unit".trim(), title, line).filter { it.isNotEmpty() }.joinToString(", ")
+data class Face(val figure: String, val unit: String, val title: String, val line: String, val strip: Strip? = null,
+    val day: String = "", val note: String = ""
+) {
+    val spoken get() = listOf("$figure $unit".trim(), title, line, day, note).filter { it.isNotEmpty() }.joinToString(", ")
 
     companion object { val Empty = Face("", "", "", "") }
 }
@@ -173,6 +176,20 @@ private fun AreaRow(area: Area, face: Face, onOpen: () -> Unit, modifier: Modifi
             }
             if (face.unit.isNotEmpty()) Text(
                 face.unit, back.padding(start = 7.dp), color = DgColors.Accent, style = MaterialTheme.typography.titleSmall, maxLines = 1
+            )
+        }
+        if (face.note.isNotEmpty()) Row(
+            Modifier.fillMaxWidth().padding(top = 2.dp).clearAndSetSemantics { },
+            horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (face.day.isNotEmpty()) Text(
+                face.day,
+                Modifier.background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small).padding(horizontal = 8.dp),
+                color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1
+            )
+            Text(
+                face.note, Modifier.background(DgColors.Background), color = DgColors.Secondary,
+                style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
         Row(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

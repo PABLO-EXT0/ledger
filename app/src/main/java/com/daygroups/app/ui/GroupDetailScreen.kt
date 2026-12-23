@@ -2,6 +2,7 @@
 
 package com.daygroups.app.ui
 
+import java.time.LocalDateTime
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -190,7 +191,7 @@ fun GroupDetailScreen(vm: MainViewModel, nav: NavController, groupId: Long) {
                     a = a, group = group, is24 = is24,
                     isNext = a.id == nextId,
                     isDuplicate = a.id in duplicates,
-                    skipped = pending.any { it.alarm.id == a.id },
+                    skippedRing = pending.firstOrNull { it.alarm.id == a.id }?.trigger,
                     nowState = nowState, silenced = silenced,
                     todayOverride = activeOverride,
                     onToggle = { vm.setAlarmEnabled(a.id, it) },
@@ -293,7 +294,7 @@ private fun AlarmRow(
     is24: Boolean,
     isNext: Boolean,
     isDuplicate: Boolean,
-    skipped: Boolean,
+    skippedRing: LocalDateTime?,
     nowState: State<java.time.LocalDateTime>,
     silenced: Int,
     todayOverride: Pair<java.time.LocalDate, Long>?,
@@ -368,10 +369,12 @@ private fun AlarmRow(
                 DetailRow("Repeats", repeats)
                 DetailRow("Snooze", "${a.snoozeMinutes} min")
                 DetailRow("Next ring", next?.let { Fmt.dateTime(it, is24) } ?: "Not scheduled")
-                if (skipped) DetailRow("Status", "Next ring skipped", MaterialTheme.colorScheme.error)
+                if (skippedRing != null) DetailRow(
+                    "Status", "${Fmt.dateTime(skippedRing, is24)} skipped", MaterialTheme.colorScheme.error
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (group.enabled && a.enabled) MiniButton(onClick = { onSkip(!skipped) }) {
-                        Text(if (skipped) "Undo skip" else "Skip next")
+                    if (group.enabled && a.enabled) MiniButton(onClick = { onSkip(skippedRing == null) }) {
+                        Text(if (skippedRing != null) "Undo skip" else "Skip next")
                     }
                     MiniButton(onClick = onEdit) { Text("Edit") }
                     MiniButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }

@@ -84,7 +84,9 @@ import com.daygroups.app.util.Perms
 import com.daygroups.app.util.Search
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /** The next alarm, for the start of the app. */
@@ -97,9 +99,19 @@ fun alarmsFace(vm: MainViewModel): Face {
     val strip = daySoFar(vm, now)
     val skipped by vm.skipped.collectAsStateWithLifecycle()
     val left = if (skipped.isEmpty()) "" else "${skipped.size} skipped"
-    val u = next ?: return if (groups == null) Face.Empty else Face("Off", "", "No alarm coming up", left, strip)
+    val u = next ?: return if (groups == null) Face.Empty else Face("Off", "", "No alarm coming up", "", strip, note = left)
     val time = Fmt.time(u.alarm.hour, u.alarm.minute, is24)
-    return Face(time.substringBefore(' '), time.substringAfter(' ', ""), labelOf(u.alarm), listOf(whenText(u.trigger, now), left).filter { it.isNotEmpty() }.joinToString(", "), strip)
+    val figure = time.substringBefore(' ')
+    val unit = time.substringAfter(' ', "")
+    if (left.isEmpty()) return Face(figure, unit, labelOf(u.alarm), whenText(u.trigger, now), strip)
+    // The figures look the same before and after a skip, so another day is named large, on a line under the label.
+    val days = ChronoUnit.DAYS.between(now.toLocalDate(), u.trigger.toLocalDate())
+    val day = when {
+        !u.trigger.isAfter(now) || days == 0L -> ""
+        days == 1L -> "Tomorrow"
+        else -> u.trigger.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+    }
+    return Face(figure, unit, labelOf(u.alarm), "", strip, day, "${untilText(u.trigger, now)}, $left")
 }
 
 /** The day as a line, with what still rings today. */
