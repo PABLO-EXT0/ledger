@@ -1,6 +1,5 @@
 package com.daygroups.app.ui
 
-import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -53,8 +52,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -70,6 +71,7 @@ import com.daygroups.app.Repo
 import com.daygroups.app.alarm.AutoBackup
 import com.daygroups.app.alarm.BudgetAlerts
 import com.daygroups.app.alarm.Reminders
+import com.daygroups.app.alarm.RingActivity
 import com.daygroups.app.alarm.RingState
 import com.daygroups.app.alarm.TimerNotifications
 import com.daygroups.app.data.AlarmEntity
@@ -526,8 +528,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                 ) { UndoBar(it) }
             }
             UpdatePrompt()
-            // Last, so that it is above any sheet or dialog that was open when the alarm went off.
-            RingOverlay()
+            RingRedirect()
         }
     }
     // After the NavHost, which is what installs the graph.
@@ -589,11 +590,16 @@ private fun UpdatePrompt() {
 
 /**
  * While something rings, opening the app always leads to the screen that stops it, even after its own window was left
- * and its notification swiped away. Going back leaves the app rather than hiding a ringing alarm.
+ * and its notification swiped away. It is the alarm's own activity: a dialog as tall as the screen gets pushed down by
+ * the status bar on some phones, with the button running off the bottom.
  */
 @Composable
-private fun RingOverlay() {
-    val info by RingState.current.collectAsStateWithLifecycle()
-    val activity = LocalContext.current as? Activity
-    info?.let { FullScreenWindow(onBack = { activity?.moveTaskToBack(true) }) { RingScreen(it) } }
+private fun RingRedirect() {
+    val ctx = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            RingState.current.map { it != null }.distinctUntilChanged().collect { if (it) ctx.startActivity(RingActivity.fromApp(ctx)) }
+        }
+    }
 }
