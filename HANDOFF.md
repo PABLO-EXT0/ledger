@@ -1,5 +1,10 @@
 # Handoff: Ledger 2.0, the Dots look (2026-12-22)
 
+## 2.0.1 (2026-12-23)
+- Skipped list: skipped alarms are shown and can be restored with Bring back.
+- Fixes to skip, widgets and screen refresh, so a skipped or passed alarm no longer lingers as the next one.
+- Not confirmed on a real phone: whether this covers the user's 4:50 case.
+
 ## Done
 - New look: one wall of small lights behind the start screen writes the four numbers and reacts to touch.
   `ui/DotField.kt` is the grid and its drawing, `ui/DotWall.kt` the composables (`DotNumber`, `DotStrip`, `DotHero`,
