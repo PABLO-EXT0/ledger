@@ -75,7 +75,7 @@
       this.air = 0; this.va = 0; this.held = null; this.hx = new Spring(0, 300, 22); this.hy = new Spring(0, 300, 22);
       this.phase = rnd() * TAU; this.breath = o.breath ?? .016; this.rate = (o.rate || .27) * (.85 + rnd() * .3);
       this.blinkIn = 1 + rnd() * 4; this.blinkT = -1; this.twice = false; this.lookIn = rnd() * 2; this.lookX = 0; this.lookY = 0; this.focus = null; this.focusT = 0;
-      this.habitIn = 3 + rnd() * 9; this.pleasedT = 0; this.scaredT = 0; this.dazedT = 0; this.yawnT = 0; this.wob = 0; this.shiver = 0; this.sx = this.sy = 1; this.shX = 0;
+      this.habitIn = 3 + rnd() * 9; this.pleasedT = 0; this.scaredT = 0; this.dazedT = 0; this.yawnT = 0; this.wob = 0; this.shiver = 0; this.sx = this.sy = 1; this.shX = this.wobA = 0;
       this.acting = 0;
     }
 
@@ -138,7 +138,7 @@
       }
       this.gx.step(dt); this.gy.step(dt);
       /* lids and mood */
-      let lid = lerp(this.eyes.lid, 1, asleep), low = 0, slope = this.eyes.slope, joy = 0, pup = 1, mo = this.wantMouth || 0;
+      const base = C.drowsy && !watch && this.scaredT <= 0 ? this.eyes.lid + (1 - this.eyes.lid) * C.drowsy : this.eyes.lid; let lid = lerp(base, 1, asleep), low = 0, slope = this.eyes.slope, joy = 0, pup = 1, mo = this.wantMouth || 0;
       if (this.tired) { lid = Math.max(lid, lerp(this.eyes.lid, .62, this.tired)); slope -= .3 * this.tired; }
       if (this.scaredT > 0) { this.scaredT -= dt; lid = Math.min(lid, asleep > .8 ? .5 : 0); pup = .62; }
       if (this.pleasedT > 0) { this.pleasedT -= dt; joy = 1; low = .5; }

@@ -15,13 +15,13 @@ void main() { q = mix(box.xy, box.zw, a); vec2 p = vec2(M.x * q.x + M.z * q.y, M
 
   /* The one light of the whole app. nx: slope away from the axis, 0 to 1 at the outline; h: height, 1 on the axis of a stroke. */
   const LIGHT = `
-uniform vec3 deep, body, glow, lite, floorc; uniform float night, wet; uniform vec2 sun; float air = 0.;
+uniform vec3 deep, body, glow, lite, floorc; uniform float night, wet, tint; uniform vec2 sun; float air = 0.;
 vec3 gel(vec2 nx, float h, vec2 q, float tilt) {
   // cast sweets are never perfectly even: the surface swells a little
   nx += .045 * vec2(sin(q.y * 17. + q.x * 9.), sin(q.x * 15. - q.y * 11. + 2.)) * clamp(h, 0., 1.);
   float l = length(nx), t = l / sqrt(l * l + h * h + 1e-6); vec2 u = nx / max(l, .0001);
   float e = t * mix(t, 1., .55);                                      // flatter on top, rounder at the shoulder
-  vec3 n = vec3(u * e, sqrt(1. - e * e)); float face = dot(u, sun), thick = clamp(h, 0., 1.4);
+  vec3 n = vec3(u * e, sqrt(1. - e * e)); float face = dot(u, sun) * smoothstep(0., .34, l), thick = clamp(h, 0., 1.4);
   // colour through the body: thin gel is clear and bright, thick gel is deep, and deepest where the light goes in
   float core = thick * thick * thick;
   vec3 c = mix(body, deep, core * .5);
@@ -37,7 +37,7 @@ vec3 gel(vec2 nx, float h, vec2 q, float tilt) {
   vec3 lamp = mix(mix(deep, body, smoothstep(.0, .55, thick)), glow, heart * .8);
   c = mix(c, mix(lamp, glow, pool * .35), night);
   // above the liquid only the clear skin is left
-  c = mix(c, mix(mix(floorc, body, mix(.2, .3, night)), body, smoothstep(.55, 1., t) * mix(.55, .4, night)), air);
+  c = mix(c, mix(mix(floorc, body, tint), mix(body, deep, tint), smoothstep(.5, .95, t) * mix(.62, .5, night)), air);
   // just inside the outline the gel turns away and darkens, except where the light leaves
   c = mix(c, deep * .8, smoothstep(.8, 1., t) * mix(.5, .1, side) * (1. - air * .6));
   // a large dim pane mirrored in the upper left half
@@ -66,7 +66,7 @@ void main() {
   float a = clamp(.5 + dist / px, 0., 1.); if (a <= 0.) discard;
   vec2 nx = m / s / R; float h = sqrt(max(h2, 0.));
   // how far toward the lower right of the figure: more light has gathered there
-  vec2 g = (q - box0.xy) / (box0.zw - box0.xy); float tilt = smoothstep(.55, 1.5, dot(g, vec2(.45, 1.05)));
+  vec2 g = (q - (box0.xy + box0.zw) * .5) / max(box0.zw - box0.xy, vec2(R * 2.)) + .5; float tilt = smoothstep(.55, 1.5, dot(g, vec2(.45, 1.05)));
   float top = level.x + .013 * sin(q.x * 8. + level.y) + .007 * sin(q.x * 19. - level.y * 1.7), wet_ = q.y - top; air = smoothstep(px, -px, wet_);
   vec3 c = gel(nx, h, q, tilt); c = mix(c, lite, smoothstep(px * 2.6, 0., abs(wet_ - px)) * .75 * step(-5., level.x));
   // air bubbles deep inside: dark where the light comes from, bright on the other side
@@ -79,12 +79,20 @@ void main() {
   gl_FragColor = vec4(c, 1.) * a * alpha;
 }`;
 
-  const HALF = N / 2;
-  const SHADE = `
-precision highp float; uniform vec3 P[${HALF}]; uniform float K, alpha, night; uniform vec2 off; uniform vec3 shade, spot; varying vec2 q;
+  const HALF = N / 2, GX = 22, GY = 26;
+  /* The shadow is soft, so its two sums are worked out at the corners of a coarse grid only; that is a hundredth of the work per pixel. */
+  const SHADE_VERT = `
+precision highp float; attribute vec2 a; uniform vec4 box; uniform vec4 M; uniform vec2 O; uniform vec2 res; uniform vec3 P[${HALF}]; uniform float K; uniform vec2 off; varying vec2 sums;
 void main() {
+  vec2 q = mix(box.xy, box.zw, a), p = vec2(M.x * q.x + M.z * q.y, M.y * q.x + M.w * q.y) + O; gl_Position = vec4(p.x / res.x * 2. - 1., 1. - p.y / res.y * 2., 0., 1.);
   float s = 0., s2 = 0.;
   for (int i = 0; i < ${HALF}; i++) { vec2 d = q - P[i].xy - off, f = q - P[i].xy - off * .62; s += P[i].z * exp(-dot(d, d) * K); s2 += P[i].z * exp(-dot(f, f) * K * 1.5); }
+  sums = vec2(s, s2);
+}`;
+  const SHADE = `
+precision mediump float; uniform float alpha, night; uniform vec3 shade, spot; varying vec2 sums;
+void main() {
+  float s = sums.x, s2 = sums.y;
   // a soft coloured shadow, and in it the light that came through, brightest close to the gel; at night only the light
   float a = smoothstep(.0, .8, s) * .5 * (1. - night), b = smoothstep(.0, 1.1, s2); b = b * b * .95;
   float halo = s / (s + 1.1); b = mix(b, halo * halo * 1.25, night);
@@ -108,14 +116,17 @@ void main() {
   /** All shadows of a list of runs first, then all bodies, so no figure throws its shadow over the one before it. */
   J.paint = (painter, runs) => { for (const part of ['shade', 'body']) for (const r of runs) if (r.shown && r.alpha > 0.01) r.eachDrawn(f => { if (f.m[3] < 0.5) return; f.pts = f.p; f.r = J.radius(r.t); f.skin = r.skin; f.alpha = r.alpha; f.level = r.level; painter.draw(f, part); }); };
 
+  // four corners for a body, then the grid for a shadow as one strip
+  const STRIP = GY * (GX + 1) * 2 + (GY - 1) * 2;
+  const grid = () => { const v = [0, 0, 1, 0, 0, 1, 1, 1]; for (let j = 0; j < GY; j++) { if (j) v.push(0, j / GY); for (let i = 0; i <= GX; i++) v.push(i / GX, j / GY, i / GX, (j + 1) / GY); if (j < GY - 1) v.push(1, (j + 1) / GY); } return new Float32Array(v); };
   /** Draws figures of gel on a canvas. */
   J.Painter = class {
     constructor(canvas) {
       this.canvas = canvas;
       const gl = this.gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
       if (!gl) throw new Error('no WebGL');
-      this.body = program(gl, VERT, BODY); this.shade = program(gl, VERT, SHADE);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+      this.body = program(gl, VERT, BODY); this.shade = program(gl, SHADE_VERT, SHADE);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, grid(), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
@@ -128,7 +139,7 @@ void main() {
       const gl = this.gl, { p, u } = this[part], s = g.r / J.SOFT, k = g.skin; gl.useProgram(p);
       let x0 = 9, y0 = 9, x1 = -9, y1 = -9; const P = g.pts;
       for (let i = 0; i < N * 3; i += 3) { if (P[i] < x0) x0 = P[i]; if (P[i] > x1) x1 = P[i]; if (P[i + 1] < y0) y0 = P[i + 1]; if (P[i + 1] > y1) y1 = P[i + 1]; }
-      const lamp = k.night || 0, wide = 1.75 + lamp * 1.6, drop = 1 - lamp, fat = Math.max(g.r, g.fat || 0), pad = part === 'body' ? fat * 1.35 : fat + g.r * (1.1 + lamp * 1.7), ox = part === 'body' ? 0 : g.r * .55 * drop, oy = part === 'body' ? 0 : g.r * .85 * drop;
+      const lamp = k.night || 0, wide = 1.75 + lamp * (g.tight ? .45 : 1.6), drop = 1 - lamp, fat = Math.max(g.r, g.fat || 0), pad = part === 'body' ? fat * 1.35 : fat + g.r * (1.1 + lamp * 1.7), ox = part === 'body' ? 0 : g.r * .55 * drop, oy = part === 'body' ? 0 : g.r * .85 * drop;
       gl.uniform4f(u.box, x0 - pad + ox, y0 - pad + oy, x1 + pad + ox, y1 + pad + oy); gl.uniform4fv(u.M, g.m); gl.uniform2f(u.O, g.x, g.y); gl.uniform2f(u.res, this.w, this.h);
       gl.uniform1f(u.alpha, g.alpha ?? 1);
       if (part === 'body') {
@@ -136,11 +147,11 @@ void main() {
         gl.uniform1f(u.K, 1 / (2 * s * s)); gl.uniform1f(u.px, 1 / (Math.sqrt(Math.abs(g.m[0] * g.m[3] - g.m[1] * g.m[2])) * this.dpr));
         gl.uniform3fv(u.deep, k.deep); gl.uniform3fv(u.body, k.body); gl.uniform3fv(u.glow, k.glow); gl.uniform3fv(u.lite, k.lite); gl.uniform3fv(u.floorc, k.ground);
         gl.uniform4f(u.box0, x0, y0, x1, y1); const b = g.bubbles || NONE; for (let i = 0; i < 4; i++) { const o = b[i], j = o[0] * 3; AIR[i * 3] = P[j] + o[1] * g.r; AIR[i * 3 + 1] = P[j + 1] + o[2] * g.r; AIR[i * 3 + 2] = o[3] * g.r; } gl.uniform3fv(u.B, AIR);
-        gl.uniform1f(u.night, k.night || 0); gl.uniform1f(u.wet, k.wet ?? .95); gl.uniform2fv(u.sun, k.sun || SUN); gl.uniform2f(u.level, g.level ? g.level[0] : -9, g.level ? g.level[1] : 0);
+        gl.uniform1f(u.night, k.night || 0); gl.uniform1f(u.tint, g.m[3] < 60 ? .52 : g.m[3] < 130 ? .4 : .3); gl.uniform1f(u.wet, k.wet ?? .95); gl.uniform2fv(u.sun, k.sun || SUN); gl.uniform2f(u.level, g.level ? g.level[0] : -9, g.level ? g.level[1] : 0);
       } else {
-        for (let i = 0, j = 0; i < N * 3; i += 6, j += 3) { HP[j] = (P[i] + P[i + 3]) / 2; HP[j + 1] = (P[i + 1] + P[i + 4]) / 2; HP[j + 2] = P[i + 2] + P[i + 5]; }
+        for (let i = 0, j = 0; i < N * 3; i += 6, j += 3) { HP[j] = (P[i] + P[i + 3]) / 2; HP[j + 1] = (P[i + 1] + P[i + 4]) / 2; const e = Math.hypot(P[i] - P[i + 3], P[i + 1] - P[i + 4]); HP[j + 2] = (P[i + 2] + P[i + 5]) * (e < .3 ? 1 : Math.max(0, 1 - (e - .3) * 5)); } // a pair torn apart throws none
         const q = s * wide; gl.uniform3fv(u.P, HP); gl.uniform1f(u.K, 1 / (2 * q * q)); gl.uniform2f(u.off, ox, oy); gl.uniform3fv(u.shade, k.shade); gl.uniform3fv(u.spot, k.spot); gl.uniform1f(u.night, k.night || 0); }
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (part === 'body') gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); else gl.drawArrays(gl.TRIANGLE_STRIP, 4, STRIP);
     }
   };
 })();

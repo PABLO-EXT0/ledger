@@ -58,7 +58,7 @@
     'tick-next'() { const n = L.routine().next; if (n) L.tick(n.key); }, tick(k) { L.tick(k); },
     'slot-done'(k) { L.slotDone(k); }, bought(id) { L.buy(+id); V.gulp(1.6); },
     spend() { S.show(C.spend, S.home ? 'home' : 'money'); V.whistle(140, 90, .2); }, key(v) { C.spend.key(v); }, cat(c) { C.spend.pay(c); },
-    'timer-toggle'() { const t = L.timers().main; if (t) L.toggleTimer(t.id); }, 'timer-add'() { const t = L.timers().main; if (t) L.addMinute(t.id); }, 'timer-cancel'() { const t = L.timers().main; if (t) L.cancelTimer(t.id); },
+    'timer-toggle'() { const t = L.timers().main; if (t) L.toggleTimer(t.id); else L.startTimer(600); }, 'timer-add'() { const t = L.timers().main; if (t) L.addMinute(t.id); }, 'timer-cancel'() { const t = L.timers().main; if (t) L.cancelTimer(t.id); },
     start(s) { L.startTimer(+s); }, pick(id) { L.pickTimer(+id); V.chirp(1.6); },
     group(id) { L.toggleGroup(+id); }, 'open-group'(id) { S.open(C.pages.group, () => C.pages.alarms.source(+id), +id); V.up(.5); }, alarm(id) { L.toggleAlarm(+id); },
     'new-alarm'() { S.show(C.clock2, { g: S.page.name === 'group' ? S.page.gid : 0 }); V.pop(1); }, time(id) { S.show(C.clock2, { id: +id }); V.pop(1); }, 'save-alarm'() { C.clock2.save(); },
@@ -98,7 +98,7 @@
   function frame(dt, now) {
     if (!ready) return; const lively = now < (S.until || 0) || C.finger.down || S.ringing || S.leaving || S.sheetOut || S.top.z.x < .995; late += dt;
     if (!lively && late < .031) return; const step = Math.min(.05, late); late = 0;
-    ctx.setTransform(density, 0, 0, density, 0, 0); ctx.textBaseline = 'alphabetic';
+    C.drowsy = L.part === 'night' ? .34 : 0; ctx.setTransform(density, 0, 0, density, 0, 0); ctx.textBaseline = 'alphabetic';
     S.step(step); C.note.step(step); C.ring.step(step); if (!C.ring.covers) S.draw(ctx); C.ring.draw(ctx); C.note.draw(ctx);
   }
 

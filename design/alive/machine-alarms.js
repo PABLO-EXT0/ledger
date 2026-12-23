@@ -33,7 +33,7 @@
       for (const p of this.pegs.values()) {
         const t = this.angle(p.r.min), [hx, hy] = this.spot(t, this.pr), u = p.u.x, sx = 20 + (p.slot < 0 ? p.last || 0 : p.last = p.slot) % 6 * 21, sy = this.H - 24; let x, y, k = 1;
         if (p.held) { x = p.hx; y = p.hy; k = 1.12; } else { const [ox, oy] = this.spot(t, this.pr + 34), a = (1 - u) ** 2, b = 2 * u * (1 - u), c = u * u; x = a * hx + b * ox + c * sx; y = a * hy + b * (oy - 26) + c * sy; k = 1 + 0.35 * Math.sin(clamp(u) * Math.PI); }
-        p.x = x; p.y = y; p.pin.style.transform = `translate(${(x - 8.5).toFixed(1)}px,${(y - 8.5).toFixed(1)}px) scale(${k.toFixed(3)})`; p.pin.style.visibility = x < -this.m - 9 ? 'hidden' : 'visible';
+        p.x = x; p.y = y; p.pin.style.transform = `translate(${(x - 8.5).toFixed(1)}px,${(y - 8.5).toFixed(1)}px) scale(${k.toFixed(3)})`; p.pin.style.visibility = x < -this.m - 9 ? 'hidden' : '';
         const out = this.spot(t, this.R + 8), vis = u < 0.4 && !p.held && hx > -this.m + 2, ey = p.ty + 22; p.path.setAttribute('d', vis ? `M${this.spot(t, this.pr + 10).map(v => v.toFixed(1))}L${out.map(v => v.toFixed(1))}L${(this.tx - 9).toFixed(1)} ${ey}H${this.tx + 3}` : `M${this.tx - 9} ${ey}H${this.tx + 3}`);
       }
     }

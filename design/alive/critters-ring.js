@@ -42,22 +42,28 @@
     draw(ctx) {
       if (!R.on && !R.out) return; const W = C.W, H = C.H, c = R.c, e = R.e, l = R.l, v = l.v, u = clamp(R.up.x, 0, 1.25), q = R.calmT, dome = R.who === 'dome', p = C.pal(), night = L.part === 'night';
       const sky = mix(dome ? (night ? '#5E143F' : '#FFD45F') : (night ? '#12216E' : '#C4EBFF'), p.sky, q), ring = mix(dome ? (night ? '#86204F' : '#FFB336') : (night ? '#1F3AA6' : '#8ECBFF'), p.sky, q);
-      const cx = W / 2, cy = H * .56; ctx.save(); if (u < .98) { ctx.beginPath(); ctx.arc(cx, H * 1.05, H * 1.5 * Math.min(1, u * 1.15), 0, TAU); ctx.clip(); } ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+      const out = !R.on, cx = W / 2, cy = H * .56; ctx.save(); if (out) ctx.globalAlpha = clamp(u * 1.7 - .55); if (!out && u < .98) { ctx.beginPath(); ctx.arc(cx, H * 1.05, H * 1.5 * Math.min(1, u * 1.15), 0, TAU); ctx.clip(); } ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
       const pulse = K.calm ? .5 : (R.t * 1.7) % 1, m = 1 - q; for (let i = 5; i >= 1; i--) { const r = (i + pulse) * H * .165; ctx.strokeStyle = ring; ctx.lineWidth = H * .07 * m + .5; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke(); }
       /* pressed at its mouth: the mouth stays under the finger, everything above sinks towards it */
-      const sh = K.calm ? 0 : R.jolt.x * 1.6 * m, flat = R.on ? q * q * (3 - 2 * q) * .3 : .3 * clamp(1 - R.outT * 1.2) * (R.out === 'stop' ? 1 : 0); c.color = dome ? p.dome : p.blue; c.shade = dome ? p.domeFold : p.blueFold; c.y = l.y + (1 - u) * H * 1.05; const sy = c.sy, sx = c.sx, ey = c.eyes.y; c.sy = Math.max(.4, sy * (1 - flat)) + (R.held ? Math.sin(R.t * 47) * .006 * m : 0); c.sx = sx * (1 + flat * .5); c.ln.x = sh * .012;
-      const want = lerp(l.eyes, l.mouth - c.eyes.r * 1.62, flat / .3); c.eyes.y = lerp((l.y - l.eyes) / c.h, (l.y - want) / (c.h * c.sy), flat / .3); R.eyeY = c.eyes.y; c.draw(ctx, (k, b) => R.face(k, b, l, q, sh, flat / .3)); c.sy = sy; c.sx = sx; c.eyes.y = ey;
+      const sh = K.calm ? 0 : R.jolt.x * 1.6 * m, flat = R.on ? q * q * (3 - 2 * q) * .3 : .3 * clamp(1 - R.outT * 1.2) * (R.out === 'stop' ? 1 : 0); c.color = dome ? p.dome : p.blue; c.shade = dome ? p.domeFold : p.blueFold; c.y = l.y + (1 - u) * H * 1.05; ctx.globalAlpha = 1; const sy = c.sy, sx = c.sx, ey = c.eyes.y; c.sy = Math.max(.4, sy * (1 - flat)) + (R.held ? Math.sin(R.t * 47) * .006 * m : 0); c.sx = sx * (1 + flat * .5); c.ln.x = sh * .012;
+      const want = lerp(l.eyes, l.mouth - c.eyes.r * 1.34, flat / .3); c.eyes.y = lerp((l.y - l.eyes) / c.h, (l.y - want) / (c.h * c.sy), flat / .3); const keep = R.settle(c, l, clamp(u), out); R.eyeY = c.eyes.y; c.draw(ctx, (k, b) => R.face(k, b, l, q, sh, flat / .3)); c.sy = sy; c.sx = sx; c.eyes.y = ey; keep?.();
       const ink = mix(night ? '#FFFFFF' : C.INK, p.skyText, q), top = lerp(14, 34, v), big = lerp(74, 108, v), tx = W / 2 + sh * 2.4, t = e.time.h, z = C.fit(t, big, 800, W * .66), wT = C.width(t, z, 800), wA = C.width(e.time.ap, z * .28, 700), x0 = tx - (wT + wA + 6) / 2, y = top + z * .72; ctx.globalAlpha = clamp(u * 2.2 - .4) * (R.on ? 1 : clamp(1 - R.outT * 4));
       C.text(ctx, t, x0, y, z, 800, ink); C.text(ctx, e.time.ap, x0 + wT + 6, y - z * .46, z * .28, 700, ink); C.text(ctx, e.title, W / 2, y + lerp(27, 36, v), lerp(21, 26, v), 700, ink, 'center'); ctx.globalAlpha = 1; ctx.restore();
     },
+    /** On its way out it shrinks to its own place in the group, if the group is what lies behind; else it sinks below the edge. */
+    settle(c, l, u, out) {
+      const o = out && S.home && C.home[R.who]; c.alpha = 1; R.kx = R.ky = 1; if (!o) return null; const g = u * u * (3 - 2 * u), e = c.eyes, was = [c.x, c.w, c.h, e.r, e.gap, e.y];
+      c.x = lerp(o.x, c.x, g); c.y = lerp(o.y, l.y, g); c.w = lerp(o.w, c.w, g); c.h = lerp(o.h, c.h, g); e.r = lerp(o.eyes.r, e.r, g); e.gap = lerp(o.eyes.gap, e.gap, g); e.y = lerp(o.eyes.y, e.y, g); c.alpha = clamp(u / .22); R.kx = c.w / was[1]; R.ky = c.h / was[2];
+      return () => { [c.x, c.w, c.h, e.r, e.gap, e.y] = was; c.alpha = 1; };
+    },
     /** The mouth is the button: it shouts its own instruction until a hand is held over it. */
     face(ctx, b, l, q, sh, k) {
-      const W = C.W, e = R.e, j = clamp(R.jaw.x, 0, 1.25); b.at(0, lerp(l.y - l.mouth, (l.y - l.mouth) / b.sy, k)); const x = W / 2 + sh, y = b.oy, w = l.mw * lerp(1.04 - (j - .8) * .16, .3, q), h = Math.max(0, l.mh * lerp(.82 + (j - .8) * .5, 0, q * q)), dome = R.who === 'dome';
+      const W = C.W, e = R.e, j = clamp(R.jaw.x, 0, 1.25); b.at(0, lerp(l.y - l.mouth, (l.y - l.mouth) / b.sy, k) * R.ky); const x = b.x + sh, y = b.oy, w = R.kx * l.mw * lerp(1.04 - (j - .8) * .16, .3, q), h = Math.max(0, R.ky * l.mh * lerp(.82 + (j - .8) * .5, 0, q * q)), dome = R.who === 'dome';
       if (h > 9) {
         ctx.fillStyle = C.INK; ctx.beginPath(); ctx.moveTo(x - w / 2, y - h * .12); ctx.bezierCurveTo(x - w * .5, y - h * .68, x + w * .5, y - h * .68, x + w / 2, y - h * .12); ctx.bezierCurveTo(x + w * .52, y + h * .72, x - w * .52, y + h * .72, x - w / 2, y - h * .12); ctx.fill();
-        ctx.save(); ctx.clip(); C.oval(ctx, x + sh * 2, y + h * .62, w * .33, h * .3, '#FF7C97'); const word = R.held || R.nudge > 0 ? 'Keep holding' : 'Hold to stop'; ctx.globalAlpha = clamp(1.4 - q * 1.5); C.text(ctx, word, x, y + 3, Math.min(32, l.mw * .118) * lerp(1, .8, q), 700, '#FFFFFF', 'center'); ctx.globalAlpha = 1; ctx.restore();
-      } else { ctx.strokeStyle = C.INK; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.quadraticCurveTo(x, y + 22, x + w / 2, y); ctx.stroke(); }
-      if (!R.on) return; ctx.globalAlpha = clamp(1 - q * 3); C.text(ctx, `Tap to snooze ${e.snooze || 10} min`, W / 2, l.tap, lerp(20, 23, l.v), 700, dome ? C.INK : '#FFFFFF', 'center'); ctx.globalAlpha = 1;
+        ctx.save(); ctx.clip(); C.oval(ctx, x + sh * 2, y + h * .62, w * .33, h * .3, '#FF7C97'); const word = R.held || R.nudge > 0 ? 'Keep holding' : 'Hold to stop'; ctx.globalAlpha = clamp(1.4 - q * 1.5); C.text(ctx, word, x, y + 3, C.fit(word, Math.min(32, l.mw * .118), 700, w * .8), 700, '#FFFFFF', 'center'); ctx.globalAlpha = 1; ctx.restore();
+      } else { ctx.strokeStyle = C.INK; ctx.lineWidth = 9 * R.kx; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.quadraticCurveTo(x, y + 22 * R.kx, x + w / 2, y); ctx.stroke(); }
+      if (!R.on) return; ctx.globalAlpha = clamp(1 - q * 3); C.text(ctx, `Tap to snooze ${e.snooze || 10} min`, W / 2, l.tap, lerp(20, 23, l.v), 700, dome ? C.pal().onDome : '#FFFFFF', 'center'); ctx.globalAlpha = 1;
     }
   };
 })();

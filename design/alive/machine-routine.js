@@ -58,9 +58,9 @@
       const all = r.due && r.done === r.due; if (all && !this.full && !now && (type === 'tick' || type === 'slotdone')) M.after(type === 'slotdone' ? 420 : 160, () => S.chime()); this.full = all;
     }
     build(r) {
-      this.rows.textContent = ''; this.slots = {}; const CW = this.CW, kh = 98;
+      this.rows.textContent = ''; this.slots = {}; const CW = this.CW;
       for (const sl of r.slots) {
-        const row = el('div', 'rel slot'), nT = sl.steps.filter(s => s.timer).length, n = sl.steps.length, kw = Math.floor(Math.min(112, (CW - 6 - 3 * (n + nT - 1) - nT * 46) / n)); row.style.height = 46 + kh + 8 + 12 + 'px';
+        const row = el('div', 'rel slot'), nT = sl.steps.filter(s => s.timer).length, n = sl.steps.length, kw = Math.floor(Math.min(112, (CW - 6 - 3 * (n + nT - 1) - nT * 46) / n)), two = (t, f) => t.includes(' ') && M.tw(t, f) > kw - 8, kh = sl.steps.some(s => two(s.name, '600 16.5px "Barlow Condensed"') && two(s.note, '500 13.5px "Barlow Condensed"')) ? 112 : 98; row.style.height = 46 + kh + 8 + 12 + 'px';
         const lg = M.legend(sl.name, 'big abs'); move(lg, 0, 15); const c = M.legend('', 'abs'); c.style.left = Math.ceil(M.tw(sl.name.toUpperCase(), '700 16px "National Park"', 0.06)) + 12 + 'px'; c.style.top = '17px'; const all = new M.Key({ w: 92, h: 44, c: 'pink', html: 'All done', cls: 'allk', r: 6, hook: 'slot-done:' + sl.id, aria: `All done for ${sl.name.toLowerCase()}` });
         all.el.style.cssText += ';position:absolute;right:0;top:0'; tap(all.el, () => { const q = L.routine().slots.find(x => x.id === sl.id); if (q.done < q.due) { S.slide(); L.slotDone(sl.id); } }); row.append(lg, c, all.el);
         const total = 6 + n * kw + nT * 46 + 3 * (n + nT - 1), bed = el('div', 'abs'); move(bed, 0, 50); bed.append(M.put('well', total, kh + 7, { r: 9 }).el); const keys = {}; let x = 3;

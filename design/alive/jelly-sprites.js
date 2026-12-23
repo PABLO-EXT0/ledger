@@ -73,9 +73,11 @@ void main() {
     if (c.width < W) c.width = W; if (c.height < H) c.height = H;
     gl.viewport(0, c.height - H, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); s.w = W / dpr; s.h = H / dpr; s.dpr = dpr; fn(s, gl); (into || out.getContext('2d')).drawImage(c, 0, 0, W, H, 0, 0, W, H); return out;
   }
+  /** Clears w by h CSS pixels at the top left of the workshop canvas and lets fn draw there; fn also gets the canvas height in pixels. */
+  J.sheet = (w, h, fn) => { const s = workshop(), dpr = J.DPR(), W = Math.ceil(w * dpr), H = Math.ceil(h * dpr), c = s.canvas, gl = s.gl; if (c.width < W) c.width = W; if (c.height < H) c.height = H; gl.viewport(0, c.height - H, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); s.w = W / dpr; s.h = H / dpr; s.dpr = dpr; fn(s, gl, c.height); };
   J.onto = onto; J.workshop = workshop;
   const kept = new Map(); let ids = 0; const name = new WeakMap(), idOf = o => { if (!name.has(o)) name.set(o, ++ids); return name.get(o); };
-  function keep(key, make) { let c = kept.get(key); if (c) { kept.delete(key); kept.set(key, c); return c; } c = make(); kept.set(key, c); if (kept.size > 260) kept.delete(kept.keys().next().value); return c; }
+  function keep(key, make) { let c = kept.get(key); if (c) { kept.delete(key); kept.set(key, c); return c; } c = make(); kept.set(key, c); if (kept.size > 160) kept.delete(kept.keys().next().value); return c; }
 
   /** One piece: { kind, w, h, r corner, bevel, skin, mode: 'gel' | 'hollow' | 'skin', seed }. The picture has J.pad(o) extra on every side. */
   J.pad = o => Math.ceil(o.mode === 'hollow' ? 3 : (o.bevel || Math.min(o.w, o.h) / 2) * (o.skin.night ? 1.25 : 0.95) + 2);
@@ -109,11 +111,16 @@ void main() {
     let c = el._gel; if (!c) { c = document.createElement('canvas'); c.className = 'gel'; c.setAttribute('aria-hidden', 'true'); el.prepend(c); el._gel = c; }
     el._dress = o; dressed.add(el); J.redress(el); return el;
   };
-  J.redress = el => {
-    const o = el._dress, w = el.offsetWidth, h = el.offsetHeight; if (!w || !h) return; const skin = typeof o.skin === 'function' ? o.skin() : o.skin; if (!skin) return;
+  J.redress = (el, w = el.offsetWidth, h = el.offsetHeight) => {
+    const o = el._dress; if (!w || !h) return false; const skin = typeof o.skin === 'function' ? o.skin() : o.skin; if (!skin) return false;
+    const key = `${w},${h},${idOf(skin)},${J.DPR()}`; if (el._drawn === key && el._made === o) return false; el._drawn = key; el._made = o; el._ink?.();
     const p = { ...o, w: w - (o.inset || 0) * 2, h: h - (o.inset || 0) * 2, skin }, s = J.sprite(p), pad = J.pad({ ...p, bevel: p.bevel || Math.min(p.w, p.h) / 2 }) - (o.inset || 0), c = el._gel, d = J.DPR();
-    if (el._drawn === s) return; el._drawn = s; c.width = s.width; c.height = s.height; c.style.cssText = `left:${-pad}px;top:${-pad}px;width:${s.width / d}px;height:${s.height / d}px`; c.getContext('2d').drawImage(s, 0, 0);
+    c.width = s.width; c.height = s.height; c.style.cssText = `left:${-pad}px;top:${-pad}px;width:${s.width / d}px;height:${s.height / d}px`; c.getContext('2d').drawImage(s, 0, 0); return true;
   };
   /** After a change of colours or size: everything visible is drawn again, the rest when it is shown. */
-  J.redressAll = (root = document) => { for (const el of dressed) if (!el.isConnected) dressed.delete(el); else if (root === document || root.contains(el)) J.redress(el); };
+  J.redressAll = root => { const list = sizes(root); for (const [el, w, h] of list) J.redress(el, w, h); };
+  // all sizes are read before anything is written, so the page is laid out once and not once for each button
+  const sizes = root => { const list = []; for (const el of dressed) if (!el.isConnected) dressed.delete(el); else if (!root || root.contains(el)) list.push([el, el.offsetWidth, el.offsetHeight]); return list; };
+  /** The same a little at a time: draws at most n pieces under root that need it, and returns how many it drew. */
+  J.redressSome = (root, n) => { let k = 0; for (const [el, w, h] of sizes(root)) if (J.redress(el, w, h) && ++k >= n) break; return k; };
 })();

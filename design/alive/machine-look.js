@@ -113,8 +113,8 @@
     if (!o.ch.trim()) return;
     const f = `700 ${o.fs}px "Barlow Condensed", "Arial Narrow", sans-serif`; g.save(); g.beginPath(); g.rect(0, 0, w, h / 2 - o.gap / 2); g.rect(0, h / 2 + o.gap / 2, w, h / 2); g.clip();
     g.font = f; g.textBaseline = 'alphabetic'; const cap = g.measureText('H'), t = g.measureText(o.ch), tw = Math.max(t.actualBoundingBoxRight + t.actualBoundingBoxLeft, 1), max = w - Math.max(3, w * 0.1);
-    g.translate(w / 2, h / 2 + cap.actualBoundingBoxAscent / 2); if (tw > max) g.scale(max / tw, 1);
-    const q = g.createLinearGradient(0, -cap.actualBoundingBoxAscent, 0, 0), c = M.printed(); q.addColorStop(0, c); q.addColorStop(0.5, c); q.addColorStop(0.501, Kit.mix(c, '#000000', 0.16)); q.addColorStop(0.72, c); q.addColorStop(1, c);
+    g.translate(w / 2, h * (o.low ? 0.735 : 0.5) + cap.actualBoundingBoxAscent / 2); if (tw > max) g.scale(max / tw, 1);
+    const q = g.createLinearGradient(0, -cap.actualBoundingBoxAscent, 0, 0), c = M.printed(); q.addColorStop(0, c); q.addColorStop(0.5, c); q.addColorStop(0.501, Kit.mix(c, '#000000', o.low ? 0 : 0.16)); q.addColorStop(0.72, c); q.addColorStop(1, c);
     g.fillStyle = q; g.fillText(o.ch, -(t.actualBoundingBoxRight - t.actualBoundingBoxLeft) / 2, 0); g.restore();
   };
 
@@ -233,7 +233,7 @@
   };
   const t2 = document.createElement('canvas');
   const field2 = (g, R, fn) => { // a small round part drawn around the origin of a moved canvas
-    const s = M.dpr, n = Math.ceil((R + 2) * 2 * s); t2.width = t2.height = n; const c = t2.getContext('2d'); c.scale(s, s); field(c, 0, 0, n / s, n / s, (X, Y) => fn(X - n / s / 2, Y - n / s / 2), 1); g.drawImage(t2, -n / s / 2, -n / s / 2, n / s, n / s);
+    M.unbanded(() => { const s = M.dpr, n = Math.ceil((R + 2) * 2 * s); t2.width = t2.height = n; const c = t2.getContext('2d'); c.scale(s, s); field(c, 0, 0, n / s, n / s, (X, Y) => fn(X - n / s / 2, Y - n / s / 2), 1); g.drawImage(t2, -n / s / 2, -n / s / 2, n / s, n / s); });
   };
   r.screw = (g, w, h, o, pad) => {
     const c = w / 2, f = (x, y) => Math.hypot(x, y) - c; field(g, -pad, -pad, w + 2 * pad, w + 2 * pad, (X, Y) => { const x = X - c, y = Y - c; if (f(x, y) < -1.5) return 0; px.set(0, 0.004, 0.003); return shade(f, x, y, 0.28, 0.9); });
@@ -374,7 +374,7 @@ M.fan = (w, h, o = {}) => { const f = o.f ?? 6, skirt = o.skirt ?? Math.round(h 
   };
   /* A thumbwheel seen from its edge: ridges that bunch up towards both ends. o.step 0 to 1 between two ridges. */
   r.thumb = (g, w, h, o) => {
-    const R0 = h / 2 * 1.04, n = 26, m = { ...MAT.bakelite, soft: 0.2, s: 0.07 }; field(g, 0, 0, w, h, (X, Y) => {
-      const v = (Y - h / 2) / R0, th = Math.asin(clamp(v, -0.999, 0.999)), u = th / Math.PI * n - o.step, f = u - Math.floor(u) - 0.5, rib = clamp((0.36 - Math.abs(f)) / 0.06), e = Math.abs(X - w / 2) - (w / 2 - 3), side = e > 0 ? e / 3 : 0; px.lit(m, Math.sign(X - w / 2) * side * 1.6, Math.tan(th) * 0.8 + Math.tan(clamp(f / 0.36, -1, 1) * 1.0) * 0.9, 0.4 + 0.6 * rib); px.mul((0.25 + 0.75 * rib) * (0.35 + 0.65 * Math.cos(th))); return 1; });
+    const R0 = h / 2 * 1.04, n = 26, m = { c: '#5a554c', soft: 0.2, s: 0.09 }; field(g, 0, 0, w, h, (X, Y) => {
+      const v = (Y - h / 2) / R0, th = Math.asin(clamp(v, -0.999, 0.999)), u = th / Math.PI * n - o.step, f = u - Math.floor(u) - 0.5, rib = clamp((0.36 - Math.abs(f)) / 0.06), e = Math.abs(X - w / 2) - (w / 2 - 3), side = e > 0 ? e / 3 : 0; px.lit(m, Math.sign(X - w / 2) * side * 1.6, Math.tan(th) * 0.8 + Math.tan(clamp(f / 0.36, -1, 1) * 1.0) * 0.9, 0.4 + 0.6 * rib); px.mul((0.25 + 0.75 * rib) * (0.35 + 0.65 * Math.cos(th))); if (M.L.glow === 1) px.add([1, 0.62, 0.28], 0.055 * rib * Math.cos(th)); return 1; });
   };
 })();

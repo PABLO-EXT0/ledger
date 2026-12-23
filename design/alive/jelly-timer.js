@@ -24,7 +24,7 @@
     show(r) {
       const t = L.timers(), f = t.main; J.cap(r, f ? f.name : 'No timer', f ? (f.paused ? 'paused' : f.ends) : 'start one below'); $('.three', r).classList.toggle('none', !f); for (const b of r.querySelectorAll('.three button')) b.disabled = !f;
       const g = $('[data-do="timer-toggle"]', r), is = f?.paused ? 'Resume' : 'Pause'; if (g._is !== is) { g._is = is; for (const n of [...g.childNodes]) if (n !== g._gel) n.remove(); g.append(make(`<b>${icon(is === 'Pause' ? 'pause' : 'play')}</b>`), make(`<span>${is}</span>`)); }
-      J.list($('.others', r), t.list.filter(x => x.id !== f?.id), x => x.id, x => make(`<button class="other plain" data-do="pick-timer:${x.id}"><span class="f"></span><span><b>${esc(x.name)}</b><small></small></span></button>`), (el, x) => { J.fig($('.f', el), x.clock, 40, { skin: () => x.paused ? J.skinOn('mild', 'timer') : J.skinOn('gel', 'timer') }); $('small', el).textContent = x.paused ? 'paused, tap to bring it here' : x.ends; el.setAttribute('aria-label', `${x.name}, ${x.clock}, bring to the front`); });
+      J.list($('.others', r), t.list.filter(x => x.id !== f?.id), x => x.id, x => make(`<button class="other plain" data-do="pick-timer:${x.id}"><span class="f"></span><span><b>${esc(x.name)}</b><small></small></span></button>`), (el, x) => { J.fig($('.f', el), x.clock, 40, { skin: () => x.paused ? J.skinOn('rest', 'timer') : J.skinOn('gel', 'timer') }); $('small', el).textContent = x.paused ? 'paused, tap to bring it here' : x.ends; el.setAttribute('aria-label', `${x.name}, ${x.clock}, bring to the front`); });
       J.list($('.saved', r), t.saved, x => x.name + x.sec, x => { const b = make(`<button data-do="saved:${x.sec}:${esc(x.name)}"><span>${esc(x.name || x.text)} <i>${x.text}</i></span></button>`); J.gummy(b, 'mild', { r: 26, bevel: 19, seed: x.sec % 7 }); return b; });
     },
     place() { return { timer: J.headBox(root, { max: 0.5 }) }; }
@@ -55,7 +55,7 @@
     },
     enter(o) { if (!o.keep) $('input', lroot).value = ''; }, leave() { $('input', lroot).blur(); held = null; stretch = [1, 1]; },
     show() { say(); },
-    place() { const [x, y, w, h] = A.still($('.hold', lroot)), top = Math.min(h - 30, 210), [sx, sy] = stretch, W = Math.min(w - 12, 236 * sx), H2 = Math.min(h - 14, top * 0.8 * sy); return { x: [x + (w - W) / 2, y + (h - H2) / 2, W, H2, { max: 1.25, tall: 1.35, skin: J.skinOn('gel', 'timer'), from: [A.W / 2 - 50, A.H * 0.2, 100, 50] }] }; }
+    place() { const [x, y, w, h] = A.still($('.hold', lroot)), top = Math.min(h - 30, 270), [sx, sy] = stretch, W = Math.min(w - 12, 270 * sx), H2 = Math.min(h - 14, top * 0.8 * sy); return { x: [x + (w - W) / 2, y + (h - H2) / 2, W, H2, { max: 1.25, tall: 1.35, skin: J.skinOn('gel', 'timer'), from: [A.W / 2 - 50, A.H * 0.2, 100, 50] }] }; }
   });
   // the pull is both the shape and the length: wide and tall are more, narrow and flat are less
   let stretch = [1, 1];

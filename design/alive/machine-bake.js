@@ -111,9 +111,13 @@
   /* ---- painting pixels onto a canvas ---- */
   const tmp = document.createElement('canvas'), tx = tmp.getContext('2d', { willReadFrequently: true });
   /** Runs fn(x, y) for every device pixel of the box (CSS pixels). fn lights the pixel and returns how much it covers. */
+  let band = null, cost = 0; // band: only these rows of the part are wanted just now; cost: samples taken, to keep a frame short
+  M.unbanded = fn => { const b = band; band = null; try { fn(); } finally { band = b; } };
   M.field = (ctx, x0, y0, w, h, fn, fine) => {
     const s = M.dpr; w += x0; h += y0; x0 = Math.floor(x0 * s) / s; y0 = Math.floor(y0 * s) / s; // whole device pixels only
+    if (band) { y0 = Math.max(y0, band[0]); h = Math.min(h, band[1]); if (h - y0 < 0.01) return; }
     const W = Math.max(1, Math.ceil((w - x0) * s - 1e-6)), H = Math.max(1, Math.ceil((h - y0) * s - 1e-6));
+    cost += W * H * (fine ? 3 : 1);
     if (tmp.width < W || tmp.height < H) { tmp.width = Math.max(tmp.width, W); tmp.height = Math.max(tmp.height, H); }
     const im = tx.createImageData(W, H), a = im.data; let i = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
@@ -139,35 +143,47 @@
   /* ---- a baked part: a canvas that is redrawn when the light changes ---- */
   const recipes = M.recipes = {}, parts = new Set(), cache = new Map();
   /** Canvas for a recipe, w by h in CSS pixels, with pad pixels more on every side for its shadow. Same key, same picture. */
+  const keyOf = (name, w, h, o) => `${M.part}|${name}|${w}|${h}|${JSON.stringify(o)}`, half = new Map();
   function master(name, w, h, o) {
-    const key = `${M.part}|${name}|${w}|${h}|${JSON.stringify(o)}`; let c = cache.get(key);
+    const key = keyOf(name, w, h, o); let c = cache.get(key);
     if (c) return c;
+    if (band) { M.unbanded(() => { c = master(name, w, h, o); }); return c; }
     const pad = o.pad ?? 0, s = M.dpr; c = document.createElement('canvas'); c.width = Math.round((w + 2 * pad) * s); c.height = Math.round((h + 2 * pad) * s);
     const g = c.getContext('2d'); g.scale(s, s); g.translate(pad, pad); recipes[name](g, w, h, o, pad); cache.set(key, c); return c;
   }
   M.master = master;
+  /** The same picture made a few rows at a time: call it again until it gives true. */
+  M.slice = (name, w, h, o) => {
+    const key = keyOf(name, w, h, o); if (cache.has(key)) return true;
+    let j = half.get(key); if (!j) { const pad = o.pad ?? 0, s = M.dpr, c = document.createElement('canvas'); c.width = Math.round((w + 2 * pad) * s); c.height = Math.round((h + 2 * pad) * s); const g = c.getContext('2d'); g.scale(s, s); g.translate(pad, pad); half.set(key, j = { c, g, pad, row: 0, n: Math.max(4, Math.ceil(5000 / c.width)) }); }
+    const s = M.dpr, y0 = j.row / s - j.pad, y1 = Math.min(j.c.height, j.row + j.n) / s - j.pad; j.row += j.n; j.g.save(); j.g.beginPath(); j.g.rect(-j.pad, y0, w + 2 * j.pad, y1 - y0); j.g.clip(); band = [y0, y1];
+    try { recipes[name](j.g, w, h, o, j.pad); } finally { band = null; j.g.restore(); }
+    if (j.row < j.c.height) return false; half.delete(key); cache.set(key, j.c); return true;
+  };
   const css = p => { const q = p.o.pad ?? 0; p.el.style.cssText = `left:${p.x - q}px;top:${p.y - q}px;width:${p.w + 2 * q}px;height:${p.h + 2 * q}px`; };
   M.put = (name, w, h, o = {}, cls = '') => {
     const el = document.createElement('canvas'); el.className = 'bk ' + cls; el.setAttribute('aria-hidden', 'true');
     const p = { el, name, w, h, o, x: 0, y: 0, stale: false,
       draw() { const m = master(p.name, p.w, p.h, p.o); el.width = m.width; el.height = m.height; el.getContext('2d').drawImage(m, 0, 0); p.stale = false; return p; },
+      soon: () => { if (!p.stale) return false; if (!M.slice(p.name, p.w, p.h, p.o)) return true; p.draw(); return false; },
       at(x, y) { p.x = x; p.y = y; css(p); return p; },
       size(w2, h2, o2 = p.o) { if (w2 === p.w && h2 === p.h && o2 === p.o) return p; p.w = w2; p.h = h2; p.o = o2; css(p); return p.draw(); } };
-    css(p); if (M.lazy) { p.stale = true; M.later(() => p.stale && p.draw()); } else p.draw(); parts.add(p); el.part = p; return p;
+    css(p); if (M.lazy) { p.stale = true; M.later(p.soon); } else p.draw(); parts.add(p); el._part = p; return p;
   };
   M.drop = p => parts.delete(p);
-  /** Work that can wait: a little of it in every frame. */
+  /** Work that can wait: a little of it in every frame. A job that gives true is not finished and goes on in the next one. */
   const later = []; let busy = null;
-  M.later = fn => { later.push(fn); busy ||= Kit.frames(() => { const t = performance.now(); while (later.length && performance.now() - t < 2.5) later.shift()(); if (!later.length) { busy = null; return false; } }); };
+  M.later = fn => { later.push(fn); busy ||= Kit.frames(() => { const t = performance.now(); cost = 0; for (let n = 0; later.length && n < 8 && cost < 9000 && performance.now() - t < 1.4; n++) { const f = later.shift(); if (f() === true) later.unshift(f); } if (!later.length) { busy = null; return false; } }); };
+  M.ahead = (name, w, h, o) => M.later(() => !M.slice(name, w, h, o));
   const extra = new Set(); M.onLight = fn => { extra.add(fn); return () => extra.delete(fn); };
   /** New light: throw the old pictures away and draw every part again, what is on screen first. */
   M.relight = name => {
-    if (M.part === name) return; cache.clear(); later.length = 0; M.light(name);
-    for (const p of parts) if (!p.el.isConnected && !p.keep) parts.delete(p); else if (p.el.offsetParent) p.draw(); else { p.stale = true; M.later(() => p.stale && p.draw()); }
+    if (M.part === name) return; cache.clear(); half.clear(); later.length = 0; M.light(name);
+    for (const p of parts) if (!p.el.isConnected && !p.keep) parts.delete(p); else if (p.el.offsetParent) p.draw(); else { p.stale = true; M.later(p.soon); }
     for (const f of extra) if (f() === false) extra.delete(f);
   };
   /** Makes sure everything inside el is drawn in the present light. */
-  M.fresh = el => { for (const c of el.querySelectorAll('canvas.bk')) if (c.part?.stale) c.part.draw(); };
+  M.fresh = el => { for (const c of el.querySelectorAll('canvas.bk')) if (c._part?.stale) c._part.draw(); };
   M.lazy = false;
   M.light('day');
 })();

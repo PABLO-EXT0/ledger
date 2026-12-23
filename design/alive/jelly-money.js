@@ -20,42 +20,47 @@
     enter() { open = 0; },
     show(r, d, enter) {
       const t = L.money(), eye = $('[data-do="hide"]', r); J.cap(r, `${m(t.free)} free`, `after ${m(t.coming)} coming up`); if (eye._h !== t.hidden) { eye._h = t.hidden; const s = $('svg', eye); s && s.remove(); eye.insertAdjacentHTML('beforeend', icon(t.hidden ? 'shut' : 'eye')); eye.setAttribute('aria-label', t.hidden ? 'Show amounts' : 'Hide amounts'); eye.setAttribute('aria-pressed', t.hidden); }
-      $('.perday', r).textContent = `${m(t.perDay)} a day left`; $('.of', r).textContent = `${m(t.spent)} of ${m(t.limit)} spent, ${t.daysLeft} ${t.daysLeft === 1 ? 'day' : 'days'} to go in ${t.month}`;
+      $('.perday', r).textContent = `${m(t.perDay)} a day left`; $('.of', r).textContent = `${m(t.spent)} of ${m(t.limit)} spent, ${t.daysLeft} ${t.daysLeft === 1 ? 'day' : 'days'} to go in ${t.month}`; J.fitText($('.of', r), A.W - 40);
       month(t, enter); limits(t, enter); accounts(t); due(t); log(t);
     },
-    place() { return { money: J.headBox(root) }; }
+    place() { const [x, y, w, h, o] = J.headBox(root); return { money: [x, y - 2, w, h - 12, o] }; }
   });
   acts.hide = () => { L.toggleHidden(); J.sound?.melt?.(); };
 
   /* ---- the month: one long tube, with a mark where today is ---- */
   function month(t, enter) {
-    const lane = $('.lane', root), w = lane.offsetWidth; if (!w) return; if (!root._month || root._month.w !== w) { root._month?.c.remove(); root._month = new J.Goo(lane, { w, h: 40, R: 15, pad: 12, k: 120, d: 9, skin: () => J.skinOn(L.money().all.over ? 'gel' : 'gel', L.money().all.over ? 'alarms' : 'money') }); enter = true; root._month.is = ''; }
+    const lane = $('.lane', root), w = lane.offsetWidth; if (!w) return; if (!root._month || root._month.w !== w) { root._month?.c.remove(); root._month = new J.Goo(lane, { w, h: 40, R: 15, pad: 24, k: 120, d: 9, skin: () => J.skinOn(L.money().all.over ? 'gel' : 'gel', L.money().all.over ? 'alarms' : 'money') }); enter = true; root._month.is = ''; }
     const g = root._month, len = (w - 40) * clamp(t.part, 0.01, 1), key = len.toFixed(1) + L.part; $('.bar1 i', root).style.left = clamp(t.monthPart * 100, 2, 98) + '%'; if (g.is === key) return; g.is = key; if (enter && !K.calm) g.aim((i, f) => [20 + len * 0.35 * f, 20, J.strand(len * 0.35, 28, 15), 0], true); g.aim((i, f) => [20 + len * f, 20, Math.max(J.strand(len, 28, 15), 1 / 28), 0]);
   }
 
   /* ---- limits: tubes that fill, bulge at the rim, and run over ---- */
-  const TW = 54, TH = 116, R = 21;
+  const TW = 54, TH = 116, R = 21, DR = 8.5;
   /** Aims the gel of an upright tube at a level: 1 is the rim. */
   function fill(g, part, jump) {
     const x = TW / 2, foot = TH - 5 - R, near = part >= 0.8, over = part > 1, top = Math.min(foot, 5 + R + (TH - 10 - 2 * R) * (1 - Math.min(part, 1)) - (over ? 9 : near ? 5 : 0)), len = foot - top, small = clamp(part / 0.22, 0.12, 1);
     g.aim((i, f) => {
-      if (over && i > 20) { const j = i - 21, path = [[x + 13, -3], [x + 24, 0], [x + 29, 9], [x + 30, 20], [x + 30, 32], [x + 30.5, 43], [x + 30.5, 47]][j]; return [path[0], path[1], j === 0 ? 0.2 : j > 4 ? 0.2 : 0.115, 60 * j]; }
-      const n = over ? 21 : 28, q = i / (n - 1), y = foot - len * q, w = Math.max(J.strand(len, n, R), small / n), bulge = near && q > 0.82 ? (i % 2 ? 1 : -1) * (over ? 9 : 6) : 0; return [x + bulge, y, w * (near && q > 0.82 ? 1.25 : 1), 0];
+      if (over && i > 19) { const j = (i - 20) / 7; return [x - 15 + 30 * j, 3 + 5 * (2 * j - 1) ** 2, 1.25 * J.strand(30, 8, R), 0]; } // the cap that hangs over the rim
+      const n = over ? 20 : 28, q = i / (n - 1), y = foot - len * q, w = Math.max(J.strand(len, n, R), small / n), bulge = near && !over && q > 0.82 ? (i % 2 ? 1 : -1) * 6 : 0; return [x + bulge, y, w * (near && !over && q > 0.82 ? 1.25 : 1), 0];
     }, jump);
+  }
+  /** What runs down the outside of a tube that is over: a thin run with a heavy drop at its end. */
+  function drip(g, on, more, jump) {
+    const x = TW / 2, far = 46 + 26 * clamp(more * 4, 0, 1); g.aim((i, f) => { if (!on) return [x + 16, 10, 0.004, 0]; const y = 2 + far * Math.min(1, f * 1.28), side = x + 33.5 - 14 * Math.exp(-y / 7), end = f > 0.78; return [side + (end ? (i % 2 ? 1.6 : -1.6) : 0), y, J.strand(far * 1.28, 28, DR) * (end ? 1.9 : 0.72), 260 * f]; }, jump);
   }
   J.fillTube = fill;
   function limits(t, enter) {
     J.list($('.limits', root), t.limits, l => l.name, l => {
-      const el = make(`<div class="limit"><span class="tube"></span><b>${esc(l.name)}</b><small></small></div>`), tube = $('.tube', el); J.dress(tube, { mode: 'hollow', r: 27, bevel: 11, skin: hollow });
-      el._goo = new J.Goo(tube, { w: TW, h: TH, R, pad: 26, k: 150, d: 8.5, skin: () => J.skinOn('gel', el._over ? 'alarms' : 'money') }); el._goo.bubbles = J.bubbles(K.random(l.name.length)); return el;
+      const el = make(`<div class="limit"><span class="tube"></span><b>${esc(l.name)}</b><small></small></div>`), tube = $('.tube', el), of = () => J.skinOn('gel', el._over ? 'alarms' : 'money'); J.dress(tube, { mode: 'hollow', r: 27, bevel: 11, skin: hollow });
+      el._drip = new J.Goo(null, { w: TW, h: TH, R: DR, pad: 34, k: 90, d: 11, skin: of });
+      el._goo = new J.Goo(tube, { w: TW, h: TH, R, pad: 34, k: 150, d: 8.5, skin: of }); el._goo.under = el._drip; el._goo.bubbles = J.bubbles(K.random(l.name.length)); return el;
     }, (el, l) => {
       el._over = l.over; el.classList.toggle('over', l.over); el.classList.toggle('near', l.near); $('small', el).textContent = l.over ? `${m(-l.left)} over` : l.near ? `Only ${m(l.left)}` : `${m(l.left)} left`; el.setAttribute('aria-label', `${l.name}: ${m(l.spent)} of ${m(l.limit)}`);
-      const key = l.part.toFixed(3) + L.part; if (el._is === key && !enter) return; if (enter && !K.calm) fill(el._goo, 0.08, true); el._is = key; fill(el._goo, l.part);
+      const key = l.part.toFixed(3) + L.part; if (el._is === key && !enter) return; if (enter && !K.calm) { fill(el._goo, 0.08, true); drip(el._drip, false, 0, true); } el._is = key; fill(el._goo, l.part); drip(el._drip, l.over, l.part - 1);
     });
   }
 
   /* ---- accounts, what is due, the log ---- */
-  const accounts = t => J.list($('.accounts', root), t.accounts, a => a.id, a => make(`<div class="account"><span class="f"></span><b>${esc(a.name)}</b><small></small></div>`), (el, a) => { J.fig($('.f', el), fig(a.balance), 40, { w: (A.W - 60) / 3, max: 0.3 }); $('small', el).textContent = a.invested ? `${m(a.invested)} invested` : ''; el.setAttribute('aria-label', `${a.name}: ${m(a.balance)}`); });
+  const accounts = t => J.list($('.accounts', root), t.accounts, a => a.id, a => make(`<div class="account"><span class="f"></span><b>${esc(a.name)}</b><small></small></div>`), (el, a) => { J.fig($('.f', el), fig(a.balance), 40, { w: (A.W - 90) / 3, max: 0.3 }); $('small', el).textContent = a.invested ? `${m(a.invested)} invested` : ''; el.setAttribute('aria-label', `${a.name}: ${m(a.balance)}`); });
   function due(t) {
     const stock = L.routine().buyCost, items = [...t.due.map(d => ({ k: 'd' + d.id, d })), ...t.bills.map(b => ({ k: 'b' + b.name, name: b.name, sub: b.text, v: b.amount })), ...(stock ? [{ k: 'stock', name: 'Things running low', sub: 'from your routine', v: stock }] : [])];
     J.list($('.due', root), items, x => x.k, x => {
@@ -88,7 +93,7 @@
       const t = L.money(); $('.acc span', r).textContent = t.accounts[acc].name; const names = add ? L.INCOME : L.CATS;
       J.list($('.cups', r), names, n => (add ? '+' : '') + n, n => {
         const b = make(`<button class="cup soft plain" data-do="${add ? 'tag' : 'cat'}:${n}"><span class="pan"><span class="fill"></span></span><b>${esc(n)}</b><small></small></button>`); J.dress(b, { mode: 'hollow', r: 24, bevel: 11, skin: hollow }); const f = $('.fill', b);
-        J.dress(f, { r: 20, bevel: 15, seed: n.length, skin: () => { const l = A.look; return l._pour ||= { ...l.mild.gel, deep: J.blendHex(l.ground, l.hue, l.dark ? 0.5 : 0.5), body: J.blendHex(l.ground, l.hue, l.dark ? 0.62 : 0.34), glow: J.hex(K.mix(l.ground, l.dark ? l.hue : '#FFFFFF', l.dark ? 0.85 : 0.6)), wet: 0.8 }; } }); cups.set(n, { f, b, y: new Spring(0, 150, 7), t: new Spring(0, 90, 5) }); return b;
+        J.dress(f, { r: 20, bevel: 15, seed: n.length, skin: () => { const l = A.look; return l._pour ||= { ...l.mild.gel, deep: J.blendHex(l.ground, l.hue, l.dark ? 0.5 : 0.5), body: J.blendHex(l.ground, l.hue, l.dark ? 0.62 : 0.34), glow: J.hex(K.mix(l.ground, l.dark ? l.hue : '#FFFFFF', l.dark ? 0.62 : 0.6)), lite: J.blendHex(l.ground, l.dark ? l.hue : '#FFFFFF', l.dark ? 0.8 : 0.7), wet: 0.1 }; } }); cups.set(n, { f, b, y: new Spring(0, 150, 7), t: new Spring(0, 90, 5) }); return b;
       }, (b, n) => { const c = t.categories.find(x => x.name === n), p = add ? 0.12 : c?.limit ? clamp(c.part, 0.06, 1.02) : c?.spent ? 0.3 : 0.1, k = cups.get(n); k.y.to = p; if (enter) { k.y.x = 0; k.y.v = 0; } $('small', b).textContent = add ? '' : c?.limit ? c.over ? `${m(-c.left)} over` : `${m(c.left)} left` : ''; });
       const q = add ? [] : t.quick; $('.quick', r).classList.toggle('none', add); J.list($('.quick', r), q, x => `${x.amount}${x.note}${x.category}`, x => { const b = make(`<button data-do="quick"><span>${esc(x.note || x.category)} <b></b></span></button>`); b._q = x; J.gummy(b, 'mild', { r: 24, bevel: 17 }); return b; }, (b, x) => { $('b', b).textContent = m(x.amount); }); type(true);
     },

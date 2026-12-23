@@ -13,10 +13,11 @@
   L.on('*', (d, type) => { if (d.label && !QUIET.has(type)) J.note(d.label); });
   L.on('change', d => { if (d.type === 'reset') return; A.count(); A.refresh(); });
   L.on('second', () => { const t = L.timers().main; if (t && !t.paused) A.runs.timer.set(A.scenes[A.scene]?.text && A.scenes[A.scene].area === 'timer' ? A.scenes[A.scene].text() || t.clock : t.clock); });
+  L.on('minute', () => { if (A.look && A.look.part !== L.part) { A.go(A.scene, { data: A.data, keep: true }); A.warm(); } }); // the light changes with the hour
   L.on('reset', () => begin(false));
 
   function begin(first) {
-    J.unnote(); A.live = false; A.front = J.front(); A.tray = J.AREAS.filter(a => a !== A.front); A.count(true); A.go('home', { jump: true }); A.live = true; A.dirty = true;
+    J.unnote(); A.live = false; A.front = J.front(); A.tray = J.AREAS.filter(a => a !== A.front); A.count(true); A.go('home', { jump: true }); A.live = true; A.dirty = true; A.warm();
     for (const a of J.AREAS) A.runs[a].knock(first ? 4 : 3);
   }
   A.size(); A.start();

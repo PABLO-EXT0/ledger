@@ -30,7 +30,7 @@
       a.forEach((e, i) => C.eye(ctx, e.x, e.y, e.r * k, e.r * k * 1.1, { lid, low: f.low.x, slope: f.slope.x * (i ? 1 : -1), gx: f.gx.x, gy: f.gy.x, pr: e.r * f.eyes.pupil * f.pup.x, joy: f.joy.x, lidColor: this.lidColor || mix(this.color, this.deep, .4), line: this.deep, white: '#FFFFFF', ink: C.INK }));
     }
     draw(ctx, eyes = true) {
-      ctx.fillStyle = this.color; ctx.fillRect(0, 0, C.W, C.H);
+      ctx.fillStyle = this.color; ctx.fillRect(0, 0, C.W, C.H); C.heaven(ctx, this);
       this.body(ctx);
       const s = this.squeeze, edge = lerp(0, 62, clamp(this.scroll / 40));
       if (this.scroll > 2) { ctx.fillStyle = this.deep; ctx.fillRect(0, 0, C.W, edge + 4); ctx.fillStyle = this.color; ctx.fillRect(0, 0, C.W, edge); }
@@ -39,6 +39,14 @@
       C.nav.draw(ctx, this);
     }
     head() {} body() {} update() {} layout() {} hits() {} act() { return false; } actors() { return []; }
+  };
+
+  /** The hour on a page: a low sun by day that sinks towards evening, a moon and a few stars at night. Goes away with the scroll. */
+  const STARS = [[.07, 58, 1.6], [.4, 20, 1.3], [.5, 52, 1.9], [.62, 16, 1.4], [.46, 184, 1.5], [.95, 206, 1.8], [.04, 196, 1.3], [.7, 192, 1.2]];
+  C.heaven = (ctx, pg) => {
+    const part = L.part, W = C.W, s = pg.scroll * .6; if (s > 260) return; const lit = pg.name === 'timer' ? '#FFFFFF' : '#FFE9A8';
+    if (part === 'night') { C.dot(ctx, W - 34, 40 - s, 132, mix(pg.color, '#C9B8FF', .1)); C.dot(ctx, W - 34, 40 - s, 86, mix(pg.color, '#C9B8FF', .19)); for (const [x, y, r] of STARS) C.dot(ctx, x * W, y - s, r, mix(pg.color, '#FFFFFF', .55)); return; }
+    if (pg.name === 'timer') return; const [x, y, r] = part === 'morning' ? [W - 20, 172, 120] : part === 'day' ? [W * .7, 6, 150] : [W - 70, 236, 150]; C.dot(ctx, x, y - s, r, mix(pg.color, lit, .14));
   };
 
   /* ---- the row of heads at the bottom ---- */
@@ -128,8 +136,8 @@
     swell(ctx, e) {
       const from = typeof e.from === 'function' ? e.from() : e.from, z = clamp(e.z.x, 0, 1.1), W = C.W, H = C.H, p = e.page, s = S.sw; if (!from) { if (z > .5) p.draw(ctx); return; }
       const a = clamp(z), g = a * a * (3 - 2 * a); s.form = from.form; s.fold = lerp(8, 16, a); s.x = lerp(from.x, W / 2, g); s.y = lerp(from.y, H + H * .16, g); s.w = lerp(from.w, W * 1.9, g); s.h = lerp(from.h, H * 1.42, g); s.color = mix(from.color || p.color, p.color, a * 2); s.shade = p.deep; s.st.x = clamp(-e.z.v * .012, -.08, .08); s.sy = 1 + s.st.x; s.sx = 1 / s.sy;
-      s.draw(ctx); const show = clamp((z - .28) / .4); ctx.save(); ctx.beginPath(); s.path(ctx); ctx.clip(); if (show > 0) { ctx.globalAlpha = 1; p.draw(ctx, false); if (show < 1) { ctx.globalAlpha = 1 - show; ctx.fillStyle = p.color; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } } ctx.restore(); p.over?.(ctx);
-      if (p.noFace) return; const to = p.eyesAt(), fe = from.eyes, w = from.w, h = from.h; p.drawEyes(ctx, [-1, 1].map((q, i) => ({ x: lerp(from.x + ((fe.off || 0) + q * fe.gap) * w, to[i].x, g), y: lerp(from.y - fe.y * h, to[i].y, g), r: lerp(fe.r, to[i].r, g) })));
+      const near = clamp(z / .16); s.alpha = near; s.draw(ctx); const show = clamp((z - .46) / .4); ctx.save(); ctx.beginPath(); s.path(ctx); ctx.clip(); if (show > 0) { ctx.globalAlpha = 1; p.draw(ctx, false); if (show < 1) { ctx.globalAlpha = 1 - show; ctx.fillStyle = p.color; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } } ctx.restore(); p.over?.(ctx);
+      if (p.noFace) return; const to = p.eyesAt(), fe = from.eyes, w = from.w, h = from.h; ctx.globalAlpha = near; p.drawEyes(ctx, [-1, 1].map((q, i) => ({ x: lerp(from.x + ((fe.off || 0) + q * fe.gap) * w, to[i].x, g), y: lerp(from.y - fe.y * h, to[i].y, g), r: lerp(fe.r, to[i].r, g) }))); ctx.globalAlpha = 1;
     }
   };
 
@@ -141,7 +149,7 @@
     hits() { const n = C.note, l = S.layers.note, w = C.W - 20; l.begin(); if (n.on) { if (n.undo) l.hit('undo', C.W - 10 - 84, 6, 84, 54, 'Undo'); l.say('note', 64, 20, w - 150, 20, n.text); } l.end(); },
     step(dt) { const n = C.note; n.y.step(dt); n.bump.step(dt); if (n.on && !C.finger.down && (n.t -= dt) <= 0) n.hide(); n.eye ||= new C.Critter({ seed: 5, eyes: { r: 10, gap: 0, lid: .16 } }); n.eye.x = -999; n.eye.step(dt); },
     draw(ctx) {
-      const n = C.note; if (n.y.x < -70) return; const p = C.pal(), W = C.W, y = n.y.x, h = 50, night = p === C.PALS.night || p === C.PALS.evening, bg = night ? '#FFFFFF' : C.INK, fg = night ? C.INK : '#FFFFFF', k = n.bump.x, cx = W / 2, sag = clamp(n.y.v / 260, -8, 10);
+      const n = C.note; if (n.y.x < -70) return; const p = C.pal(), W = C.W, y = n.y.x, h = 50, night = p === C.PALS.night && S.sheet !== C.clock2, bg = night ? '#FFFFFF' : C.INK, fg = night ? C.INK : '#FFFFFF', k = n.bump.x, cx = W / 2, sag = clamp(n.y.v / 260, -8, 10);
       ctx.fillStyle = bg; C.blob(ctx, cx, y + h / 2 + sag * .4, (W - 20) * (2 - k) * .5 + (W - 20) * .5, h * k + sag, 25); ctx.fill();
       const e = n.eye, b = e.blinkT, bl = b < 0 ? 0 : b < .08 ? b / .08 : b < .11 ? 1 : 1 - clamp((b - .11) / .13), my = y + h / 2 + 1, gx = n.undo && !C.finger.down ? .75 : C.finger.down ? clamp((C.finger.x - 34) / 90, -1, 1) : e.gx.x, gy = C.finger.down ? clamp((C.finger.y - 30) / 90, -1, 1) : 0;
       if (night) { C.dot(ctx, 27, my, 10.5, C.INK); C.dot(ctx, 48, my - 1, 11.5, C.INK); }

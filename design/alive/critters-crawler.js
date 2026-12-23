@@ -34,7 +34,7 @@
         for (const w of this.waves) { const d = i - w.p; up += Math.exp(-d * d * .9) * 17 * w.s; }
         q.up.to = up; q.up.step(dt);
         const f = clamp(q.full.x, 0, 1.25), wr = q.next && !K.calm ? 1 : 0, u = this.unit, br = K.calm ? 0 : Math.sin(this.t * 1.7 + q.ph) * .012;
-        q.w = lerp(.72, 1.12, f) * u * q.odd; q.h = lerp(.78, 1.04, f) * u * q.odd; const nx = clamp(q.mouth.x, 0, 1.2) * (1 - f);
+        q.w = lerp(Math.min(.66, g / u * .93), 1.06, f) * u * q.odd; q.h = lerp(.74, 1.04, f) * u * q.odd; const nx = clamp(q.mouth.x, 0, 1.2) * (1 - f);
         q.w = lerp(q.w, 1.2 * u, nx); q.h = lerp(q.h, 1.3 * u, nx);
         const beat = wr * Math.max(0, Math.sin(this.t * 2.1)) ** 6;
         const sy = clamp((1 + q.sq.x * .1) * (1 + br + beat * .06), .5, 1.6); q.sy = sy; q.sx = Math.pow(sy, -.8);
@@ -71,7 +71,7 @@
       ctx.save(); ctx.translate(q.x, q.y); ctx.transform(1, 0, -q.lean, 1, 0, 0);
       ctx.fillStyle = fold; ctx.beginPath(); ctx.ellipse(-w * .34, -u * .05, w * .3, u * .11, 0, 0, TAU); ctx.ellipse(w * .3, -u * .05, w * .3, u * .11, 0, 0, TAU); ctx.fill();
       ctx.beginPath(); ctx.ellipse(0, -h * .52, w, h * .52, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(this.head.light * w * .08, -h * .55, w * .93, h * .485, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(this.head.light * w * .1, -h * .55, w * .89, h * .48, 0, 0, TAU); ctx.fill();
       if (m > .03) {
         const k = m, open = (.19 + .045 * Math.sin(this.t * 6)) * u * k, my = -h * .36, e = this.eye, r = .185 * u * k; ctx.fillStyle = C.INK; ctx.beginPath(); ctx.ellipse(-w * .04, my, .25 * u * k, open, 0, 0, TAU); ctx.fill();
         ctx.save(); ctx.clip(); C.oval(ctx, u * .02, my + open * .95, .2 * u * k, open * .62, p.full); ctx.restore();

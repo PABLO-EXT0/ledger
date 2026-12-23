@@ -92,7 +92,7 @@
     show(r) {
       const g = groupNow(); if (!g) return A.go('alarms'); $('h2', r).textContent = g.name; $('.bar p', r).textContent = g.daysText; const all = $('.all', r); all.dataset.do = 'group:' + g.id; all.setAttribute('aria-label', g.name); J.toggle(all, g.on, { redraw: r._p !== L.part + gid }); r._p = L.part + gid;
       J.list($('.times', r), g.alarms, a => a.id, a => make(`<div class="row"><button class="time plain" data-do="edit:${a.id}"><span class="f"></span><em></em><b></b></button><button data-do="alarm:${a.id}"></button></div>`), (el, a) => {
-        J.fig($('.f', el), a.time.h, 46, { skin: () => a.on && g.on ? J.skinOn('gel', 'alarms') : J.skinOn('mild', 'alarms') }); $('em', el).textContent = a.time.ap; $('b', el).textContent = a.title; $('.time', el).setAttribute('aria-label', `${a.title}, ${a.time.text}, change the time`);
+        J.fig($('.f', el), a.time.h, 46, { skin: () => a.on && g.on ? J.skinOn('gel', 'alarms') : J.skinOn('rest', 'alarms') }); $('em', el).textContent = a.time.ap; $('b', el).textContent = a.title; $('.time', el).setAttribute('aria-label', `${a.title}, ${a.time.text}, change the time`);
         const t = $('[data-do^="alarm:"]', el); t.setAttribute('aria-label', a.title); J.toggle(t, a.on, { seed: a.id, redraw: el._p !== L.part }); el._p = L.part;
       });
     },
@@ -124,7 +124,7 @@
       time(enter);
     },
     leave() { $('input', sroot).blur(); },
-    place() { const [x, y, w, h] = A.still($('.hold', sroot)), top = Math.min(h - 26, 220); return { x: [x + 8, y + (h - top) / 2, w - 16, top, { max: 0.8, tall: 1.2, skin: J.skinOn('gel', 'alarms'), from: [A.W / 2 - 60, A.H * 0.7, 120, 40] }] }; },
+    place() { const [x, y, w, h] = A.still($('.hold', sroot)), top = Math.min(h - 26, 250); return { x: [x + 8, y + (h - top) / 2, w - 16, top, { max: 0.8, tall: 1.28, skin: J.skinOn('gel', 'alarms'), from: [A.W / 2 - 60, A.H * 0.7, 120, 40] }] }; },
     tick: dt => runOn(dt)
   });
   function time(first) { const t = L.fmt.time(set.min); A.runs.x.set(t.h); J.toggle($('.ap', sroot), t.ap === 'PM', { redraw: sroot._p !== L.part }); sroot._p = L.part; $('.half', sroot).dataset.ap = t.ap; $('.hold', sroot).setAttribute('aria-valuetext', t.text); const s = $('.save', sroot), say = `${set.id ? 'Move to' : 'Set for'} ${t.text}`; if (!s._say) { s._say = make('<span></span>'); s.append(s._say); } s._say.textContent = say; void first; }
@@ -137,11 +137,11 @@
   /* pulling: the figure stretches with the finger, gives way after a while into the next one, and runs on while it is held far out */
   let hold = null;
   const unitAt = i => { const t = A.runs.x.text, c = t.indexOf(':'); return i <= c ? 0 : i - c; };
-  const plop = by => { change(hold.unit, by); hold.n++; const r = A.runs.x; if (r.touch) r.regrab(hold.x, hold.y); const i = hold.unit === 0 ? 0 : r.text.length - 3 + hold.unit; r.figs.forEach((f, s) => f.kick(s === i ? -3 : -0.7, 0)); J.sound?.step(hold.n * by); K.buzz(7); };
+  const plop = by => { change(hold.unit, by); hold.n++; const r = A.runs.x; if (r.touch) r.regrab(hold.x, hold.y, 0.4); const i = hold.unit === 0 ? 0 : r.text.length - 3 + hold.unit; r.figs.forEach((f, s) => f.kick(s === i ? -3 : -0.7, 0)); J.sound?.step(hold.n * by); K.buzz(7); };
   function puller(el) {
     K.drag(el, {
-      down(q) { const [ox, oy] = A.rect(el), x = ox + q.x, y = oy + q.y, r = A.runs.x; r.grab(x, y, 0.3); hold = { unit: unitAt(r.at(x, y)), y0: y, a: y, x, y, n: 0, run: 0 }; J.sound?.touch(); },
-      move(q) { if (!hold) return; const [ox, oy] = A.rect(el), x = ox + q.x, y = oy + q.y; hold.x = x; hold.y = y; const step = hold.n ? 27 : 32; let d = hold.a - y; while (Math.abs(d) > step) { const s = Math.sign(d); hold.a = y + s * step * 0.12; d = hold.a - y; plop(s); if (Math.abs(hold.a - y) >= step) break; } A.runs.x.pull(x, y, 1); },
+      down(q) { const [ox, oy] = A.rect(el), x = ox + q.x, y = oy + q.y, r = A.runs.x; r.grab(x, y, 0.4); hold = { unit: unitAt(r.at(x, y)), y0: y, a: y, x, y, n: 0, run: 0 }; J.sound?.touch(); },
+      move(q) { if (!hold) return; const [ox, oy] = A.rect(el), x = ox + q.x, y = oy + q.y; hold.x = x; hold.y = y; const step = hold.n ? 30 : 40; let d = hold.a - y; while (Math.abs(d) > step) { const s = Math.sign(d); hold.a = y + s * step * 0.12; d = hold.a - y; plop(s); if (Math.abs(hold.a - y) >= step) break; } A.runs.x.pull(x, y, 1); },
       tap(q) { change(hold?.unit ?? 0, q.y < el.offsetHeight / 2 ? 1 : -1); J.sound?.step(1); },
       up(q) { const h = hold; A.runs.x.letGo(q.vx, q.vy); if (h && q.moved && Math.abs(q.vy) > 420) { const by = q.vy < 0 ? 1 : -1, n = Math.min(4, Math.round(Math.abs(q.vy) / 480)); for (let i = 1; i <= n; i++) J.later(() => { if (set && A.scene === 'set' && !A.runs.x.touch) { change(h.unit, by); J.sound?.step(i); } }, i * 75); } setTimeout(() => { if (hold === h) hold = null; }, 0); }
     });

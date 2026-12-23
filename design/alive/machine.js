@@ -34,10 +34,10 @@
   M.areas = {}; M.Areas ||= {};
   M.open = (id, o = {}) => {
     if (id === 'spend') return M.sheet('spend', o); if (!M.Areas[id]) return;
-    const a = area(id); M.fresh(a.el); if (nav.cur !== id) { M.home.hide(null); nav.cur = id; for (const k of IDS) { nav.p[k].to = k === id ? 1 : 0; if (M.areas[k]) M.areas[k].el.style.zIndex = k === id ? 12 : 11; if (M.areas[k]) M.areas[k].el.inert = k !== id; } a.opening?.(); S.slide(); if (Kit.calm) for (const k of IDS) nav.p[k].set(nav.p[k].to); go(); }
+    const a = area(id); M.fresh(a.el); if (nav.cur !== id) { M.home.hide(null); nav.cur = id; for (const k of IDS) { nav.p[k].to = k === id ? 1 : 0; if (M.areas[k]) M.areas[k].el.style.zIndex = k === id ? 12 : 11; if (M.areas[k]) M.areas[k].el.inert = k !== id; } noteAt(); a.opening?.(); S.slide(); if (Kit.calm) for (const k of IDS) nav.p[k].set(nav.p[k].to); go(); }
     M.bar.set(id); a.show?.(o);
   };
-  M.goHome = () => { M.bar.set('all'); if (!nav.cur) { M.home.sc.scrollTop && (M.home.sc.scrollTop = 0); return; } M.areas[nav.cur]?.leaving?.(); nav.cur = null; M.home.hide(null); for (const k of IDS) { nav.p[k].to = 0; if (M.areas[k]) M.areas[k].el.inert = true; } S.slide(); if (Kit.calm) for (const k of IDS) nav.p[k].set(0); go(); };
+  M.goHome = () => { M.bar.set('all'); if (!nav.cur) { M.home.sc.scrollTop && (M.home.sc.scrollTop = 0); return; } M.areas[nav.cur]?.leaving?.(); nav.cur = null; noteAt(); M.home.hide(null); for (const k of IDS) { nav.p[k].to = 0; if (M.areas[k]) M.areas[k].el.inert = true; } S.slide(); if (Kit.calm) for (const k of IDS) nav.p[k].set(0); go(); };
   M.toggle = id => nav.cur === id ? M.goHome() : M.open(id);
 
   /* ================ sheets: panels that come up over everything ================ */
@@ -57,13 +57,15 @@
 
   /* ================ the notice: a hinged plate that falls down from the top edge ================ */
   const note = { sp: new Spring(0, 260, 15) };
-  const noteShow = () => { const x = note.sp.x; note.el.style.transform = `perspective(500px) rotateX(${((1 - x) * -88).toFixed(1)}deg)`; note.el.style.visibility = x < 0.02 && note.sp.to === 0 ? 'hidden' : 'visible'; };
+  const noteShow = () => { const x = note.sp.x; note.el.style.transform = `perspective(500px) rotateX(${((1 - x) * (note.low ? 88 : -88)).toFixed(1)}deg)`; note.el.style.visibility = x < 0.02 && note.sp.to === 0 ? 'hidden' : 'visible'; };
   const noteGo = () => { note.off ||= frames(dt => { note.t -= dt; if (note.t <= 0 && note.sp.to === 1) { note.sp.to = 0; note.sp.d = 30; } note.sp.step(dt); noteShow(); if (note.sp.to === 0 && note.sp.x < 0.01) { note.sp.set(0); noteShow(); note.off = null; return false; } }); };
-  M.notice = (text, can = true) => { if (!note.el) return; note.text.textContent = text; note.undo.el.style.display = can ? '' : 'none'; note.t = 5; note.sp.to = 1; note.sp.d = 15; if (Kit.calm) note.sp.set(1); else if (note.sp.x > 0.8) note.sp.v = -2.2; noteShow(); noteGo(); };
+  /* where the head of a drawer has keys, the plate stands up from the bottom row instead, so it covers nothing in use */
+  const noteAt = () => { const low = (nav.cur === 'money' || nav.cur === 'timer') && !open.length; if (!note.el || note.low === low) return; note.low = low; note.box.style.top = low ? 'auto' : '0'; note.box.style.bottom = low ? M.home.bar + 'px' : 'auto'; note.el.style.top = low ? '16px' : '0'; note.el.style.transformOrigin = low ? '50% 100%' : '50% 0'; };
+  M.notice = (text, can = true) => { if (!note.el) return; noteAt(); note.text.textContent = text; note.undo.el.style.display = can ? '' : 'none'; note.t = 5; note.sp.to = 1; note.sp.d = 15; if (Kit.calm) note.sp.set(1); else if (note.sp.x > 0.8) note.sp.v = -2.2; noteShow(); noteGo(); };
   M.hush = () => { note.t = 0; };
   const buildNote = () => {
-    const w = W - 16, h = 52; note.el = el('div', 'note'); note.el.setAttribute('role', 'status'); note.el.style.cssText = `left:8px;width:${w}px;height:${h}px`; note.text = el('span'); note.undo = new M.Key({ w: 84, h: 44, c: 'ivory', cls: 'ivory undo', r: 5, wall: 4, html: 'Undo', hook: 'undo' }); note.sp.set(0);
-    note.el.append(M.put('plate', w, h, { pad: 10, r: 6, screws: [11] , sr: 3.4 }).el, note.text, note.undo.el); tap(note.undo.el, () => { M.hush(); L.undo(); }); stage.append(note.el); noteShow();
+    const w = W - 16, h = 52; note.low = undefined; note.el = el('div', 'note'); note.el.setAttribute('role', 'status'); note.el.style.cssText = `left:8px;width:${w}px;height:${h}px`; note.text = el('span'); note.undo = new M.Key({ w: 84, h: 44, c: 'ivory', cls: 'ivory undo', r: 5, wall: 4, html: 'Undo', hook: 'undo' }); note.sp.set(0);
+    note.el.append(M.put('plate', w, h, { pad: 8, r: 6, screws: [11] , sr: 3.4 }).el, note.text, note.undo.el); tap(note.undo.el, () => { M.hush(); L.undo(); }); note.box = el('div', 'notew'); note.box.append(note.el); stage.append(note.box); noteShow();
   };
 
   /* ================ building, light, events ================ */
@@ -72,7 +74,8 @@
     W = stage.clientWidth; H = stage.clientHeight; if (!W || !H) return; for (const q of open.splice(0)) q.wrap.remove();
     stage.textContent = ''; M.areas = {}; nav.cur = null; for (const k of IDS) { nav.p[k]?.set(0); nav.p[k] ||= new Spring(0, 165, 21); } moving?.(); moving = null;
     M.home = new M.Home(W, H); M.bar = new Bar(W, M.home.bar); stage.append(M.home.el, M.bar.el); buildNote(); M.home.update(null, true); M.ring?.build?.(W, H);
-    clearTimeout(later); later = setTimeout(() => { for (const k of IDS) if (M.Areas[k]) M.later(() => { if (M.areas[k]) return; M.lazy = true; try { area(k); } finally { M.lazy = false; } }); }, 700);
+    clearTimeout(later); later = setTimeout(() => { for (const k of IDS) if (M.Areas[k]) M.later(() => { if (M.areas[k]) return; M.lazy = true; try { area(k); } finally { M.lazy = false; } });
+      for (const k in M.Sheets) M.later(() => { M.lazy = true; try { new M.Sheets[k](W, H, {}); } finally { M.lazy = false; } }); }, 700); // bakes their parts ahead
   }
   let later = 0;
   const refresh = type => { M.home?.update(type); for (const k of IDS) M.areas[k]?.update(type); for (const q of open) q.s.update?.(type); };

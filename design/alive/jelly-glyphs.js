@@ -40,13 +40,14 @@
   };
 
   /* ---- turning a path into 28 weighted points ---- */
-  function sample(strokes, r) {
+  function sample(strokes, r, as) {
     const s = r / J.SOFT, out = [], lens = strokes.map(k => { const p = k.closed ? [...k.pts, k.pts[0]] : k.pts, l = [0]; for (let i = 1; i < p.length; i++) l.push(l[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); k.p = p; k.l = l; return l.at(-1); });
     // points per stroke by its length; an open stroke has one more point than gaps
     const open = strokes.filter(k => !k.closed).length, total = lens.reduce((a, b) => a + b, 0), gap = total / (N - open), count = strokes.map((k, i) => Math.max(2, Math.round(lens[i] / gap) + (k.closed ? 0 : 1)));
+    if (as) as.forEach((n, i) => { count[i] = n; }); // both masters deal their points out alike, or a width between them would be a mess
     while (count.reduce((a, b) => a + b, 0) > N) count[count.indexOf(Math.max(...count))]--;
     while (count.reduce((a, b) => a + b, 0) < N) count[lens.indexOf(Math.max(...lens))]++;
-    if (count.length === 2 && count[0] % 2) { count[0]++; count[1]--; } // shadows are worked out from pairs of points
+    if (!as && count.length === 2 && count[0] % 2) { count[0]++; count[1]--; } // shadows are worked out from pairs of points
     strokes.forEach((k, i) => {
       const n = count[i], h = lens[i] / (k.closed ? n : n - 1);
       for (let j = 0, q = 0; j < n; j++) {
@@ -59,7 +60,7 @@
         out.push(x, y, end * h / (s * SQ) * Math.exp((f * f - 1) * J.SOFT * J.SOFT / 2));
       }
     });
-    return out;
+    out.count = count; return out;
   }
   /** Blobs: each is [x, y, radius]; its share of the points sits on a small ring so that it can melt out of a stroke. */
   function blobs(list, r) {
@@ -77,10 +78,10 @@
   }
 
   const GAP = 0.022, cache = {};
-  function master(ch, k) {
+  function master(ch, k, as) {
     const { w, r } = MASTERS[k], L = r, R = r + w, T = r, B = 1 - r; let fat = r;
     let pts, adv = w + 2 * r + GAP;
-    if (ch in DRAW) { const P = new Path(), g = { P, L, R, T, B, w, r }; const x = DRAW[ch](g); if (ch === '1') adv = x + r + GAP; if (x === 'wide') adv += w * 0.36; pts = sample(P.strokes, r); }
+    if (ch in DRAW) { const P = new Path(), g = { P, L, R, T, B, w, r }; const x = DRAW[ch](g); if (ch === '1') adv = x + r + GAP; if (x === 'wide') adv += w * 0.36; pts = sample(P.strokes, r, as); }
     else if (ch === ':') { const q = r * 1.12; adv = q * 2 + GAP * 1.6; pts = blobs([[q + GAP * 0.3, 0.335, q], [q + GAP * 0.3, 0.715, q]], r); }
     else if (ch === ',') { const q = r * 1.02, P = new Path(); P.M(q * 1.05, 1 - r * 1.05).C(q * 1.2, 1 - r * 0.4, q * 1.0, 1 + r * 0.3, q * 0.55, 1 + r * 0.75); adv = q * 2 + GAP * 0.6; pts = sample(P.strokes, r); for (let i = 0; i < N; i++) pts[i * 3 + 2] *= i < 5 ? 1.5 : 1.15 - i / N * 0.75; }
     else if (ch === '.') { const q = r * 1.05; adv = q * 2 + GAP * 1.4; pts = blobs([[q + GAP * 0.2, 1 - q, q]], r); }
@@ -88,11 +89,11 @@
     else if (ch === '-') { const P = new Path(); P.M(L, 0.5).L(L + w * 0.7, 0.5); adv = w * 0.7 + 2 * r + GAP; pts = sample(P.strokes, r); }
     else if (ch === 'o') { const q = fat = (w + 2 * r) * 0.41; pts = blobs([[adv / 2 - GAP / 2, 0.5, q]], r); } // an amount that is hidden
     else { adv = 0.2; pts = blobs([[0.1, 0.5, 0.001]], r); }
-    return { pts: Float32Array.from(pts), adv, fat };
+    return { pts: Float32Array.from(pts), adv, fat, count: pts.count };
   }
   /** The figure ch at width t, 0 narrow to 1 wide: 28 points of x, y, weight, and how far to the next figure. */
   J.glyph = (ch, t = 0) => {
-    const c = cache[ch] ||= [master(ch, 0), master(ch, 1)];
+    const c = cache[ch] ||= (a => [a, master(ch, 1, a.count)])(master(ch, 0));
     if (t === 0) return c[0]; if (t === 1) return c[1];
     const a = c[0], b = c[1], pts = new Float32Array(N * 3); for (let i = 0; i < pts.length; i++) pts[i] = a.pts[i] + (b.pts[i] - a.pts[i]) * t;
     return { pts, adv: a.adv + (b.adv - a.adv) * t, fat: Math.max(a.fat, b.fat) };

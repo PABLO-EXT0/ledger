@@ -5,6 +5,8 @@
   const J = window.Jelly, K = window.Kit, N = J.N, { clamp, Spring } = K;
   const H = 1 / 120; // one step of the simulation
 
+  const rest = s => Math.abs(s.v) < 3 && Math.abs(s.to - s.x) < 0.12; // in pixels: nobody sees less
+
   /* ---- one figure ---- */
   class Figure {
     constructor(ch, run) {
@@ -57,12 +59,12 @@
             const c = grab.c[this.slot * N + i] || 0;
             if (c > 0.01) { const dx = p[a] - fx, dy = p[a + 1] - fy, l = Math.hypot(dx, dy) + 1e-3, dent = 0.075 * grab.press; ax += ((g[a] + grab.ex * c + dx / l * dent * c) - p[a]) * 2600 * c; ay += ((g[a + 1] + grab.ey * c + dy / l * dent * c) - p[a + 1]) * 2600 * c; }
           }
-          if (heat) { ax += (rnd() - 0.5) * 900 * heat; ay += (rnd() - 0.62) * 900 * heat; }
+          if (heat) { const u = now * 9 + this.ph; ax += (Math.sin(u + p[a + 1] * 9) * 7 + (rnd() - 0.5) * 210) * heat; ay += (Math.sin(u * 1.3 + p[a] * 8 + 2) * 8 + (rnd() - 0.55) * 210) * heat; }
           v[b] = (v[b] + ax * h) * damp; v[b + 1] = (v[b + 1] + ay * h) * damp;
         }
         for (let i = 0; i < N; i++) { const a = i * 3, b = i * 2; p[a] += v[b] * h; p[a + 1] += v[b + 1] * h; p[a + 2] += (g[a + 2] * this.live - p[a + 2]) * Math.min(1, 16 * h); most = Math.max(most, Math.abs(v[b]) + Math.abs(v[b + 1]) + Math.abs(g[a] - p[a]) * 6 + Math.abs(g[a + 1] - p[a + 1]) * 6); }
       }
-      this.awake = Math.max(most, Math.abs(this.q.v) + Math.abs(this.q.x) * 8 + Math.abs(this.l.v) + Math.abs(this.l.x) * 8, this.X.still && this.Y.still && this.S.still && this.fade.still ? 0 : 1);
+      this.awake = Math.max(most, Math.abs(this.q.v) + Math.abs(this.q.x) * 8 + Math.abs(this.l.v) + Math.abs(this.l.x) * 8, rest(this.X) && rest(this.Y) && rest(this.S) ? 0 : 1);
       this.place(now);
     }
     /** Lets go of its shape: masses fall one after another, draw together and go in at the mouth. */
@@ -86,7 +88,7 @@
       this.x = this.X.x + S * (c * (1 - sx) + ln * foot * run.hh); this.y = this.Y.x + S * run.hh * foot * (1 - sy);
     }
     local(x, y) { const m = this.m, v = (y - this.y) / m[3]; return [(x - this.x - m[2] * v) / m[0], v]; }
-    get still() { return this.awake < 0.012; }
+    get still() { return this.awake * this.S.x < 2.6; } // too little to see at its size
   }
 
   /* ---- one number ---- */

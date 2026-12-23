@@ -11,9 +11,10 @@
       const f = size / 2 * M.DIAL.foot * k; this.fw = Math.ceil(2 * f + 4); this.fo = PHASES; this.base = M.put('dialring', size, size, { pad: 14, fs, k, step });
       this.fl = el('canvas', 'bk'); const s = M.dpr; this.fl.width = this.fl.height = Math.round(this.fw * s); this.fl.style.cssText = `width:${this.fw}px;height:${this.fw}px;left:${(size - this.fw) / 2}px;top:${(size - this.fw) / 2}px`; this.fg = this.fl.getContext('2d');
       this.hand = M.put('pointer', size, size, { tip, k }, 'hand'); d.append(this.base.el, M.put('knob', size, size, { k }).el, this.fl, this.hand.el);
-      M.onLight(() => { if (!this.el.isConnected) return; this.ph = null; this.show(); }); this.show(); for (let i = 1; i < PHASES; i++) M.later(() => this.phase(i));
+      M.onLight(() => { if (!this.el.isConnected) return; this.ph = null; this.show(); }); this.show(); for (let i = 1; i < PHASES; i++) M.later(() => !M.slice(...this.phase0(i)));
     }
-    phase(i) { return M.master('flutes', this.fw, this.fw, { n: this.n, step: (i % PHASES) / PHASES, R: this.size / 2, k: this.k }); }
+    phase0(i) { return ['flutes', this.fw, this.fw, { n: this.n, step: (i % PHASES) / PHASES, R: this.size / 2, k: this.k }]; }
+    phase(i) { return M.master(...this.phase0(i)); }
     show() {
       const v = this.v, a = v * 6, u = ((a / (360 / this.n)) % 1 + 1) % 1 * PHASES, i = Math.floor(u), f = Math.round((u - i) * 6) / 6, ph = i + f;
       this.hand.el.style.transform = `rotate(${a.toFixed(2)}deg)`; if (ph === this.ph) return; this.ph = ph;
@@ -64,7 +65,7 @@
   M.Lever = class {
     constructor({ w, h, s = 1, y, sh, sy }) {
       this.o = { w, h, s, y }; this.el = el('div', 'lever'); this.el.style.cssText = `width:${w}px;height:${h}px`; this.sp = new Spring(1, 300, 17); this.c = M.put('lever', w, h, this.at0(1)); this.el.append(M.put('slot', w, h, { pad: 8, sh, y: sy ?? y }).el, this.c.el);
-      for (let i = 9; i >= -10; i--) M.later(() => M.master('lever', w, h, this.at0(i / 10)));
+      for (let i = 9; i >= -10; i--) M.ahead('lever', w, h, this.at0(i / 10));
     }
     at0(a) { const { s, y } = this.o, v = Math.round(clamp(a, -1, 1.1) * 10) / 10; return (this.cache ||= {})[v] ||= { pad: 14, s, a: v, y }; }
     show(a) { const o = this.at0(a); if (o !== this.now) { this.now = o; this.c.size(this.o.w, this.o.h, o); } }

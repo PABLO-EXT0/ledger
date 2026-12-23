@@ -18,7 +18,7 @@
     pull() { this.p.style.transform = `translateY(${-Math.max(0, this.sp.x).toFixed(1)}px)`; }
     set(mo) {
       const items = mo.log.flatMap(d => d.items).slice(0, 8), sig = JSON.stringify(items.map(i => [i.id, i.text])); if (sig === this.sig) return; this.sig = sig; const i = items[0]; this.el.setAttribute('aria-label', i ? `Last entry: ${i.title}. Open the log` : 'Open the log');
-      this.p.innerHTML = items.map(x => `<div class="ln"><span></span><b>${x.text}</b></div>`).join('') || '<div class="ln"><span>No entries yet</span></div>'; [...this.p.querySelectorAll('.ln span')].forEach((e, k) => { if (items[k]) e.textContent = items[k].title; });
+      this.p.innerHTML = items.map(x => `<div class="ln"><span></span><b>${x.text}</b></div>`).join('') || '<div class="ln"><span>No entries yet</span></div>'; [...this.p.querySelectorAll('.ln span')].forEach((e, k) => { if (!items[k]) return; const room = this.pw - 26 - M.tw(items[k].text, '700 14.5px "Courier Prime"'); let t = items[k].title; while (t.length > 3 && M.tw(t, '400 14.5px "Courier Prime"') > room) t = t.replace(/\.$/, '').slice(0, -1).trimEnd() + '.'; e.textContent = t; });
     }
   };
 })();

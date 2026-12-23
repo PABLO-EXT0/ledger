@@ -5,12 +5,12 @@
 
   /* ---- colours: a poster for each part of the day ---- */
   C.LEAD = { alarms: '#FF5A2B', routine: '#FF86BE', money: '#12A366', timer: '#2E63FF' };
-  const day = { dome: '#FF5A2B', domeFold: '#DB3D10', pink: '#FF86BE', pinkFold: '#E4559B', full: '#D92B7C', fullFold: '#A3165A', thin: '#FFD3E5', thinFold: '#F3A9CA', frog: '#12A366', frogFold: '#0A7A4B', belly: '#C6F5D3', bellyLow: '#5FD095', blue: '#2E63FF', blueFold: '#1B43CF', on: C.INK, onBlue: '#FFFFFF', gold: '#FFC83A', goldFold: '#E39A00' };
+  const day = { dome: '#FF5A2B', domeFold: '#DB3D10', pink: '#FF86BE', pinkFold: '#E4559B', full: '#D92B7C', fullFold: '#A3165A', thin: '#FFE0EC', thinFold: '#E27FAF', frog: '#12A366', frogFold: '#0A7A4B', belly: '#C6F5D3', bellyLow: '#5FD095', blue: '#2E63FF', blueFold: '#1B43CF', on: C.INK, onDome: C.INK, onFrog: C.INK, onBlue: '#FFFFFF', gold: '#FFC83A', goldFold: '#E39A00' };
   C.PALS = {
     morning: { ...day, sky: '#FFCBA4', skyText: C.INK, ground: '#C9B4FF', shade: '#AE95EC', text: C.INK, soft: '#4A3576' },
     day: { ...day, sky: '#BDE6FF', skyText: C.INK, ground: '#FFE066', shade: '#EFC53A', text: C.INK, soft: '#574A1E' },
     evening: { ...day, sky: '#FF9C94', skyText: C.INK, ground: '#8A2F6B', shade: '#6E2057', text: '#FFFFFF', soft: '#FFD5E6' },
-    night: { ...day, light: 1, sky: '#2A1650', skyText: '#F3E9FF', star: '#8A74C4', ground: '#1A0D36', shade: '#120726', text: '#F3E9FF', soft: '#BBA6E0', moon: '#FFE7B0' }
+    night: { ...day, light: 1, dome: '#C2401A', domeFold: '#8A2408', pink: '#F070AC', pinkFold: '#B83C7C', full: '#C2266E', fullFold: '#7E1048', thin: '#F2C2DA', thinFold: '#B0608C', frog: '#0C7F50', frogFold: '#07573A', belly: '#A9E6C4', bellyLow: '#4DB585', blue: '#2A50DE', blueFold: '#1A349E', gold: '#F5BE3C', goldFold: '#B97A08', onDome: '#FFFFFF', onFrog: '#FFFFFF', sky: '#2A1650', hill: '#3B2169', skyText: '#F3E9FF', star: '#A794DC', ground: '#1A0D36', shade: '#0E051E', text: '#F3E9FF', soft: '#BBA6E0', moon: '#FFE7B0' }
   };
   C.pal = () => C.PALS[window.Ledger.part] || C.PALS.day;
 

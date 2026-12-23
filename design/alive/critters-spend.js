@@ -13,7 +13,7 @@
     Shopping: { form: 'drop', wide: 1.2, tall: 1.16, color: '#A9E878', shade: '#6DB23E', eyes: { r: .15, gap: .13, y: .66, pupil: .55, lid: .22, uneven: .2, tilt: .2 }, mouthAt: { y: .34, w: .36, h: .36 } },
     Other: { form: 'ball', wide: .86, tall: .84, color: '#7FD8A4', shade: '#3F9E69', eyes: { r: .21, gap: .19, y: .6, pupil: .5, lid: .16, uneven: -.12 }, mouthAt: { y: .3, w: .26, h: .34 }, feet: { gap: .2, r: .12 } }
   };
-  C.OVER = ['#FF6B57', '#D13A2A']; const PUFF = '#FFC04D';
+  C.OVER = ['#FF8A73', '#DB4A36']; const PUFF = '#FFC04D';
   /** One of the six at a size: u is about its width in pixels. */
   C.folk = (name, u) => {
     const f = FOLK[name], w = u * f.wide, h = u * f.tall, c = new C.Critter({ seed: name.length * 97 + name.charCodeAt(1), form: f.form, w, h, color: f.color, shade: f.shade, fold: Math.max(3.5, u * .07), breath: .02, eyes: { ...f.eyes, r: f.eyes.r * u }, mouthAt: { ...f.mouthAt, tongue: '#FF7C97' }, feet: f.feet ? { gap: f.feet.gap, r: f.feet.r * u } : { gap: .2, r: u * .12 } });
@@ -70,17 +70,17 @@
       const a = z * z * (3 - 2 * Math.min(1, z)), cx = lerp(o.x, W / 2, a), top = lerp(o.y - o.h * .4, -H * .1, a), bot = lerp(o.y + o.h * .5, H * 1.1, a), hw = lerp(o.w / 2, W * .86, a);
       ctx.save(); ctx.beginPath(); C.gape(ctx, cx, top, bot, hw); if (z < .995) { ctx.lineWidth = 13; ctx.strokeStyle = p.frogFold; ctx.stroke(); ctx.fillStyle = C.INK; ctx.fill(); ctx.clip(); }
       else { ctx.fillStyle = C.INK; ctx.fillRect(0, 0, W, H); }
-      ctx.globalAlpha = 1; E.inside(ctx, p, l, W, H, z); ctx.restore();
+      ctx.globalAlpha = 1; if (a > .22) E.inside(ctx, p, l, W, H, z); const dark = clamp((.62 - a) / .4); if (dark > 0) { ctx.globalAlpha = dark; ctx.fillStyle = C.INK; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } ctx.restore();
     },
     inside(ctx, p, l, W, H, z) {
       const push = (1 - Math.min(1, z)) * 60, n = E.digits ? L.fmt.num(E.value) : '0';
       /* the tongue with the amount */
-      const ty = l.band + lerp(24, 40, l.v) + push * .4, tw = W * .95; ctx.fillStyle = '#D9466B'; C.blob(ctx, W / 2 + 4, ty + 306, tw, 612, tw * .44); ctx.fill(); ctx.fillStyle = '#FF7C97'; C.blob(ctx, W / 2 - 3, ty + 300, tw - 8, 600, tw * .44); ctx.fill();
-      ctx.strokeStyle = '#E95D7F'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(W / 2, l.amount + lerp(16, 30, l.v)); ctx.lineTo(W / 2, l.lip); if (E.digits && !E.fly) ctx.stroke();
+      const ty = l.band + lerp(24, 40, l.v) + push * .4, tw = W * .95; const dim = L.part === 'night', TG = dim ? '#E2667F' : '#FF7C97'; ctx.fillStyle = dim ? '#A83250' : '#D9466B'; C.blob(ctx, W / 2 + 4, ty + 306, tw, 612, tw * .44); ctx.fill(); ctx.fillStyle = TG; C.blob(ctx, W / 2 - 3, ty + 300, tw - 8, 600, tw * .44); ctx.fill();
+      ctx.strokeStyle = dim ? '#C44C68' : '#E95D7F'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(W / 2, l.amount + lerp(16, 30, l.v)); ctx.lineTo(W / 2, l.lip); if (E.digits && !E.fly) ctx.stroke();
       if (!E.fly) {
         const size = C.fit(n, l.size, 800, W * .74), wT = C.width(n, size, 800); let x = W / 2 - wT / 2 + E.nudge.x * 6, d = 0; ctx.globalAlpha = E.digits ? 1 : .5;
         for (const ch of n) { const w = C.width(ch, size, 800), s = /\d/.test(ch) && E.digits ? clamp(E.pops[d++]?.x ?? 1, .3, 1.3) : 1; ctx.save(); ctx.translate(x + w / 2, l.amount); ctx.scale(s, s); C.text(ctx, ch, 0, 0, size, 800, C.INK, 'center'); ctx.restore(); x += w; } ctx.globalAlpha = 1;
-        if (!E.digits) E.quick.forEach((q, i) => { const r = E.chip(i), s = 15.5 * r.k; C.blob(ctx, r.x + r.w / 2, l.quick + 21, r.w, 38, 19); ctx.fillStyle = '#FFC1CE'; ctx.fill(); const t1 = L.fmt.num(q.amount), t2 = q.note || q.category, w1 = C.width(t1, s, 800), w2 = C.width(t2, s, 600), x0 = r.x + (r.w - w1 - w2 - 5) / 2; C.text(ctx, t1, x0, l.quick + 26.5, s, 800, C.INK); C.text(ctx, t2, x0 + w1 + 5, l.quick + 26.5, s, 600, C.INK); });
+        if (!E.digits) E.quick.forEach((q, i) => { const r = E.chip(i), s = 15.5 * r.k; C.blob(ctx, r.x + r.w / 2, l.quick + 21, r.w, 38, 19); ctx.fillStyle = dim ? '#F2A9B8' : '#FFC1CE'; ctx.fill(); const t1 = L.fmt.num(q.amount), t2 = q.note || q.category, w1 = C.width(t1, s, 800), w2 = C.width(t2, s, 600), x0 = r.x + (r.w - w1 - w2 - 5) / 2; C.text(ctx, t1, x0, l.quick + 26.5, s, 800, C.INK); C.text(ctx, t2, x0 + w1 + 5, l.quick + 26.5, s, 600, C.INK); });
       }
       /* the lower lip, its spots, and those who wait on it */
       const lip = l.lip + push; ctx.fillStyle = p.frogFold; ctx.beginPath(); ctx.moveTo(-9, lip - 14); ctx.quadraticCurveTo(W / 2, lip + 12, W + 9, lip - 14); ctx.lineTo(W + 9, H + 9); ctx.lineTo(-9, H + 9); ctx.fill(); ctx.fillStyle = p.frog; ctx.beginPath(); ctx.moveTo(-9, lip - 5); ctx.quadraticCurveTo(W / 2, lip + 21, W + 9, lip - 5); ctx.lineTo(W + 9, H + 9); ctx.lineTo(-9, H + 9); ctx.fill();
@@ -89,13 +89,13 @@
         ctx.fillStyle = down ? p.gold : p.frogFold; ctx.beginPath(); ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, TAU); ctx.fill(); ctx.restore(); const ink = down ? C.INK : '#FFFFFF';
         if (k === 'acc') { const a = L.money().accounts[E.acc]; C.text(ctx, 'from', q.x, y - 5, 14, 600, ink, 'center'); C.text(ctx, a.name, q.x, y + 14, 18, 700, ink, 'center'); } else if (k === 'del') { ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(q.x - 19, y); ctx.lineTo(q.x - 7, y - 12); ctx.lineTo(q.x + 15, y - 12); ctx.lineTo(q.x + 15, y + 12); ctx.lineTo(q.x - 7, y + 12); ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = ink; ctx.stroke(); ctx.fill(); C.icon.cross(ctx, q.x + 4, y, 17, down ? p.gold : p.frogFold); } else { const z2 = lerp(34, 42, l.v); C.text(ctx, k, q.x, y + z2 * .35, z2, 700, ink, 'center'); }
       });
-      E.folk.forEach((c, i) => { c.y = l.feet + push - (i % 2 ? 0 : 0); C.oval(ctx, c.x + 3, c.y + 1, c.w * .5, 4.5, p.frogFold); c.draw(ctx, C.belly); C.text(ctx, c.name, c.x, l.feet + 20 + push, C.fit(c.name, l.lab, 700, l.cols[i].w - 2), 700, C.INK, 'center'); });
+      E.folk.forEach((c, i) => { c.y = l.feet + push - (i % 2 ? 0 : 0); C.oval(ctx, c.x + 3, c.y + 1, c.w * .5, 4.5, p.frogFold); c.draw(ctx, C.belly); C.text(ctx, c.name, c.x, l.feet + 20 + push, C.fit(c.name, l.lab, 700, l.cols[i].w - 2), 700, p.onFrog, 'center'); });
       const f = E.fly; if (f && f.t < .3) { const u = clamp(f.t / .27), c = f.c; c.at((c.mouthAt.x || 0) * c.w, c.mouthAt.y * c.h); const x = lerp(f.x0, c.ox, u * u), y = lerp(f.y0, c.oy, u * u) - Math.sin(u * Math.PI) * 60, s = lerp(l.size * .7, 11, u); C.text(ctx, f.text, x, y + s * .35, C.fit(f.text, s, 800, W * .74), 800, C.INK, 'center'); }
       /* the upper lip with the frog's own eyes, watching */
       const b = l.band - push; ctx.fillStyle = p.frog; ctx.beginPath(); ctx.moveTo(-9, -99); ctx.lineTo(W + 9, -99); ctx.lineTo(W + 9, b + 16); ctx.quadraticCurveTo(W / 2, b - 16, -9, b + 16); ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = p.gold; ctx.beginPath(); ctx.moveTo(-9, b + 17); ctx.quadraticCurveTo(W / 2, b - 15, W + 9, b + 17); ctx.stroke();
       const fr = C.home.frog, bt = fr.blinkT, bl = bt < 0 ? 0 : bt < .08 ? bt / .08 : bt < .11 ? 1 : 1 - clamp((bt - .11) / .13), look = C.finger.down ? clamp((C.finger.x - W / 2) / W * 2, -1, 1) : 0; if (!S.home) fr.step(.016);
       for (const s of [-1, 1]) C.eye(ctx, W / 2 + s * l.eye * 1.9, b - l.eye * 1.24, l.eye * (s > 0 ? 1.06 : 1), l.eye * 1.1, { lid: Math.max(E.fly ? .0 : .2, bl), low: 0, slope: 0, gx: look * .8, gy: .8, pr: l.eye * .52, joy: 0, lidColor: mix(p.frog, p.frogFold, .5), line: p.frogFold, white: '#FFFFFF', ink: C.INK });
-      C.icon.cross(ctx, 30, 29 - push, 25, C.INK);
+      C.icon.cross(ctx, 30, 29 - push, 25, p.onFrog);
     }
   };
   /** An open mouth between two heights. */

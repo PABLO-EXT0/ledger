@@ -19,8 +19,8 @@
 
   /* ---- colours of what lies on another area's ground ---- */
   const mixed = {};
-  /** The gel of one area lying on the ground of another: which is 'gel', 'strong' or 'mild'. */
-  J.skinOn = (which, area, on = A.look.area) => { const part = L.part; return mixed[[which, area, on, part]] ||= (() => { const a = J.look(area, part), b = J.look(on, part), s = which === 'gel' ? a.gel : a[which].gel; return area === on ? s : { ...s, ground: b.gel.ground, shade: b.gel.shade }; })(); };
+  /** The gel of one area lying on the ground of another: which is 'gel', 'strong', 'mild', or 'rest' for something that is not running. */
+  J.skinOn = (which, area, on = A.look.area) => { const part = L.part; return mixed[[which, area, on, part]] ||= (() => { const a = J.look(area, part), b = J.look(on, part), s = which === 'gel' ? a.gel : which === 'rest' ? J.blend(a.mild.gel, a.gel, 0.5) : a[which].gel; return area === on ? s : { ...s, ground: b.gel.ground, shade: b.gel.shade }; })(); };
   /** Gives a button its gel. kind: 'strong' or 'mild'; area: whose colour, or the scene's own. */
   J.gummy = (el, kind = 'mild', o = {}) => { el.classList.add('gummy', kind); const area = () => o.area || A.look.area; el._ink = () => { el.style.color = J.look(area())[kind].ink; }; el._ink(); return J.dress(el, { bevel: 21, r: 30, ...o, skin: () => J.skinOn(kind, area()) }); };
 
@@ -65,13 +65,26 @@
   /** A scene: { area, html, up(root) once, show(root, data) on entering and after changes, place() boxes for numbers, leave(), notice: 'top' | 'bottom' } */
   J.scene = (name, s) => { s.name = name; s.root = document.createElement('section'); s.root.className = 'scene'; s.root.id = s.id || name; s.root.inert = true; A.scenes[name] = s; host.append(s.root); };
   const paint = look => { A.look = look; for (const [k, v] of Object.entries({ ground: look.ground, ink: look.ink, soft: look.soft, hue: look.hue, 'strong-ink': look.strong.ink, 'mild-ink': look.mild.ink })) app.style.setProperty('--' + k, v); document.body.style.setProperty('--ink', look.ink); };
+  const raise = s => { if (s.up_) return; s.up_ = true; s.up?.(s.root); const roll = $('.roll', s.root); if (roll) { const inner = document.createElement('div'); inner.className = 'in'; inner.append(...roll.childNodes); roll.append(inner); } };
+  /* the other screens are built and their gel is drawn while nothing else happens, a few pieces at a time, so that opening one only shows it */
+  let warming = 0;
+  A.warm = () => {
+    const list = ['alarms', 'spend', 'routine', 'money', 'timer', 'set', 'length', 'home'], turn = ++warming, idle = window.requestIdleCallback ? fn => requestIdleCallback(fn, { timeout: 1500 }) : fn => setTimeout(fn, 60); let shown = false;
+    const step = () => {
+      if (turn !== warming || !list.length) return; const s = A.scenes[list[0]], busy = floods.length || soft.size || Object.values(A.runs).some(r => r.touch); if (busy || s === A.scenes[A.scene]) { if (!busy) list.shift(); setTimeout(() => idle(step), 200); return; }
+      const look = A.look, area = typeof s.area === 'function' ? s.area() : s.area; A.look = J.look(area);
+      try { if (!shown) { raise(s); shown = true; if (s.name !== 'home') s.show?.(s.root, undefined, false); } else if (!J.redressSome(s.root, 4)) { J.stillGoo(s.root); list.shift(); shown = false; } } finally { A.look = look; }
+      idle(step);
+    };
+    setTimeout(() => idle(step), 700);
+  };
   /** Goes to a scene. o: { x, y } where the new ground floods from, data for the scene, jump: without movement. */
   A.go = (name, o = {}) => {
     const s = A.scenes[name], was = A.scenes[A.scene]; if (!s) return;
     if (was && was !== s) { was.leave?.(name); const r = was.root; r.classList.remove('on'); r.inert = true; if (!o.jump && !K.calm) { r.classList.add('off'); clearTimeout(r._t); r._t = setTimeout(() => r.classList.remove('off'), 200); } }
     A.scene = name; A.data = o.data; const area = typeof s.area === 'function' ? s.area() : s.area, look = J.look(area); paint(look); s.root.classList.remove('off'); s.root.classList.add('on'); s.root.inert = false;
-    if (!s.up_) { s.up_ = true; s.up?.(s.root); }
-    if (was !== s) s.enter?.(o); s.show?.(s.root, o.data, true); J.redressAll(s.root); A.place(o.jump); A.flood(look.ground, o.x ?? A.W / 2, o.y ?? A.H / 2, o.jump); A.dirty = true;
+    raise(s);
+    if (was !== s) s.enter?.(o); s.show?.(s.root, o.data, true); J.redressAll(s.root); A.place(o.jump); A.flood(look.ground, o.x ?? A.W / 2, o.y ?? A.H / 2, o.jump); A.dirty = true; J.seat();
     if (A.owed && s.notice !== 'later') { const n = A.owed; A.owed = null; J.note(n); }
     if (was && was !== s && document.activeElement && !s.root.contains(document.activeElement)) document.activeElement.blur?.();
   };
@@ -98,23 +111,28 @@
 
   /* ---- the notice after an action ---- */
   let noteOff = null;
-  J.note = label => { noteOff?.(); const s = A.scenes[A.scene]; if (!s || !label) return; if (s.notice === 'later') { A.owed = label; return; } const top = s.notice !== 'bottom'; notice.style.cssText = top ? 'top:8px' : 'bottom:14px'; notice.innerHTML = `<div class="note plop"><span>${J.esc(label)}</span><button class="undo plain" data-do="undo">Undo</button></div>`; J.gummy(notice.firstChild, 'mild', { r: 26, bevel: 18 }); notice.firstChild.classList.remove('gummy'); app.classList.toggle('noted', top); noteOff = J.later(J.unnote, 5200); };
+  J.note = label => { noteOff?.(); const s = A.scenes[A.scene]; if (!s || !label) return; if (s.notice === 'later') { A.owed = label; return; } notice.innerHTML = `<div class="note plop"><span>${J.esc(label)}</span><button class="undo plain" data-do="undo">Undo</button></div>`; J.gummy(notice.firstChild, 'mild', { r: 26, bevel: 18 }); notice.firstChild.classList.remove('gummy'); J.seat(); noteOff = J.later(J.unnote, 5200); };
+  /** The notice lies where the scene in front has room for it: a screen that changes takes it along. */
+  J.seat = () => { const s = A.scenes[A.scene]; if (!notice.firstChild || !s) return; if (s.notice === 'later') { J.unnote(); return; } const top = s.notice !== 'bottom'; notice.style.cssText = top ? 'top:8px' : 'bottom:14px'; app.classList.toggle('noted', top); };
   J.unnote = () => { noteOff?.(); noteOff = null; notice.replaceChildren(); app.classList.remove('noted'); };
   acts.undo = () => { J.unnote(); L.undo(); };
 
   /* ---- size and the loop ---- */
-  let painter = null, still = 0;
+  let painter = null, still = 0, alone = 0; addEventListener('pointerdown', () => { alone = 0; }, true);
   try { painter = new J.Painter(canvas); } catch { painter = J.FlatPainter ? new J.FlatPainter(canvas) : null; }
   A.painter = painter;
   A.size = () => { A.W = app.clientWidth; A.H = app.clientHeight; canvas.style.width = A.W + 'px'; canvas.style.height = A.H + 'px'; };
-  A.draw = () => { if (!painter) return; painter.begin(A.W, A.H, J.DPR()); J.paint(painter, A.order.map(k => A.runs[k])); A.after?.(painter); };
+  /* a phone that cannot keep up gets fewer pixels, not fewer pictures: from 2x density down to 1.25x in small steps */
+  let slow = 0, fine = 0, dense = 1; const watch = (dt, real) => { if (!real) return; if (dt > 0.0225) { slow += dt; fine = 0; } else { fine += dt; slow = Math.max(0, slow - dt * 1.5); } if (slow > 0.5 && dense > 0.63) { dense -= 0.125; slow = 0; } else if (fine > 8 && dense < 1) { dense += 0.125; fine = 0; } };
+  A.draw = () => { if (!painter) return; painter.begin(A.W, A.H, Math.max(1, J.DPR() * dense)); J.paint(painter, A.order.map(k => A.runs[k])); A.after?.(painter); };
   function jelly(dt, now) {
-    const flooding = runFloods(dt); runSoft(dt); J.runGoo(dt); let busy = flooding || A.dirty; A.dirty = false; still += dt;
+    const flooding = runFloods(dt); runSoft(dt); J.runGoo(dt); let busy = flooding || A.fly?.(dt) || A.dirty, small = false; A.dirty = false; still += dt;
     const s = A.scenes[A.scene]; if (s?.tick && s.tick(dt, now)) busy = true;
     // when nothing moves, the slow breath is enough: 24 pictures a second
-    if (!busy) { for (const k in A.runs) { const r = A.runs[k]; if (r.shown && (r.touch || r.next || r.gone.length || r.figs.some(f => !f.still))) { busy = true; break; } } }
-    if (!busy && still < 1 / 24) return;
-    const d = busy ? dt : Math.min(still, 0.05); still = 0;
+    if (!busy) { for (const k in A.runs) { const r = A.runs[k]; if (r.shown && (r.touch || r.next || r.gone.length || r.figs.some(f => !f.still))) { if (r.touch || r.S > 60 || r.leaving || alone < 1.2) { busy = true; break; } small = true; } } }
+    // a small figure ticking over needs no more than 30 pictures a second, breathing 24, and 14 when nobody has touched it for a while
+    alone = busy ? 0 : alone + dt; if (!busy && still < (small ? 1 / 31 : alone > 12 ? 1 / 14 : 1 / 25)) return;
+    watch(dt, busy && still < 0.06); const d = busy ? dt : Math.min(still, 0.05); still = 0;
     for (const k in A.runs) {
       const r = A.runs[k]; if (!r.shown) continue;
       if (r.next) { const n = r.next; n.t = Math.min(1, n.t + d / 0.3); r.skin = n.t >= 1 ? n.to : J.blend(n.from, n.to, n.t); if (n.t >= 1) r.next = null; }

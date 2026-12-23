@@ -74,8 +74,8 @@
       words(enter); trayNow(); if (enter) { ['.date', '.words', '.acts', '.tray'].forEach((s, i) => { const el = $(s, r); el.classList.remove('up'); void el.offsetWidth; el.classList.add('up'); el.style.setProperty('--i', i); }); }
     },
     place() {
-      const [x, y, w, h] = A.rect($('.hold', root)), b = { }, top = Math.min(h - 14, 236), tray = [...root.querySelectorAll('.slot')];
-      b[A.front] = [x + 4, y + (h - top) / 2, w - 8, top, { max: 0.85, tall: 1.24, skin: J.skinOn('gel', A.front) }];
+      const [x, y, w, h] = A.rect($('.hold', root)), b = { }, top = Math.min(h - 26, 262), tray = [...root.querySelectorAll('.slot')];
+      b[A.front] = [x + 4, y + (h - top) / 2, w - 8, top, { max: 0.85, tall: 1.3, skin: J.skinOn('gel', A.front) }];
       A.tray.forEach((a, i) => { const [u, v, p, q] = still(tray[i].firstElementChild); b[a] = [u + 8, v + 3, p - 16, q - 6, { max: 0.3 }]; }); return b;
     }
   });

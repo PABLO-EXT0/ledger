@@ -17,11 +17,11 @@
     /** cells: a list of { w, ch?, set?, fs? }; a cell without a set stands still. h: height, gap: between cells. */
     constructor({ cells, h, gap = 2, fs, split = 1.5, notch = 3, quiet = false }) {
       this.o = { h, gap, fs, split, notch, quiet }; this.cells = []; this.el = el('canvas', 'bk flaps'); this.el.setAttribute('aria-hidden', 'true'); this.g = this.el.getContext('2d');
-      let x = 0; for (const c of cells) { this.cells.push({ x, w: c.w, dots: c.dots, fs: c.fs || fs, set: c.set || LETTERS, now: ' ', next: ' ', q: [], a: 0, t: 0, dur: 0.05, lag: 0, on: false, last: false, bounce: 0 }); x += c.w + gap; }
+      let x = 0; for (const c of cells) { this.cells.push({ x, w: c.w, low: c.low, dots: c.dots, fs: c.fs || fs, set: c.set || LETTERS, now: ' ', next: ' ', q: [], a: 0, t: 0, dur: 0.05, lag: 0, on: false, last: false, bounce: 0 }); x += c.w + gap; }
       this.w = x - gap; this.h = h; this.fit(); M.onLight(() => this.el.isConnected && this.draw());
     }
     fit() { const s = M.dpr; this.el.width = Math.round(this.w * s); this.el.height = Math.round(this.h * s); this.el.style.width = this.w + 'px'; this.el.style.height = this.h + 'px'; this.draw(); }
-    pic(c, ch) { return M.master('glyph', c.w, this.h, { ch, fs: c.fs, gap: this.o.split, notch: this.o.notch }); }
+    pic(c, ch) { return M.master('glyph', c.w, this.h, { ch, fs: c.fs, gap: this.o.split, notch: this.o.notch, low: c.low }); }
     /** Shows a text, one entry for each cell. now: without movement. */
     set(list, now = false) {
       let k = 0;
@@ -115,7 +115,7 @@
     constructor({ w, h, s, lamp = 'orange', on = false }) {
       this.o = { w, h, s, lamp }; this.el = el('div', 'sw'); this.el.style.cssText = `width:${w}px;height:${h}px`; this.on = on; this.sp = new Spring(on ? 1 : -1, 1500, 40); this.at = null; this.wait = 0;
       this.c = M.put('bat', w, h, this.at0(on ? 1 : -1)); this.el.append(M.put('nut', w, h, { pad: 8, s }).el, this.c.el);
-      for (let i = -STEP; i <= STEP; i += 2) M.later(() => M.master('bat', w, h, this.at0(i / STEP)));
+      for (let i = -STEP; i <= STEP; i += 2) M.ahead('bat', w, h, this.at0(i / STEP));
     }
     at0(a) { const { s, lamp } = this.o, v = Math.round(clamp(a, -1.1, 1.1) * STEP) / STEP; return this.cache?.[v] || ((this.cache ||= {})[v] = { pad: Math.round(14 * s), s, a: v, lamp }); }
     show(a) { const o = this.at0(a); if (o !== this.now) { this.now = o; this.c.size(this.o.w, this.o.h, o); } }
@@ -177,7 +177,7 @@
       this.o = { w, h, fs, ink }; this.cells = []; let x = 0;
       for (const c of cells) { const d = c === 'd', cw = d ? w : mark; this.cells.push({ d, ch: c, x, w: cw, p: 10, from: 10, to: 10, t: 1, dur: 1, lag: 0 }); x += cw + gap; }
       this.w = x - gap; this.h = h; this.drums = this.cells.filter(c => c.d); this.el = el('canvas', 'bk drums'); this.el.setAttribute('aria-hidden', 'true'); this.g = this.el.getContext('2d'); const s = M.dpr;
-      this.el.width = Math.round(this.w * s); this.el.height = Math.round(h * s); this.el.style.cssText = `width:${this.w}px;height:${h}px`; this.off = null; M.onLight(() => this.el.isConnected && this.draw()); this.draw();
+      this.el.width = Math.round(this.w * s); this.el.height = Math.round(h * s); this.el.style.cssText = `width:${this.w}px;height:${h}px`; this.off = null; const p = this.el._part = { stale: false, draw: () => { p.stale = false; this.draw(); } }; M.onLight(() => this.el.isConnected && this.draw()); this.draw();
     }
     /** text: one character for each drum. dir: which way they roll; spin: turns the last drum makes on top. */
     set(text, { now = false, dir = 1, spin = 0, dur = 0.5, quick = false } = {}) {
@@ -198,6 +198,7 @@
       this.draw(); if (!busy) { this.off = null; return false; }
     }
     draw() {
+      if (M.lazy) { this.el._part.stale = true; M.later(() => !M.slice('strip', this.o.w, this.o.h * (RING.length + 1), { set: RING, fs: this.o.fs, ink: this.o.ink })); M.later(() => { if (this.el._part.stale) this.el._part.draw(); }); return; }
       const g = this.g, s = M.dpr, { w, h, fs, ink } = this.o, n = RING.length, strip = M.master('strip', w, h * (n + 1), { set: RING, fs, ink }), curve = M.master('curve', w, h, {}), H = this.el.height, ph = strip.height / (n + 1);
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.el.width, H);
       for (const c of this.cells) {
@@ -219,7 +220,7 @@
   };
   M.Shutter = class {
     constructor(w, h, r = 2) { this.w = w; this.h = h; this.el = el('div', 'shutter'); this.el.style.cssText = `width:${w}px;height:${h}px`; this.p = M.put('shutter', w, h, { r }); this.in = el('div', 'blind'); this.in.append(this.p.el); this.el.append(this.in); this.sp = new Spring(0, 420, 34); this.show(); }
-    show() { const x = this.sp.x; this.in.style.transform = `translateY(${(-(1 - x) * (this.h + 2)).toFixed(1)}px)`; this.el.style.visibility = x < 0.004 ? 'hidden' : 'visible'; }
+    show() { const x = this.sp.x; this.in.style.transform = `translateY(${(-(1 - x) * (this.h + 2)).toFixed(1)}px)`; this.el.style.visibility = x < 0.004 ? 'hidden' : ''; }
     set(shut, now) { const to = shut ? 1 : 0; if (this.sp.to === to && !now) return; if (now || Kit.calm) { this.sp.set(to); this.show(); return; } this.sp.to = to; this.off ||= frames(dt => { this.sp.step(dt); if (this.sp.x > 1 && this.sp.to === 1) { this.sp.x = 1 - (this.sp.x - 1) * 0.5; this.sp.v *= -0.25; } this.show(); if (this.sp.still) { this.off = null; return false; } }); }
   };
 

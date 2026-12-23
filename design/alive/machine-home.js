@@ -10,7 +10,7 @@
     constructor(W, H) {
       this.W = W; this.H = H; const BH = this.bar = H >= 760 ? 64 : 56, A = H - BH, t = this.t = clamp((A - 600) / 176), tt = clamp((A - 600) / 176, 0, 1.35), low = clamp((600 - A) / 56), R = (a, b, c = a) => Math.round(low ? lerp(a, c, low) : lerp(a, b, t)), RR = (a, b, c = a) => Math.round(low ? lerp(a, c, low) : lerp(a, b, tt)); // low: the compact panel for very short screens
       const m = this.m = W >= 380 ? 12 : 10, CW = W - 2 * m; this.CW = CW;
-      this.el = el('div', 'panel home'); this.el.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${A}px`; const sc = this.sc = el('div', 'scroll enamel'), box = this.box = el('div'); sc.append(box); this.el.append(sc); box.style.cssText = 'position:relative;overflow:hidden';
+      this.el = el('div', 'panel home'); this.el.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${A}px`; const sc = this.sc = el('div', 'scroll enamel'), box = this.box = el('div'); sc.append(box); this.el.append(sc); box.style.cssText = 'position:relative;contain:paint';
       const sec = (x, y, w, h, name) => { const s = el('section', 'sec ' + name); s.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`; s.setAttribute('aria-label', name); box.append(s); return s; };
 
       /* ---- alarms ---- */
@@ -18,7 +18,7 @@
       const y1 = a.pad + ph + a.g1, y2 = y1 + bh + a.g2, y3 = y2 + nh + 10 + a.g3, HA = y3 + sh + a.end; const A1 = this.alarm = sec(0, 0, W, HA, 'alarms');
       const p1 = new M.Plate('Alarms', { ph, hook: 'open:alarms', x: m, y: a.pad, aria: 'Open alarms' }); A1.append(p1.el);
       const lw = 58, bw = CW - lw - 10, inner = bw - 12, g = 2.5, cd = 12, ap = Math.round(inner * 0.145), dw = Math.floor((inner - cd - ap - 5 * g) / 4 * 2) / 2;
-      this.clock = new M.Flaps({ cells: [{ w: dw, set: FIG }, { w: dw, set: FIG }, { w: cd, dots: 1 }, { w: dw, set: FIG }, { w: dw, set: FIG }, { w: ap, set: [' ', 'AM', 'PM'], fs: Math.round(ap * 0.76) }], h: ch, gap: g, fs: Math.round(ch * 1.06), split: 2, notch: 4 });
+      this.clock = new M.Flaps({ cells: [{ w: dw, set: FIG }, { w: dw, set: FIG }, { w: cd, dots: 1 }, { w: dw, set: FIG }, { w: dw, set: FIG }, { w: ap, low: 1, set: [' ', 'AM', 'PM'], fs: Math.round(ap * 0.76) }], h: ch, gap: g, fs: Math.round(ch * 1.06), split: 2, notch: 4 });
       A1.append(M.put('frame', bw, bh, { pad: 14, f: 6, r: 9 }).at(m, y1).el, move(this.clock.el, m + (bw - this.clock.w) / 2, y1 + 6));
       const nw = Math.floor((CW - 10 - 15 * 1.6) / 16 * 2) / 2; this.names = new M.Flaps({ cells: Array.from({ length: 16 }, () => ({ w: nw })), h: nh, gap: 1.6, fs: Math.round(nh * 0.94), split: 1, notch: 1.5 });
       A1.append(M.put('frame', CW, nh + 10, { pad: 12, f: 5, r: 7 }).at(m, y2).el, move(this.names.el, m + (CW - this.names.w) / 2, y2 + 5));
@@ -38,7 +38,7 @@
       const b = { pad: R(6, 10, 5), h: R(25, 28, 24), g1: R(5, 7, 4), d: R(30, 38, 28), g2: R(6, 9, 5), g3: R(5, 9, 5), k: RR(49, 60, 47), end: R(6, 10, 6) }, fixed = b.pad + b.h + b.g1 + b.d + 8 + b.g2 + b.g3 + b.k + b.end, cw = Math.floor((CW - 17) / 2), room = A - HA - HR - fixed, ins = Math.round(clamp(room, low ? 101 : 121, cw)), slack = Math.max(0, room - ins);
       const HB = fixed + ins + slack, top = HA + HR, e = slack / 4; box.style.height = top + HB + 'px'; const x2 = W - m - cw;
       const A3 = this.money = sec(0, top, W / 2, HB, 'money'), A4 = this.timer = sec(W / 2, top, W / 2, HB, 'timer'), ox = W / 2;
-      let y = b.pad + e * 0.6; const yh = y; y += b.h + b.g1 + e * 0.4; const yd = y; y += b.d + 8 + b.g2 + e; const yi = y; y += ins + b.g3 + e; const yk = y;
+      let y = b.pad + e * 0.6; const yh = this.yh = y; y += b.h + b.g1 + e * 0.4; const yd = y; y += b.d + 8 + b.g2 + e; const yi = y; y += ins + b.g3 + e; const yk = y;
       const p3 = new M.Plate('Money', { ph: b.h, hook: 'open:money', x: m, y: yh, aria: 'Open money' }), p4 = new M.Plate('Timer', { ph: b.h, hook: 'open:timer', x: x2 - ox, y: yh, aria: 'Open timer' });
       this.plates = { alarms: p1, routine: p2, money: p3, timer: p4 }; for (const k in this.plates) tap(this.plates[k].el, () => M.toggle(k));
       this.day = new M.Window({ w: cw - p3.w - 8, h: b.h, fs: 16, shutter: true }); A3.append(p3.el, move(this.day.el, m + p3.w + 8, yh)); this.nameW = cw - p4.w - 8; this.name = el('div', 'abs tname'); this.name.style.cssText = `left:${x2 - ox + p4.w + 8}px;top:${yh}px;width:${this.nameW}px;height:${b.h}px`; A4.append(p4.el, this.name);
