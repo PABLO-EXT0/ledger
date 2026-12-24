@@ -1,4 +1,9 @@
-# Handoff: Ledger 3.1 (2026-12-24)
+# Handoff: Ledger 3.2 (2026-12-24)
+
+## 3.2
+- Start screen: the left and right swipes also work on the words and buttons in the middle, at the same height as the swipe up
+  (`home.js`). Nothing moved. Classic never had these swipes and is unchanged.
+- Checked with simulated touches in Chromium at 412x915 and 360x640, not on a phone.
 
 ## 3.1
 - Gel numbers are no longer drawn taller than their design (they were stretched 1.16 to 1.35 times in the web pages and 1.22 to
