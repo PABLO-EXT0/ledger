@@ -3,6 +3,8 @@
 ## 3.1
 - Gel numbers are no longer drawn taller than their design (they were stretched 1.16 to 1.35 times in the web pages and 1.22 to
   1.28 times in the native pictures, which showed on tall narrow phones). Only the timer still stretches, while it is pulled.
+- Start screen: swipe up also works on the words and buttons in the middle (`home.js`), not only on the number; nothing moved.
+  Checked with simulated touches in Chromium at 360x800, 412x915 and 360x640, not on a phone.
 - Settings, Theme: Jelly (default) or Classic, the look of 2.0.2 on today's data and rules. The choice is in device-protected
   storage (`ui/theme/Look.kt`), so ringing before the first unlock can read it. Classic uses no web view. The backup does not carry it.
 - New icon, Jelly clock: launcher (with a one-colour version for themed icons), notification and tile mark, start screen, `icon.svg`.
