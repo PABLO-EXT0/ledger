@@ -135,7 +135,7 @@
       time(enter);
     },
     leave() { $('input', sroot).blur(); },
-    place() { const [x, y, w, h] = A.still($('.hold', sroot)), top = Math.min(h - 26, 250); return { x: [x + 8, y + (h - top) / 2, w - 16, top, { max: 0.8, tall: 1.28, skin: J.skinOn('gel', 'alarms'), from: [A.W / 2 - 60, A.H * 0.7, 120, 40] }] }; },
+    place() { const [x, y, w, h] = A.still($('.hold', sroot)), top = Math.min(h - 26, 250); return { x: [x + 8, y + (h - top) / 2, w - 16, top, { max: 0.8, skin: J.skinOn('gel', 'alarms'), from: [A.W / 2 - 60, A.H * 0.7, 120, 40] }] }; },
     tick: dt => runOn(dt)
   });
   // the large number is shared: a screen that is only made ready behind another one leaves it alone

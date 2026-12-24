@@ -55,7 +55,7 @@
     },
     enter(o) { if (!o.keep) $('input', lroot).value = ''; }, leave() { $('input', lroot).blur(); held = null; stretch = [1, 1]; },
     show() { say(); },
-    place() { const [x, y, w, h] = A.still($('.hold', lroot)), top = Math.min(h - 30, 270), [sx, sy] = stretch, W = Math.min(w - 12, 270 * sx), H2 = Math.min(h - 14, top * 0.8 * sy); return { x: [x + (w - W) / 2, y + (h - H2) / 2, W, H2, { max: 1.25, tall: 1.35, skin: J.skinOn('gel', 'timer'), from: [A.W / 2 - 50, A.H * 0.2, 100, 50] }] }; }
+    place() { const [x, y, w, h] = A.still($('.hold', lroot)), top = Math.min(h - 30, 270), [sx, sy] = stretch, W = Math.min(w - 12, 270 * sx), H2 = Math.min(h - 14, top * 0.8 * sy); return { x: [x + (w - W) / 2, y + (h - H2) / 2, W, H2, { max: 1.25, tall: Math.max(1, Math.min(1.35, sy)), skin: J.skinOn('gel', 'timer'), from: [A.W / 2 - 50, A.H * 0.2, 100, 50] }] }; }
   });
   // the pull is both the shape and the length: wide and tall are more, narrow and flat are less
   let stretch = [1, 1];

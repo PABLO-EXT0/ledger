@@ -50,7 +50,7 @@ internal fun motionOff(ctx: Context) = Settings.Global.getFloat(ctx.contentResol
  * of the size of the type, which is 1 / [TALL] of the height of a digit.
  */
 internal object GelDigits {
-    const val TALL = 1.224f
+    const val TALL = 1f
     private const val PAD = 0.03f
 
     class Digit(val picture: Bitmap, val shadow: Bitmap, val shadowAt: FloatArray, val wide: Float, val high: Float, val step: Float)
