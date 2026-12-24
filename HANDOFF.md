@@ -1,4 +1,17 @@
-# Handoff: Ledger 2.0, the Dots look (2026-12-22)
+# Handoff: Ledger 3.0, the Jelly look (2026-12-24)
+
+## 3.0 (2026-12-24)
+- New look: the numbers are soft gel that can be poked, pulled and swiped. The start screen and the four areas are web pages in
+  the app (`app/src/main/assets/jelly/`, drawn with WebGL) in one `WebView` that never uses the network.
+- Kotlin keeps all data and rules. `ui/jelly/JellyHost.kt` holds the web view and the bridge (`LedgerApp` in the page),
+  `JellySnapshot.kt` what the page is told, `JellyActions.kt` what it may do, `JellyScreen.kt` puts it on the screen.
+- Ringing, settings and all editing pages are native, in the same gel (`ui/Gel.kt`, `GelFigure.kt`, `Hero.kt`). The full native
+  pages of the four areas are behind All options. They also take over, with the native `StackScreen`, when the phone's WebView
+  is missing, older than Chrome 80, or keeps failing.
+- To stop an alarm, hold the number until it melts. The button at the bottom snoozes.
+- The colours change with the hour: morning, day, evening, night. The font is Google Sans Flex (OFL, in `docs/licenses`).
+- `design/jelly-dev/` runs the pages in a desktop browser with made-up data; `design/alive/` has the three mockups it was picked from.
+- Every push to `main` publishes a release (`.github/workflows/release.yml`), except README.md / icon.svg only changes.
 
 ## 2.0.2 (2026-12-24)
 - Opening the app while something rings now opens `RingActivity` instead of drawing the ringing screen in a dialog. On the
@@ -10,24 +23,15 @@
 - Fixes to skip, widgets and screen refresh, so a skipped or passed alarm no longer lingers as the next one.
 - Not confirmed on a real phone: whether this covers the user's 4:50 case.
 
-## Done
-- New look: one wall of small lights behind the start screen writes the four numbers and reacts to touch.
-  `ui/DotField.kt` is the grid and its drawing, `ui/DotWall.kt` the composables (`DotNumber`, `DotStrip`, `DotHero`,
-  `DotText`, `DotRinging`). Colours and type are in `ui/theme/Theme.kt`; the app is dark at all hours.
-- Open pages have a bar at the bottom (All and the four areas) instead of three small cards.
-- Ringing screen, widgets' colours and the launcher icon match. The font is Sofia Sans (OFL, in `docs/licenses`).
-- The wall draws every frame only while something moves; it slows down after 1 s and again after 20 s without a touch.
-- versionName 2.0. Every push to `main` publishes a release (`.github/workflows/release.yml`), except README.md / icon.svg only changes.
-
 ## Left
 - Known and unfixed: a new time saved for a one-day alarm that arrives while the old one is still ringing is reported missed, not rung.
 
 ## Test
 `gradle testDebugUnitTest lintDebug assembleRelease` (Android SDK 35, JDK 17+).
 
-## Check on a real phone (nothing was run on a device)
-The dots while scrolling and touching: smooth, and light on the battery; upgrade over 1.4 keeps data; reboot with PIN and let an alarm fire before unlocking; reboot across an alarm time;
-two alarms in the same minute; swipe a ringing alarm's notification away, then open the app: the whole Hold to stop button shows, and back goes to the home screen; an unanswered ringing alarm; clock/time zone change with a snooze or timer;
+## Check on a real phone (3.0 ran on emulators only: Android 14, and Android 10 with the native fallback)
+The gel while touching and scrolling: smooth, and light on the battery; vibration; typing with the real keyboard; TalkBack; hold to stop and snooze on the lock screen; upgrade over 2.0 keeps data; reboot with PIN and let an alarm fire before unlocking; reboot across an alarm time;
+two alarms in the same minute; swipe a ringing alarm's notification away, then open the app: the whole ringing screen shows, and back goes to the home screen; an unanswered ringing alarm; clock/time zone change with a snooze or timer;
 one-day alarm removed after midnight with the app closed; restore a 1.3 backup; choose a backup folder.
 
 ## Not here

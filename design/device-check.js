@@ -30,6 +30,11 @@ const step = async (name, fn) => { try { const r = await fn(); say(`ok   ${name}
     await step('landscape', async () => { sh('shell settings put system accelerometer_rotation 0'); sh('shell settings put system user_rotation 1'); await series('landscape', 9, 700); sh('shell settings put system user_rotation 0'); await series('portrait', 9, 700); });
     say(sh(`shell dumpsys meminfo ${PKG}`).match(/TOTAL PSS.*/)?.[0] || '');
   }
+  await step('release build', async () => {
+    const R = 'com.daygroups.app', go = () => sh(`shell am start -W -n ${R}/${R}.ui.MainActivity`), tap = async (x, y, ms = 60) => { sh(`shell input swipe ${x} ${y} ${x} ${y} ${ms}`); await wait(3000); };
+    say(sh('install -r -g app/build/outputs/apk/release/app-release.apk').trim()); go(); await series('rel', 6, 900); await tap(540, 2205); snap('rel-spend'); await tap(200, 1650); await tap(540, 1650); snap('rel-12'); await tap(200, 1220); await wait(2500); snap('rel-after');
+    sh(`shell am force-stop ${R}`); go(); await wait(7000); snap('rel-again'); sh(`shell am start -W -n ${R}/${R}.ui.MainActivity -a com.daygroups.app.NEW_TIMER --activity-clear-task --activity-new-task`); await series('rel-timer', 6, 700);
+  });
   const log = sh('logcat -d -v brief'); fs.writeFileSync(OUT + '/logcat.txt', log.slice(-3000000)); say('crashes: ' + (log.match(/FATAL EXCEPTION[\s\S]{0,600}/g) || []).join('\n---\n')); say('anr: ' + (log.match(/ANR in.*/g) || []).join('; '));
   process.exit(0);
 })();
