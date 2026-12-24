@@ -13,6 +13,13 @@
 - `design/jelly-dev/` runs the pages in a desktop browser with made-up data; `design/alive/` has the three mockups it was picked from.
 - Every push to `main` publishes a release (`.github/workflows/release.yml`), except README.md / icon.svg only changes.
 
+Fixed after that (still 3.0):
+- A time set in the web editor turns "Rings after midnight" off when it goes back over midnight (`Schedule.retime`). It never turns it
+  on, and the web editor neither shows it nor has a switch for it; the native editor does.
+- A second tap within 0.6 s on Skip once, Done or Bought does nothing.
+- Pausing or resuming a timer from the web screens keeps no undo, so a notice's Undo takes back what it names.
+- Alarms are armed before a web action is answered; widgets, tile and notices still follow.
+
 ## 2.0.2 (2026-12-24)
 - Opening the app while something rings now opens `RingActivity` instead of drawing the ringing screen in a dialog. On the
   user's phone (vivo, Android 16) the dialog was as tall as the screen but started below the status bar.
@@ -28,6 +35,7 @@
 
 ## Test
 `gradle testDebugUnitTest lintDebug assembleRelease` (Android SDK 35, JDK 17+).
+Double taps in the web pages: `node --test design/jelly-dev/taps.test.js` (not run by CI).
 
 ## Check on a real phone (3.0 ran on emulators only: Android 14, and Android 10 with the native fallback)
 The gel while touching and scrolling: smooth, and light on the battery; vibration; typing with the real keyboard; TalkBack; hold to stop and snooze on the lock screen; upgrade over 2.0 keeps data; reboot with PIN and let an alarm fire before unlocking; reboot across an alarm time;
