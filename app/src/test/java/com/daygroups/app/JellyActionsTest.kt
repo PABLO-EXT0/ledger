@@ -66,8 +66,14 @@ class JellyActionsTest {
         JellyCore.reset()
     }
 
-    /** What is still owed waits for the main looper, which does not outlive the test. */
-    @After fun settle() = io { Repo.followedUp() }
+    /** What is still owed waits for the main looper, which does not outlive the test. The next class gets a clean phone. */
+    @After fun settle() = io {
+        Repo.followedUp()
+        Repo.database.clearAllTables()
+        shadowOf(alarmManager).scheduledAlarms.toList().forEach { a -> a.operation?.let(alarmManager::cancel) }
+    }
+
+    private val alarmManager get() = Repo.context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
 
     private suspend fun raw(name: String, vararg args: Any?): JSONObject {
         val r = JSONObject(JellyCore.act(name, JSONArray().also { a -> args.forEach { a.put(it ?: JSONObject.NULL) } }.toString()))
@@ -400,8 +406,7 @@ class JellyActionsTest {
         assertEquals(listOf(1, 2, 3), budget.entries().map { it.amount })
     }
 
-    private fun armed() = shadowOf(Repo.context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager)
-        .scheduledAlarms.map { it.triggerAtMs }
+    private fun armed() = shadowOf(alarmManager).scheduledAlarms.map { it.triggerAtMs }
 
     @Test fun alarmsAreArmedAfterTheAnswer() = io {
         val g = group()
