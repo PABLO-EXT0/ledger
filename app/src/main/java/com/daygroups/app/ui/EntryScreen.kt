@@ -59,7 +59,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.R
 import com.daygroups.app.Repo
-import com.daygroups.app.data.ACC_CASH
 import com.daygroups.app.data.EntryEntity
 import com.daygroups.app.data.TX_ADD
 import com.daygroups.app.data.TX_CORRECT
@@ -102,11 +101,7 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
     val today = LocalDate.now().toEpochDay()
 
     val defaultAccount = remember(existing, last, activeAccounts) {
-        existing?.account
-            ?: last?.account?.takeIf { id -> activeAccounts.any { it.id == id } }
-            ?: activeAccounts.firstOrNull { it.id == ACC_CASH }?.id
-            ?: activeAccounts.firstOrNull()?.id
-            ?: ACC_CASH
+        existing?.account ?: Budget.defaultAccount(d.entries, activeAccounts)
     }
 
     var account by rememberSaveable { mutableIntStateOf(defaultAccount) }

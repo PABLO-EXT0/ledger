@@ -222,21 +222,9 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
         val d = data ?: return@Page
         val money = remember(d.entries, d.accounts) { Budget.accountMap(d.entries, d.accounts) }
         val shownAccounts = remember(d.accounts, money) {
-            d.accounts.filter { acc -> !acc.archived || money[acc.id].orZero().let { it.balance != 0L || it.invested != 0L } }
+            Budget.shown(d.accounts, money)
         }
-        val currentMonthIdx = Due.index(YearMonth.from(today))
-        val upcomingBills = remember(d.reminders, today) {
-            d.reminders.filter { it.type == TX_PAY }.sumOf { r ->
-                val pend = Due.pending(r, today)
-                var sum = pend.size * r.amount.toLong()
-                if (currentMonthIdx !in pend && r.doneMonth < currentMonthIdx &&
-                    Due.date(currentMonthIdx, r.dayOfMonth).isAfter(today)
-                ) {
-                    sum += r.amount.toLong()
-                }
-                sum
-            }
-        }
+        val upcomingBills = remember(d.reminders, today) { Due.billsAhead(d.reminders, today) }
         val upcomingTotal = upcomingBills + routineRestock
 
         LazyColumn(

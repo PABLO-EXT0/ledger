@@ -64,7 +64,7 @@ object RoutineRepo {
             settleNow()
             block()
         }
-        Reminders.refresh(Repo.context)
+        Repo.followUp("routine") { Reminders.refresh(Repo.context) }
         Repo.afterChange()
         return result
     }
@@ -202,15 +202,19 @@ object RoutineRepo {
 
     suspend fun stillHave(id: Long, days: Int) = correct(id) { Routine.stillHave(it, days.coerceAtLeast(0)) }
 
+    /** One purchase as it was stored; [entry] is 0 when it did not go into the budget. */
+    data class Bought(val product: Long, val purchase: Long, val qty: Int, val oldPrice: Int, val entry: Long)
+
     /** With an [account] the money also goes into the budget under [category]. */
-    suspend fun bought(id: Long, qty: Int, unitPrice: Int, account: Int?, category: String = Budget.HEALTH) = write {
-        val p = dao.product(id) ?: return@write
+    suspend fun bought(id: Long, qty: Int, unitPrice: Int, account: Int?, category: String = Budget.HEALTH): Bought? = write {
+        val p = dao.product(id) ?: return@write null
         val n = qty.coerceIn(1, MAX_COUNT)
         val price = unitPrice.coerceIn(0, MAX_MONEY)
         dao.updateProduct(p.copy(spares = (p.spares + n).coerceAtMost(MAX_COUNT), price = price))
         val day = today().toEpochDay()
-        dao.insertPurchase(PurchaseEntity(productId = id, name = p.name, qty = n, unitPrice = price, day = day))
+        val purchase = dao.insertPurchase(PurchaseEntity(productId = id, name = p.name, qty = n, unitPrice = price, day = day))
         val total = (n.toLong() * price).coerceAtMost(Budget.MAX_AMOUNT.toLong()).toInt()
+        var paid = 0L
         if (account != null && total > 0) {
             // Money is dated by the calendar like any other entry, not by the 04:00 routine day.
             val entry = EntryEntity(
@@ -219,8 +223,23 @@ object RoutineRepo {
             )
             // The remembered account may have been archived or replaced since.
             val accounts = db.budget().accounts()
-            if (accounts.any { it.id == account && !it.archived } && Budget.valid(entry, accounts)) db.budget().insert(entry)
+            if (accounts.any { it.id == account && !it.archived } && Budget.valid(entry, accounts)) paid = db.budget().insert(entry)
         }
+        Bought(id, purchase, n, p.price, paid)
+    }
+
+    /** Takes a purchase back: its row, its expense and its packs, of which some may have been opened since. */
+    suspend fun unbuy(b: Bought) = write {
+        dao.deletePurchase(b.purchase)
+        if (b.entry != 0L) db.budget().delete(b.entry)
+        val p = dao.product(b.product) ?: return@write
+        val used = (b.qty - p.spares).coerceAtLeast(0)
+        dao.updateProduct(
+            p.copy(
+                spares = (p.spares - b.qty).coerceAtLeast(0), price = b.oldPrice,
+                usesLeft = p.usesLeft?.let { (it - used * p.usesPerPack).coerceAtLeast(0.0) }
+            )
+        )
     }
 
     /**

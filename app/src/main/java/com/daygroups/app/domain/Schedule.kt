@@ -255,6 +255,27 @@ object Schedule {
         }.sortedBy { it.trigger }
     }
 
+    /** Every ring of the alarms that are on during the calendar day [date], over or not, skipped or not, soonest first. */
+    fun ringsOn(
+        groups: List<GroupEntity>,
+        alarms: List<AlarmEntity>,
+        date: LocalDate,
+        exclusiveDays: Int = 0,
+        todayOverride: Pair<LocalDate, Long>? = null
+    ): List<Upcoming> {
+        val sup = suppressedDays(groups, exclusiveDays)
+        val byId = groups.associateBy { it.id }
+        val activeOverride = todayOverride?.takeIf { byId[it.second]?.enabled == true }
+        val before = date.atStartOfDay().minusNanos(1)
+        return alarms.flatMap { a ->
+            val g = byId[a.groupId]?.takeIf { it.enabled && a.enabled } ?: return@flatMap emptyList()
+            // At most two: one of the day before that rings after midnight or was shifted, and the day's own.
+            generateSequence(nextOccurrence(g, a, before, sup[g.id] ?: 0, activeOverride)) {
+                nextOccurrence(g, a, it, sup[g.id] ?: 0, activeOverride)
+            }.takeWhile { it.toLocalDate() == date }.take(3).map { Upcoming(a, g, it) }.toList()
+        }.sortedBy { it.trigger }
+    }
+
     /** Up to three of [today]'s remaining alarms that follow [next], which the home screen shows on its own. */
     fun laterToday(today: List<Upcoming>, next: Upcoming?): List<Upcoming> =
         today.filter { it.alarm.id != next?.alarm?.id }.take(3)
