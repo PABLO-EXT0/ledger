@@ -101,9 +101,6 @@ class JellyHost(app: Application) : AndroidViewModel(app) {
     /** The area of the scene that is open, for the colour of pages without one of their own. */
     var area by mutableStateOf(Area.ALARMS)
         private set
-    /** The scene lies on a dark ground, so the icons in the status bar have to be light. */
-    var dark by mutableStateOf(Area.ALARMS.colors.dark)
-        private set
 
     /** Set by the screen that shows the page. */
     var onOpen: (String) -> Unit = {}
@@ -313,10 +310,9 @@ class JellyHost(app: Application) : AndroidViewModel(app) {
             main.postDelayed({ if (view === page) visible = true }, 1500)
         }
 
-        @JavascriptInterface fun scene(name: String?, isDark: Boolean) = ui {
+        @JavascriptInterface fun scene(name: String?) = ui {
             SCENES[name]?.let { area = it }
             if (name == "routine") onAskNotifications() // its reminders need them, as on the page of the app
-            dark = isDark
         }
     }
 }

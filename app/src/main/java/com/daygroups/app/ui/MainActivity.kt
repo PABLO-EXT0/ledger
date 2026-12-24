@@ -567,7 +567,6 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                     fun page(route: String, area: Area?, vararg ids: String, content: @Composable (Bundle) -> Unit) =
                         composable(route, ids.map { navArgument(it) { type = NavType.LongType } }) {
                             CardTheme((area ?: from).colors) {
-                                if (!onStack) BarIcons(!LocalPalette.current.dark)
                                 Box(Modifier.fillMaxSize().background(DgColors.Background).windowInsetsPadding(bars)) {
                                     content(it.arguments ?: Bundle.EMPTY)
                                 }
@@ -599,7 +598,6 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                     page("trash", null) { TrashScreen(vm, nav) }
                     page("help", null) { HelpScreen(nav) }
                 }
-                if (web && onStack) BarIcons(!jelly.dark)
                 SnackbarHost(
                     undo.state,
                     Modifier.align(Alignment.BottomCenter).windowInsetsPadding(bars).imePadding()

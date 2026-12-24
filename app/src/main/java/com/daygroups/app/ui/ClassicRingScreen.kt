@@ -7,6 +7,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -152,11 +154,15 @@ private fun HoldButton(progress: Animatable<Float, AnimationVector1D>, modifier:
         }
     }
 
-    val fill = DgColors.Accent
+    // Dark enough for white words to read on it.
+    val edge = DgColors.Accent
+    val fill = lerp(edge, Color.Black, 0.5f)
+    val rest = DgColors.Tint
     Box(
         modifier
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(Color.White)
+            .background(rest)
+            .border(2.dp, edge, MaterialTheme.shapes.extraLarge)
             .drawBehind {
                 drawRect(fill, size = Size(size.width * progress.value.coerceIn(0f, 1f), size.height))
             }
@@ -173,7 +179,7 @@ private fun HoldButton(progress: Animatable<Float, AnimationVector1D>, modifier:
         contentAlignment = Alignment.Center
     ) {
         Text(
-            if (holding) "Keep holding" else "Hold to stop", color = Ink,
+            if (holding) "Keep holding" else "Hold to stop",
             style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp)
         )
     }

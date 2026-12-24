@@ -5,7 +5,6 @@ import android.content.Context
 import android.os.Looper
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.Look
-import com.daygroups.app.ui.theme.Part
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,7 +63,6 @@ class LookThemeTest {
             assertEquals(classic.accent, classic.inverse().strong.body)
             Look.set(app, Look.JELLY)
             assertFalse(area.colors.classic)
-            assertEquals(area.at(Part.now), area.colors)
         }
     }
 }

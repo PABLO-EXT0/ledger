@@ -51,7 +51,7 @@
   const ALLOWED = 'skip unskip toggleGroup toggleAlarm onlyToday shiftGroup addAlarm moveAlarm deleteAlarm tick skipStep slotDone buy spend addMoney move deleteEntry logDue skipDue toggleHidden startTimer toggleTimer addMinute restartTimer cancelTimer saveTimer undo'.split(' ');
   const plainOf = d => JSON.parse(JSON.stringify(d && typeof d === 'object' ? d : {}));
   window.LedgerApp = {
-    state, ready() { __sent.ready++; }, buzz(k) { __sent.buzz.push(k); }, scene(n, d) { __sent.scene.push([n, d]); }, open(r) { if (typeof r !== 'string') throw new Error('open needs text'); __sent.open.push(r); },
+    state, ready() { __sent.ready++; }, buzz(k) { __sent.buzz.push(k); }, scene(n) { __sent.scene.push(n); }, open(r) { if (typeof r !== 'string') throw new Error('open needs text'); __sent.open.push(r); },
     act(name, json) {
       const args = JSON.parse(json); __sent.acts.push([name, args]);
       if (!ALLOWED.includes(name)) return JSON.stringify({ ok: false, error: 'Unknown action ' + name, state: JSON.parse(state()) });

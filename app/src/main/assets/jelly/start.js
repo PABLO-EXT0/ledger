@@ -14,7 +14,6 @@
   L.on('refused', d => { J.note(d.error, true, d.open); K.buzz([10, 40, 10]); J.sound?.no(); });
   L.on('change', () => { K.sound.on = L.sound; A.count(); A.refresh(); K.wake(); });
   L.on('second', () => { const t = L.timers().main; if (t && !t.paused) { A.runs.timer.set(t.clock); K.wake(); } });
-  L.on('minute', () => { if (A.look && A.look.part !== L.part) { A.go(A.scene, { data: A.data, keep: true }); A.warm(); } }); // the light changes with the hour
 
   /* back after a while: the start screen shows again what matters now */
   let left = 0;
