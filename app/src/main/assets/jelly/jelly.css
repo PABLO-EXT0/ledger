@@ -184,7 +184,7 @@ h2 { font-size: calc(23px * var(--fs)); font-weight: 800; letter-spacing: -.01em
 .large .cells { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 6px; } .large .limits { grid-template-columns: repeat(3, minmax(0, 1fr)); } .large .box header { flex-wrap: wrap; } .large .ttl { flex-wrap: wrap; } .large .cup small { display: none; } .large .bead.big .at { font-size: 17px; } .large .bead .at { font-size: 16px; } .large .two .gummy, .large .tools .gummy { font-size: 20px; gap: 6px; } .large .two .gummy svg { width: 18px; height: 18px; } .large .cup b { font-size: 18px; padding: 0 3px; } .large #home .date { font-size: 18px; } .large .nm { font-size: 16.5px; } .large .low .tube { display: none; } .large .three .gummy { font-size: 19px; } .large .slot .what { font-size: 18px; } .large .slot .gummy { font-size: 19px; }
 
 /* while a name is typed over a keyboard on a low screen, only the name is needed */
-@media (max-height: 430px) { .typing #set .half, .typing #set .chips, .typing #length .two:not(.last), .typing #length .words { display: none; } .typing #set .hold, .typing #length .hold { min-height: 60px; } }
+.low.typing #set .half, .low.typing #set .chips, .low.typing #length .two:not(.last), .low.typing #length .words { display: none; } .low.typing #set .hold, .low.typing #length .hold { min-height: 60px; }
 
 /* a phone on its side, and other low wide windows: the number to the left, the rest to the right */
 @media (max-height: 520px) and (min-width: 560px) {

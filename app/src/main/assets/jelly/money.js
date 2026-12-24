@@ -67,9 +67,9 @@
     const stock = L.routine().buyCost, items = [...t.due.map(d => ({ k: 'd' + d.id, d })), ...t.bills.map((b, i) => ({ k: 'b' + i, name: b.name, sub: b.text, v: b.amount })), ...(stock ? [{ k: 'stock', name: 'Things running low', sub: 'from your routine', v: stock }] : [])];
     J.list($('.due', root), items, x => x.k, x => {
       if (!x.d) return make('<div class="row plainrow"><div class="name"><b><span></span></b><small></small></div><strong></strong></div>');
-      const el = make(`<div class="sweet"><div class="wrap"><span class="twist l"></span><span class="twist r"></span><span class="candy"></span></div><div class="name"><b></b><u></u><small></small></div><div class="two"><button data-do="skip-due:${x.d.id}">Not now</button><button data-do="log-due:${x.d.id}">Paid</button></div></div>`);
+      const el = make(`<div class="sweet"><div class="wrap"><span class="twist l"></span><span class="twist r"></span><span class="candy"></span></div><div class="name"><b></b><u></u><small></small></div><div class="two"><button data-do="skip-due:${x.d.id}">Not now</button><button data-do="log-due:${x.d.id}"><span>Paid</span></button></div></div>`);
       J.dress($('.candy', el), { kind: 'box', r: 99, bevel: 20, skin: () => J.skinOn('gel', 'money') }); for (const w of el.querySelectorAll('.twist')) J.dress(w, { kind: 'flower', bevel: 9, skin: () => J.skinOn('mild', 'money') }); const [a, b] = el.querySelectorAll('button'); J.gummy(a, 'mild', { r: 26, bevel: 20 }); J.gummy(b, 'strong', { r: 26, bevel: 20 }); return el;
-    }, (el, x) => { if (x.d) { J.text($('b', el), x.d.name); $('u', el).textContent = m(x.d.amount); J.text($('small', el), [x.d.text, x.d.account && `from ${x.d.account}`].filter(Boolean).join(', ')); } else { J.text($('b span', el), x.name); J.text($('small', el), x.sub); $('strong', el).textContent = m(x.v); } });
+    }, (el, x) => { if (x.d) { const pay = !x.d.type || x.d.type === 'pay'; $('[data-do^="log-due"]', el).lastChild.textContent = pay ? 'Paid' : 'It arrived'; J.text($('b', el), x.d.name); $('u', el).textContent = m(x.d.amount); J.text($('small', el), [x.d.text, x.d.account && `${pay ? 'from' : 'to'} ${x.d.account}`].filter(Boolean).join(', ')); } else { J.text($('b span', el), x.name); J.text($('small', el), x.sub); $('strong', el).textContent = m(x.v); } });
   }
   acts['log-due'] = id => { J.sound?.crackle?.(); L.logDue(+id); }; acts['skip-due'] = id => { L.skipDue(+id); };
   function log(t) {
@@ -80,10 +80,12 @@
   acts.entry = id => { open = open === +id ? 0 : +id; log(L.money()); J.redressAll($('.log', root)); if (open) J.sound?.touch(); }; acts['delete-entry'] = id => { open = 0; L.deleteEntry(+id); J.sound?.pop(0.5); };
 
   /* ---- spending: type, tap a category, done ---- */
-  let sroot, had_ = '', choosing = false, amount = '', acc = 0, from = 'home', add = false, leaving = null; const cups = new Map(), KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'del'];
+  let sroot, own = false, had_ = '', choosing = false, amount = '', acc = 0, from = 'home', add = false, leaving = null; const cups = new Map(), KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'del'];
   acts.spend = (x, el) => enterSpend(false, el); acts.income = (x, el) => enterSpend(true, el);
+  /** The account money is usually paid from. */
+  const usual = () => { const m = L.money(); return Math.max(0, m.payable.findIndex(a => a.id === m.account)); };
   J.spend = () => enterSpend(false, null);
-  function enterSpend(more, el) { choosing = false; had_ = ''; from = A.scene === 'money' ? 'money' : 'home'; add = more; amount = ''; acc = 0; A.runs.x.set('0', true); A.go('spend', el ? A.mid(el) : {}); J.sound?.open(); }
+  function enterSpend(more, el) { choosing = false; had_ = ''; from = A.scene === 'money' ? 'money' : 'home'; add = more; amount = ''; own = false; acc = usual(); A.runs.x.set('0', true); A.go('spend', el ? A.mid(el) : {}); J.sound?.open(); }
   const back = () => { leaving?.(); leaving = null; A.go(from, { x: A.W / 2, y: A.H * 0.3 }); };
   J.scene('spend', {
     area: 'money', notice: 'later', say: 'Add an expense', escape: back,
@@ -107,12 +109,12 @@
   /** The row over the categories: what is spent often, or, after a tap on the account, all accounts. */
   function chips(t) {
     const bare = !add && !choosing && !!amount && t.categories.length === 6; $('.quick', sroot).classList.toggle('bare', bare); // six fill their place: without a category is offered here, once there is an amount
-    const list = bare ? [{ k: 'none' }] : choosing ? t.accounts.map((a, i) => ({ k: 'a' + a.id, a, i })) : [...(add ? [] : t.quick.map(q => ({ k: `${q.amount}|${q.note}|${q.category}`, q }))), { k: 'more' }];
+    const list = bare ? [{ k: 'none' }] : choosing ? t.payable.map((a, i) => ({ k: 'a' + a.id, a, i })) : [...(add ? [] : t.quick.map(q => ({ k: `${q.amount}|${q.note}|${q.category}`, q }))), { k: 'more' }];
     J.list($('.quick', sroot), list, x => x.k, x => { const b = x.a ? make(`<button data-do="from:${x.i}"><span></span></button>`) : x.k === 'none' ? make('<button data-do="cat:"><span>No category</span></button>') : x.q ? make('<button data-do="quick"><span></span><b></b></button>') : make(`<button data-do="page:${add ? 'income' : 'entry/0'}"><span>More options</span></button>`); b._q = x.q; if (!x.a) J.gummy(b, 'mild', { r: 24, bevel: 17 }); return b; },
       (b, x) => { if (x.q) { J.text($('span', b), x.q.note || x.q.category || 'Expense'); $('b', b).textContent = m(x.q.amount); } else if (x.a) { J.text($('span', b), x.a.name); const on = x.i === acc; if (b._on !== on) { b._on = on; b.className = ''; J.gummy(b, on ? 'strong' : 'mild', { r: 24, bevel: 17 }); b.setAttribute('aria-pressed', on); } } });
     J.redressAll($('.quick', sroot));
   }
-  function account() { const l = L.money().accounts; if (acc >= l.length) acc = 0; const el = $('.acc', sroot); J.text($('span', el), l[acc] ? l[acc].name : ''); el.classList.toggle('nil', l.length < 2); el.disabled = l.length < 2; el.setAttribute('aria-label', `${add ? 'Into' : 'From'} ${l[acc] ? l[acc].name : ''}, change the account`); J.redress(el); }
+  function account() { const l = L.money().payable; if (acc >= l.length) acc = 0; const el = $('.acc', sroot); J.text($('span', el), l[acc] ? l[acc].name : ''); el.classList.toggle('nil', l.length < 2); el.disabled = l.length < 2; el.setAttribute('aria-label', `${add ? 'Into' : 'From'} ${l[acc] ? l[acc].name : ''}, change the account`); J.redress(el); }
   J.blendHex = (a, b, t) => J.hex(K.mix(a, b, t));
   const value = () => +amount || 0, type = quiet => { const r = A.runs.x, now = amount ? L.fmt.num(value()) : '0'; if (r.pours && !amount || A.scene !== 'spend') return; r.set(now); if (!quiet && !amount !== !had_) chips(L.money()); had_ = amount; $('.quick', sroot).classList.toggle('used', !!amount && !choosing); $('.hold', sroot).setAttribute('aria-label', `Amount ${now}`); if (!quiet) A.place(); };
   acts.key = k => {
@@ -120,14 +122,14 @@
     if (k === 'del') amount = amount.slice(0, -1); else if ((amount + k).length <= 7) amount = (amount + k).replace(/^0+/, ''); if (had === amount) { r.knock(1.4); return; } type();
     const f = r.figs.slice(-1)[0]; if (k !== 'del' && f) { f.Y.x -= A.H * 0.12; f.Y.v = 700; f.kick(3); r.figs.slice(0, -1).forEach(g => g.kick(-1.2, -1)); J.sound?.key(+k || 0); } else { r.knock(1.6); J.sound?.pop(0.8); }
   };
-  acts.account = () => { const l = L.money().accounts; if (l.length > 3 || choosing) choosing = !choosing; else acc = (acc + 1) % l.length; account(); chips(L.money()); type(true); J.sound?.touch(); };
-  acts.from = i => { acc = +i; choosing = false; account(); chips(L.money()); type(true); J.squash($('.acc', sroot), 9); };
+  acts.account = () => { const l = L.money().payable; if (l.length > 3 || choosing) choosing = !choosing; else { own = true; acc = (acc + 1) % l.length; } account(); chips(L.money()); type(true); J.sound?.touch(); };
+  acts.from = i => { own = true; acc = +i; choosing = false; account(); chips(L.money()); type(true); J.squash($('.acc', sroot), 9); };
   acts.cat = (name, el) => save(name, el, ''); acts.tag = (name, el) => save(name, el, '');
-  acts.quick = (x, el) => { const q = el._q; if (!q || leaving) return; amount = String(q.amount); type(); save(q.category, cups.get(q.category)?.b, q.note); };
-  function save(name, el, note) {
+  acts.quick = (x, el) => { const q = el._q; if (!q || leaving) return; amount = String(q.amount); type(); save(q.category, cups.get(q.category)?.b, q.note, q.account); };
+  function save(name, el, note, where) {
     const v = value(); if (!v) { A.runs.x.knock(5); K.buzz([10, 40, 10]); J.sound?.no?.(); return; } if (leaving) return;
     // the data changes now; the pour is only how it looks
-    const from_ = L.money().accounts[acc], account = from_ ? from_.id : 0; if (!(add ? L.addMoney({ amount: v, tag: name, account }) : L.spend({ amount: v, category: name, account, note }))) { A.runs.x.knock(4); K.buzz([10, 40, 10]); J.sound?.no?.(); return; }
+    const from_ = L.money().payable[acc], account = where != null && !own ? where : from_ ? from_.id : 0; if (!(add ? L.addMoney({ amount: v, tag: name, account }) : L.spend({ amount: v, category: name, account, note }))) { A.runs.x.knock(4); K.buzz([10, 40, 10]); J.sound?.no?.(); return; }
     const run = A.runs.x, c = cups.get(name) || null; el = el || $('.cups', sroot); const mid = A.mid(el); if (run.pours) run.set('0', true); run.pour(mid.x, mid.y - el.offsetHeight * 0.32); amount = ''; leaving = J.later(() => { leaving = null; if (A.scene === 'spend') back(); }, K.calm ? 60 : 610);
     if (c) { c.y.kick(K.calm ? 0 : -1.4); J.later(() => { c.y.kick(4.2); c.t.kick((Math.random() - 0.5) * 26); J.squash(el, 13, 3); }, 230); } A.runs.money.knock(7); J.sound?.pour?.(0.6); K.buzz([8, 60, 14]);
   }

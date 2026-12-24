@@ -119,7 +119,7 @@
     J.list($('.low', root), list, x => x.id, x => {
       const el = make(`<div class="row"><span class="tube"></span><button class="name plain" data-do="page:product/${x.id}"><b><span></span></b><small></small></button><button data-do="bought:${x.id}">Bought</button></div>`), tube = $('.tube', el);
       J.dress(tube, { mode: 'hollow', r: 99, bevel: 9, skin: hollow }); J.gummy($('[data-do^="bought"]', el), 'strong', { r: 26, bevel: 19, seed: x.id % 9 }); el._goo = new J.Goo(tube, { w: 84, h: 34, R: 12, pad: 12, k: 150, d: 9, skin: () => J.skinOn('gel', 'routine') }); return el;
-    }, (el, x) => { J.text($('b span', el), x.name); $('small', el).textContent = x.left ? `${J.days(x.left)} left` : 'Used up'; $('[data-do^="bought"]', el).setAttribute('aria-label', `${x.name} bought`); if (el._l === x.left + L.part) return; el._l = x.left + L.part; const len = 60 * clamp(x.part, 0.02, 1); el._goo.aim((i, f) => [16 + len * f, 17, Math.max(J.strand(len, 28, 12), 1 / 28), 0]); });
+    }, (el, x) => { J.text($('b span', el), x.name); $('small', el).textContent = x.left == null ? 'Not opened yet' : x.left ? `${J.days(x.left)} left` : 'Used up'; $('[data-do^="bought"]', el).setAttribute('aria-label', `${x.name} bought`); const mark = `${x.left}${x.part}${L.part}`; if (el._l === mark) return; el._l = mark; const len = 60 * clamp(x.part || 0, 0.02, 1); el._goo.aim((i, f) => [16 + len * f, 17, Math.max(J.strand(len, 28, 12), 1 / 28), 0]); });
   }
   acts.bought = id => { J.sound?.pour?.(0.4); L.buy(+id); };
 })();

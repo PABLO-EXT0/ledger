@@ -39,7 +39,7 @@
   }
   function money() {
     const m = S.money;
-    return { total: 0, coming: 0, free: 0, spent: 0, limit: 0, part: 0, perDay: 0, daysLeft: 1, monthPart: 0, month: '', today: 0, ...m, hidden: hid(), all: m.all || { limit: 0, spent: 0, part: 0 }, accounts: list(m.accounts).map(a => ({ ...a, name: a.name || 'Account' })), limits: list(m.limits), categories: list(m.categories).filter(c => c.key !== ''), due: list(m.due), bills: list(m.bills), log: list(m.log), quick: list(m.quick) };
+    return { total: 0, coming: 0, free: 0, spent: 0, limit: 0, part: 0, perDay: 0, daysLeft: 1, monthPart: 0, month: '', today: 0, ...m, hidden: hid(), all: m.all || { limit: 0, spent: 0, part: 0 }, accounts: list(m.accounts).filter(a => !a.archived || a.balance).map(a => ({ ...a, name: a.name || 'Account' })), payable: list(m.accounts).filter(a => !a.archived).map(a => ({ ...a, name: a.name || 'Account' })), limits: list(m.limits), categories: list(m.categories).filter(c => c.key !== ''), due: list(m.due), bills: list(m.bills), log: list(m.log), quick: list(m.quick) };
   }
   const running = t => !(t.paused === true || !(t.end > 0));
   function timers() {
@@ -63,7 +63,7 @@
   function act(name, type, args, then) {
     const r = read(call('act', name, JSON.stringify(args))), data = r && r.data || {};
     if (r && r.state) take(r.state); else take(read(call('state')));
-    if (!r || !r.ok) { emit('refused', { error: r && r.error || 'That did not work. Try again.' }); emit('change', { type: 'refused' }); plan(); return null; }
+    if (!r || !r.ok) { emit('refused', { error: r && r.error || 'That did not work. Try again.', open: r && r.open || '' }); emit('change', { type: 'refused' }); plan(); return null; }
     if (then) then(data);
     emit(type, { ...data, label: r.label || '' }); emit('change', { type }); plan(); return data;
   }

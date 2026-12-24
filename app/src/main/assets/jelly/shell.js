@@ -120,7 +120,7 @@
 
   /* ---- the notice after an action ---- */
   let noteOff = null;
-  J.note = (label, wrong) => { noteOff?.(); const s = A.scenes[A.scene]; if (!s || !label) return; A.wrong = !!wrong; if (s.notice === 'later' && !wrong) { A.owed = label; return; } notice.innerHTML = `<div class="note plop"><span></span>${wrong || !L.canUndo ? '' : '<button class="undo plain" data-do="undo">Undo</button>'}</div>`; J.text($('span', notice), label); notice.firstChild.classList.toggle('wrong', !!wrong); J.gummy(notice.firstChild, 'mild', { r: 26, bevel: 18 }); notice.firstChild.classList.remove('gummy'); J.seat(); noteOff = J.later(J.unnote, wrong ? 6500 : 5200); };
+  J.note = (label, wrong, route) => { noteOff?.(); const s = A.scenes[A.scene]; if (!s || !label) return; A.wrong = !!wrong; if (s.notice === 'later' && !wrong) { A.owed = label; return; } notice.innerHTML = `<div class="note plop"><span></span>${wrong ? (route ? '<button class="undo plain">Open</button>' : '') : !L.canUndo ? '' : '<button class="undo plain" data-do="undo">Undo</button>'}</div>`; J.text($('span', notice), label); if (wrong && route) $('button', notice).dataset.do = 'page:' + route; notice.firstChild.classList.toggle('wrong', !!wrong && !route); J.gummy(notice.firstChild, 'mild', { r: 26, bevel: 18 }); notice.firstChild.classList.remove('gummy'); J.seat(); noteOff = J.later(J.unnote, wrong ? 6500 : 5200); };
   /** The notice lies where the scene in front has room for it: a screen that changes takes it along. */
   J.seat = () => { const s = A.scenes[A.scene]; if (!notice.firstChild || !s) return; if (s.notice === 'later' && !A.wrong) { J.unnote(); return; } const top = s.notice !== 'bottom'; notice.style.cssText = top ? 'top:calc(8px + var(--t))' : 'bottom:calc(14px + var(--b))'; app.classList.toggle('noted', top); };
   J.unnote = () => { noteOff?.(); noteOff = null; notice.replaceChildren(); app.classList.remove('noted'); };
@@ -132,7 +132,7 @@
   A.painter = painter;
   let framed = '';
   /** Room taken by the system bars, and the size of type the phone asks for. */
-  A.frame = () => { const i = L.insets, f = L.fontScale, key = [i.t, i.r, i.b, i.l, f].join(); if (key === framed) return; framed = key; for (const k of 'trbl') document.documentElement.style.setProperty('--' + k, Math.max(0, +i[k] || 0) + 'px'); document.documentElement.style.setProperty('--fs', f); app.classList.toggle('large', f > 1.12); A.size(); if (A.scene) { J.redressAll(); A.scenes[A.scene].show?.(A.scenes[A.scene].root, A.data, false); A.place(true); } };
+  A.frame = () => { const i = L.insets, f = L.fontScale, key = [i.t, i.r, i.b, i.l, f].join(); if (key === framed) return; framed = key; for (const k of 'trbl') document.documentElement.style.setProperty('--' + k, Math.max(0, +i[k] || 0) + 'px'); document.documentElement.style.setProperty('--fs', f); app.classList.toggle('large', f > 1.12); A.size(); app.classList.toggle('low', A.H - (+i.t || 0) - (+i.b || 0) < 470); if (A.scene) { J.redressAll(); A.scenes[A.scene].show?.(A.scenes[A.scene].root, A.data, false); A.place(true); } };
   A.size = () => { A.W = app.clientWidth; A.H = app.clientHeight; A.w = host.clientWidth || A.W; A.cut = `${A.w} ${L.fontScale} ${A.faces || 0}`; canvas.style.width = A.W + 'px'; canvas.style.height = A.H + 'px'; };
   /* a phone that cannot keep up gets fewer pixels, not fewer pictures: from 2x density down to 1.25x in small steps */
   let slow = 0, fine = 0, dense = 1; const watch = (dt, real) => { if (!real) return; if (dt > 0.0225) { slow += dt; fine = 0; } else { fine += dt; slow = Math.max(0, slow - dt * 1.5); } if (slow > 0.5 && dense > 0.63) { dense -= 0.125; slow = 0; } else if (fine > 8 && dense < 1) { dense += 0.125; fine = 0; } };
@@ -154,5 +154,5 @@
     }
     A.draw(); if (!told) { told = true; L.drawn(); }
   }
-  A.start = () => { A.size(); K.frames(jelly); addEventListener('resize', () => { A.size(); if (!A.scene) return; J.redressAll(); A.refresh(); A.place(true); }); };
+  A.start = () => { A.size(); K.frames(jelly); addEventListener('resize', () => { A.size(); app.classList.toggle('low', A.H - (+L.insets.t || 0) - (+L.insets.b || 0) < 470); if (!A.scene) return; J.redressAll(); A.refresh(); A.place(true); }); };
 })();
