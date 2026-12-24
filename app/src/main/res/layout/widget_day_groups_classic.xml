@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:contentDescription="Ledger day groups. Tap to switch to the next group."
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_classic"
+    android:orientation="vertical"
+    android:padding="10dp">
+    <TextView
+        android:id="@+id/widget_title"
+        android:contentDescription="Open Ledger"
+        android:minHeight="48dp"
+        android:gravity="center_vertical"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Ledger (open)"
+        android:textColor="@color/classic_alarms"
+        android:textSize="13sp"
+        android:fontFamily="sans-serif-medium"
+        android:paddingStart="6dp" />
+    <TextView
+        android:id="@+id/widget_active"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:maxLines="2"
+        android:textColor="@color/classic_on_alarms"
+        android:textSize="20sp"
+        android:fontFamily="sans-serif-medium"
+        android:background="@drawable/widget_card_alarms_classic"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp" />
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Tap to switch to the next group"
+        android:textColor="@color/classic_text_secondary"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:paddingStart="6dp" />
+</LinearLayout>

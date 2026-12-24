@@ -2,6 +2,7 @@ package com.daygroups.app.alarm
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
@@ -11,10 +12,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daygroups.app.ui.RingScreen
+import com.daygroups.app.ui.theme.Area
 
 /**
  * Shown over the lock screen when an alarm rings (launched by the notification's full-screen intent), and over the app
@@ -36,6 +39,8 @@ class RingActivity : ComponentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Under the first frame, the ground of the look in use.
+        window.setBackgroundDrawable(ColorDrawable(Area.ALARMS.colors.card.toArgb()))
 
         // Going back to the app would only lead here again, so it leaves the app, with the alarm still ringing.
         onBackPressedDispatcher.addCallback(this) {

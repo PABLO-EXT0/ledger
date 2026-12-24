@@ -21,6 +21,7 @@ import java.time.ZoneId
 import com.daygroups.app.domain.Routine
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.ui.MainActivity
+import com.daygroups.app.ui.theme.Look
 import com.daygroups.app.util.Fmt
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -30,6 +31,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** A widget may be drawn in a process that has not read the look yet. */
+private fun classic(ctx: Context): Boolean {
+    Look.load(ctx)
+    return Look.classic
+}
 
 /** Home screen widget: shows the active group(s); tap to switch to the next group. */
 class DayGroupsWidget : AppWidgetProvider() {
@@ -66,7 +73,7 @@ class DayGroupsWidget : AppWidgetProvider() {
                 ctx, 0, Intent(ctx, DayGroupsWidget::class.java).setAction(ACTION_CYCLE), flags
             )
             val open = PendingIntent.getActivity(ctx, 1, Intent(ctx, MainActivity::class.java), flags)
-            val views = RemoteViews(ctx.packageName, R.layout.widget_day_groups)
+            val views = RemoteViews(ctx.packageName, if (classic(ctx)) R.layout.widget_day_groups_classic else R.layout.widget_day_groups)
             views.setTextViewText(R.id.widget_active, Repo.activeNames() ?: "All groups off")
             views.setContentDescription(R.id.widget_root, "Ledger day groups. Active: ${Repo.activeNames() ?: "all groups off"}. Tap to switch to the next group.")
             views.setOnClickPendingIntent(R.id.widget_root, cycle)
@@ -157,7 +164,7 @@ class TodayWidget : AppWidgetProvider() {
                 flags
             )
 
-            val views = RemoteViews(ctx.packageName, R.layout.widget_today)
+            val views = RemoteViews(ctx.packageName, if (classic(ctx)) R.layout.widget_today_classic else R.layout.widget_today)
             views.setTextViewText(R.id.today_alarm_time, alarmTime)
             views.setTextViewText(R.id.today_alarm_label, alarmLabel)
             views.setTextViewText(R.id.today_routine_progress, routineText)

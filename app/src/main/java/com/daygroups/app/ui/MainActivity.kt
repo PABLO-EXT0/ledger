@@ -74,6 +74,7 @@ import androidx.navigation.navArgument
 import androidx.room.Update
 import androidx.room.withTransaction
 import com.daygroups.app.DayGroupsApp
+import com.daygroups.app.R
 import com.daygroups.app.Repo
 import com.daygroups.app.alarm.AutoBackup
 import com.daygroups.app.alarm.BudgetAlerts
@@ -95,7 +96,10 @@ import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.ui.theme.LocalPalette
+import com.daygroups.app.ui.theme.Look
 import com.daygroups.app.util.Fmt
+import com.daygroups.app.widget.TodayWidget
+import com.daygroups.app.widget.DayGroupsWidget
 import com.daygroups.app.util.Perms
 import com.daygroups.app.util.Updater
 import java.time.LocalDate
@@ -263,6 +267,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _todayOverride.value = Repo.todayOverride()
                 _byDay.value = Repo.groupByDay
             }
+        }
+    }
+
+    /** The look, chosen in settings; the widgets on the home screen change with it. */
+    fun setLook(look: Look) {
+        Look.set(getApplication(), look)
+        viewModelScope.launch(Dispatchers.IO) {
+            DayGroupsWidget.update(getApplication())
+            TodayWidget.update(getApplication())
         }
     }
 
@@ -462,7 +475,7 @@ class MainActivity : ComponentActivity() {
         intent.getBooleanExtra(Reminders.EXTRA_OPEN_ROUTINE, false) -> "routine"
         intent.getBooleanExtra(TimerNotifications.EXTRA_OPEN_TIMER, false) -> "timer"
         intent.getBooleanExtra(AutoBackup.EXTRA_OPEN_SETTINGS, false) -> "settings"
-        intent.getBooleanExtra(com.daygroups.app.widget.TodayWidget.EXTRA_OPEN_ALARMS, false) -> "alarms"
+        intent.getBooleanExtra(TodayWidget.EXTRA_OPEN_ALARMS, false) -> "alarms"
         else -> null
     }
 
@@ -486,7 +499,7 @@ class MainActivity : ComponentActivity() {
         )
         // Under the first frame, instead of a flash of the window's own colour.
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Area.ALARMS.colors.card.toArgb()))
-        lifecycleScope.launch(Dispatchers.Default) { JellyCore.warm() }
+        if (!Look.classic) lifecycleScope.launch(Dispatchers.Default) { JellyCore.warm() }
         if (savedInstanceState == null) request = requested(intent)
         setContent { AppRoot(request) { request = null } }
     }
@@ -514,8 +527,17 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     val ringing by RingState.current.collectAsStateWithLifecycle()
     val onStack = nav.currentBackStackEntryAsState().value?.destination?.route.let { it == null || it == "home" }
 
-    val from = if (jelly.usable) jelly.area else open ?: Area.ALARMS
+    // Classic is the app's own start screens; so is Jelly where the web view does not work.
+    val web = !Look.classic && jelly.usable
+    val from = if (web) jelly.area else open ?: Area.ALARMS
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+
+    // What the system shows before the app draws: the window, and from Android 13 the splash screen of the next start.
+    LaunchedEffect(Look.now) {
+        val a = activity ?: return@LaunchedEffect
+        a.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Area.ALARMS.colors.card.toArgb()))
+        if (Build.VERSION.SDK_INT >= 33) a.splashScreen.setSplashScreenTheme(if (Look.classic) R.style.Theme_DayGroups_Classic else R.style.Theme_DayGroups)
+    }
 
     SideEffect {
         jelly.onAskNotifications = askNotifications
@@ -525,7 +547,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     CompositionLocalProvider(LocalUndo provides undo) {
         CardTheme(from.colors) {
             Box(Modifier.fillMaxSize().background(DgColors.Background)) {
-                if (jelly.usable) JellyScreen(jelly, front = onStack && ringing == null)
+                if (web) JellyScreen(jelly, front = onStack && ringing == null)
                 NavHost(
                     navController = nav, startDestination = "home", modifier = Modifier.fillMaxSize(),
                     enterTransition = { slideInVertically(tween(SLIDE_MS, easing = Slide)) { it } },
@@ -536,7 +558,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                 ) {
                     composable("home") {
                         // Empty over the web view, which is not part of the navigation so that it stays as it is.
-                        if (jelly.usable) BackHandler { jelly.back { activity?.let { if (!it.moveTaskToBack(true)) it.finish() } } }
+                        if (web) BackHandler { jelly.back { activity?.let { if (!it.moveTaskToBack(true)) it.finish() } } }
                         else Box(Modifier.fillMaxSize().background(DgColors.Background).windowInsetsPadding(bars)) {
                             StackScreen(open, { open = it }, nav, vm, routine, budget, openNewTimer) { openNewTimer = false }
                         }
@@ -577,11 +599,11 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                     page("trash", null) { TrashScreen(vm, nav) }
                     page("help", null) { HelpScreen(nav) }
                 }
-                if (jelly.usable && onStack) BarIcons(!jelly.dark)
+                if (web && onStack) BarIcons(!jelly.dark)
                 SnackbarHost(
                     undo.state,
                     Modifier.align(Alignment.BottomCenter).windowInsetsPadding(bars).imePadding()
-                        .padding(bottom = if (onStack && open != null && !jelly.usable) DOCK_HEIGHT else 8.dp)
+                        .padding(bottom = if (onStack && open != null && !web) DOCK_HEIGHT else 8.dp)
                 ) { UndoBar(it) }
             }
             UpdatePrompt()
@@ -592,7 +614,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     LaunchedEffect(request) {
         if (request != null) {
             nav.popBackStack("home", inclusive = false)
-            if (jelly.usable) {
+            if (!Look.classic && jelly.usable) {
                 when (request) {
                     "settings" -> nav.navigate("settings")
                     "expense" -> jelly.go("spend")
@@ -637,7 +659,11 @@ private fun openRoute(nav: NavController, route: String, activity: Activity?, as
 @Composable
 private fun UndoBar(data: SnackbarData) {
     Row(
-        Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth().gel(Gum.STRONG, bevel = 18.dp)
+        Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth()
+            .then(
+                if (LocalPalette.current.classic) Modifier.background(MaterialTheme.colorScheme.inverseSurface, MaterialTheme.shapes.medium)
+                else Modifier.gel(Gum.STRONG, bevel = 18.dp)
+            )
             .padding(start = 22.dp, end = 10.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

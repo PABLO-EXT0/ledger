@@ -17,6 +17,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -63,6 +64,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -79,6 +81,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -86,6 +89,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
@@ -158,7 +162,8 @@ fun TimeText(text: String, color: Color = LocalContentColor.current, size: TextU
  */
 @Composable
 fun Fig(text: String, modifier: Modifier = Modifier, size: Dp = 148.dp, color: Color = LocalContentColor.current) {
-    if (size >= GEL_FROM) LocalPalette.current.area()?.let { if (GelDigits.can(it, text)) return GelFigure(text, it, size, modifier) }
+    if (LocalPalette.current.classic) { if (size >= GEL_FROM) return DotText(text, size, modifier) }
+    else if (size >= GEL_FROM) LocalPalette.current.area()?.let { if (GelDigits.can(it, text)) return GelFigure(text, it, size, modifier) }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val style = MaterialTheme.typography.displayLarge
@@ -313,7 +318,7 @@ fun Chip(
 ) {
     val source = remember { MutableInteractionSource() }
     Box(
-        modifier.squish(source).gel(if (selected) Gum.STRONG else Gum.MILD, corner = 24.dp, bevel = 15.dp)
+        modifier.squish(source, 24.dp).choice(selected, 24.dp, 15.dp)
             .then(
                 if (pick) Modifier.selectable(selected, source, null, role = Role.RadioButton, onClick = onClick)
                 else Modifier.clickable(source, null, role = Role.Button, onClick = onClick)
@@ -327,6 +332,12 @@ fun Chip(
         }
     }
 }
+
+/** What lies under one of several choices: strong gel when it is picked, or plain white in the Classic look. */
+@Composable
+private fun Modifier.choice(on: Boolean, corner: Dp, bevel: Dp): Modifier =
+    if (on && LocalPalette.current.classic) background(DgColors.Text, RoundedCornerShape(flatCorner(corner)))
+    else gel(if (on) Gum.STRONG else Gum.MILD, corner, bevel)
 
 /** Two or three choices side by side, the same width. */
 @Composable
@@ -479,6 +490,7 @@ fun RuledRow(
 @Composable
 fun Meter(fraction: Float, modifier: Modifier = Modifier, marker: Float? = null) {
     val p = LocalPalette.current
+    if (p.classic) return FlatMeter(fraction, modifier, marker)
     Canvas(modifier.fillMaxWidth().height(16.dp)) {
         val round = 8.dp
         gel(p.hollow, Offset.Zero, size, round, 6.dp, hollow = true)
@@ -544,7 +556,11 @@ fun DgSwitch(checked: Boolean, label: String, onChange: ((Boolean) -> Unit)?) {
             ),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.size(62.dp, 36.dp)) {
+        if (p.classic) Canvas(Modifier.size(54.dp, 32.dp)) {
+            val t = at.coerceIn(0f, 1f)
+            drawRoundRect(lerp(p.tint, p.accent, t), cornerRadius = CornerRadius(size.height / 2))
+            drawCircle(lerp(p.muted, p.onAccent, t), 10.dp.toPx(), Offset(size.height / 2 + (size.width - size.height) * t, size.height / 2))
+        } else Canvas(Modifier.size(62.dp, 36.dp)) {
             gel(p.hollow, Offset.Zero, size, 18.dp, 10.dp, hollow = true)
             // A drop that is pulled long on its way across.
             val t = at.coerceIn(0f, 1f)
@@ -590,12 +606,13 @@ fun DayDots(mask: Int, silenced: Int = 0, modifier: Modifier = Modifier) {
             val muted = (silenced and bit) != 0
             val runs = (mask and bit) != 0 && !muted
             Box(
-                Modifier.defaultMinSize(30.dp, 32.dp).gel(if (runs) Gum.STRONG else Gum.HOLLOW, corner = 13.dp, bevel = if (runs) 10.dp else 6.dp),
+                Modifier.defaultMinSize(30.dp, 32.dp).dayMark(runs, muted),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     l, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (runs) DgColors.OnAccent else if (muted) DgColors.Error else DgColors.Text,
+                    color = if (runs) { if (LocalPalette.current.classic) DgColors.Background else DgColors.OnAccent }
+                    else if (muted) DgColors.Error else DgColors.Text,
                     textDecoration = if (muted) TextDecoration.LineThrough else null
                 )
             }
@@ -639,9 +656,18 @@ fun LedgerSheet(
     }
 }
 
+/** The piece a day of the week stands on. */
+@Composable
+private fun Modifier.dayMark(runs: Boolean, muted: Boolean): Modifier {
+    if (!LocalPalette.current.classic) return gel(if (runs) Gum.STRONG else Gum.HOLLOW, corner = 13.dp, bevel = if (runs) 10.dp else 6.dp)
+    val shape = RoundedCornerShape(9.dp)
+    return if (runs) background(DgColors.Text, shape) else border(2.dp, if (muted) DgColors.Error else DgColors.Soft, shape)
+}
+
 /** An answer at the foot of a dialog. */
 @Composable
 fun DialogButton(text: String, main: Boolean = false, color: Color? = null, onClick: () -> Unit) {
+    if (LocalPalette.current.classic) return TextButton(onClick = onClick) { Text(text, color = color ?: DgColors.Accent) }
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).squish(source).gel(if (main) Gum.STRONG else Gum.MILD, corner = 24.dp, bevel = 15.dp)
@@ -690,12 +716,12 @@ fun CompactDayRow(mask: Int, onChange: (Int) -> Unit) {
 private fun DayKey(text: String, name: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(
-        modifier.height(52.dp).squish(source, 18.dp).gel(if (on) Gum.STRONG else Gum.MILD, corner = 18.dp, bevel = 13.dp)
+        modifier.height(52.dp).squish(source, 18.dp).choice(on, 18.dp, 13.dp)
             .toggleable(on, source, null, role = Role.Checkbox) { onClick() }.semantics { contentDescription = name },
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text, Modifier.clearAndSetSemantics { }, color = if (on) DgColors.OnAccent else DgColors.Text, maxLines = 1,
+            text, Modifier.clearAndSetSemantics { }, color = if (!on) DgColors.Text else if (LocalPalette.current.classic) DgColors.Background else DgColors.OnAccent, maxLines = 1,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
         )
     }
@@ -834,6 +860,24 @@ fun ShiftGroupSheet(
                     label = { Text(label, maxLines = 1) }
                 )
             }
+        }
+    }
+}
+
+/** The bar of the Classic look. */
+@Composable
+private fun FlatMeter(fraction: Float, modifier: Modifier, marker: Float?) {
+    val on = DgColors.Accent
+    val off = DgColors.Tint
+    val cut = DgColors.Background
+    Canvas(modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {
+        drawRect(off)
+        val w = size.width * fraction.coerceIn(0f, 1f)
+        drawRect(on, size = Size(w, size.height))
+        if (fraction > 1f) stripes(off)
+        if (marker != null) {
+            val x = size.width * marker.coerceIn(0f, 1f)
+            drawRect(if (x < w) cut else on, Offset(x - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), size.height))
         }
     }
 }
