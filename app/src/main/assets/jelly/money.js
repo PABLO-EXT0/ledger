@@ -32,7 +32,7 @@
   /* ---- the month: one long tube, with a mark where today is ---- */
   function month(t, enter) {
     const lane = $('.lane', root), w = lane.offsetWidth; if (!w) return; if (!root._month || root._month.w !== w) { root._month?.c.remove(); root._month = new J.Goo(lane, { w, h: 40, R: 15, pad: 24, k: 120, d: 9, skin: () => J.skinOn('gel', L.money().all.over ? 'alarms' : 'money') }); enter = true; root._month.is = ''; }
-    const g = root._month, len = (w - 40) * clamp(t.part, 0.01, 1), key = len.toFixed(1) + L.part + t.all.over; $('.bar1 i', root).style.left = clamp(t.monthPart * 100, 2, 98) + '%'; if (g.is === key) return; g.is = key; if (enter && !K.calm) g.aim((i, f) => [20 + len * 0.35 * f, 20, J.strand(len * 0.35, 28, 15), 0], true); g.aim((i, f) => [20 + len * f, 20, Math.max(J.strand(len, 28, 15), 1 / 28), 0]);
+    const g = root._month, len = (w - 40) * clamp(t.part, 0.01, 1), key = len.toFixed(1) + t.all.over; $('.bar1 i', root).style.left = clamp(t.monthPart * 100, 2, 98) + '%'; if (g.is === key) return; g.is = key; if (enter && !K.calm) g.aim((i, f) => [20 + len * 0.35 * f, 20, J.strand(len * 0.35, 28, 15), 0], true); g.aim((i, f) => [20 + len * f, 20, Math.max(J.strand(len, 28, 15), 1 / 28), 0]);
   }
 
   /* ---- limits: tubes that fill, bulge at the rim, and run over ---- */
@@ -57,7 +57,7 @@
       el._goo = new J.Goo(tube, { w: TW, h: TH, R, pad: 34, k: 150, d: 8.5, skin: of }); el._goo.under = el._drip; el._goo.bubbles = J.bubbles(K.random(l.name.length)); return el;
     }, (el, l) => {
       J.text($('b', el), l.name); el._over = l.over; el.classList.toggle('over', l.over); el.classList.toggle('near', l.near); $('small', el).textContent = l.over ? `${m(-l.left)} over` : l.near ? `Only ${m(l.left)}` : `${m(l.left)} left`; el.setAttribute('aria-label', `${l.name}: ${m(l.spent)} of ${m(l.limit)}`);
-      const key = l.part.toFixed(3) + L.part; if (el._is === key && !enter) return; if (enter && !K.calm) { fill(el._goo, 0.08, true); drip(el._drip, false, 0, true); } el._is = key; fill(el._goo, l.part); drip(el._drip, l.over, l.part - 1);
+      const key = l.part.toFixed(3); if (el._is === key && !enter) return; if (enter && !K.calm) { fill(el._goo, 0.08, true); drip(el._drip, false, 0, true); } el._is = key; fill(el._goo, l.part); drip(el._drip, l.over, l.part - 1);
     });
   }
 

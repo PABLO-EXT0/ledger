@@ -84,7 +84,7 @@
     },
     fill(days) {
       const n = Math.min(days, 52);
-      if (n === this.count && this.part === L.part) return; const fresh = this.count === 0 || n < this.count; this.count = n; this.part = L.part;
+      if (n === this.count) return; const fresh = this.count === 0 || n < this.count; this.count = n;
       if (fresh || this.list.length > n) { this.list = []; this.heap.replaceChildren(); }
       const rnd = K.random(9 + n), many = n > 40 ? 7.6 : n > 26 ? 9 : n > 16 ? 12 : 15;
       for (let i = this.list.length; i < n; i++) { const e = document.createElement('span'), r = many + rnd() * 2.5, kind = i % 5 === 3 ? 'heart' : i % 7 === 5 ? 'star' : 'box'; e.style.cssText = `width:${r * 2}px;height:${r * 2}px`; this.heap.append(e); J.dress(e, { kind, bevel: r * 0.8, r: 99, skin: () => J.skinOn('gel', COL[(i * 7 + (i >> 2)) % 4]), seed: i }); this.list.push({ e, r, x: 30 + rnd() * 88, y: 100 - i * 14, ox: 0, oy: 0, a: rnd() * 6 }); const c = this.list.slice(-1)[0]; c.ox = c.x; c.oy = c.y; }
@@ -108,7 +108,7 @@
   /* ---- 28 days: whole, bitten, or an empty hollow ---- */
   function month(h) {
     const m = $('.month', root), full = h.filter(d => d.mark === 'full').length; m.setAttribute('aria-label', `${full} of the last ${h.length} days complete`); J.list(m, [...h.slice(0, 7).map((d, i) => ({ k: 'h' + i, t: String(d.day || ' ')[0] })), ...h.map(d => ({ k: d.d, d }))], x => x.k, x => x.t ? make(`<em>${x.t}</em>`) : make('<span class="day"></span>'), (el, x) => {
-      if (x.t || el._m === x.d.mark + x.d.done + L.part) return; el._m = x.d.mark + x.d.done + L.part; const { mark, done, due } = x.d, full = mark === 'full', part = mark === 'part' || (mark === 'today' && done); el.classList.toggle('off', !due); el.classList.toggle('today', mark === 'today');
+      if (x.t || el._m === x.d.mark + x.d.done) return; el._m = x.d.mark + x.d.done; const { mark, done, due } = x.d, full = mark === 'full', part = mark === 'part' || (mark === 'today' && done); el.classList.toggle('off', !due); el.classList.toggle('today', mark === 'today');
       if (el._gel) { el._gel.remove(); el._gel = el._drawn = null; } J.dress(el, full ? { kind: 'box', r: 99, bevel: 11, seed: x.d.d % 7, skin: () => J.skinOn('gel', 'routine') } : part ? { kind: 'moon', bevel: 7, skin: () => J.skinOn('gel', 'routine') } : { kind: 'box', r: 99, mode: 'hollow', bevel: 7, skin: hollow });
     });
   }
@@ -119,7 +119,7 @@
     J.list($('.low', root), list, x => x.id, x => {
       const el = make(`<div class="row"><span class="tube"></span><button class="name plain" data-do="page:product/${x.id}"><b><span></span></b><small></small></button><button data-do="bought:${x.id}">Bought</button></div>`), tube = $('.tube', el);
       J.dress(tube, { mode: 'hollow', r: 99, bevel: 9, skin: hollow }); J.gummy($('[data-do^="bought"]', el), 'strong', { r: 26, bevel: 19, seed: x.id % 9 }); el._goo = new J.Goo(tube, { w: 84, h: 34, R: 12, pad: 12, k: 150, d: 9, skin: () => J.skinOn('gel', 'routine') }); return el;
-    }, (el, x) => { J.text($('b span', el), x.name); $('small', el).textContent = x.left == null ? 'Not opened yet' : x.left ? `${J.days(x.left)} left` : 'Used up'; $('[data-do^="bought"]', el).setAttribute('aria-label', `${x.name} bought`); const mark = `${x.left}${x.part}${L.part}`; if (el._l === mark) return; el._l = mark; const len = 60 * clamp(x.part || 0, 0.02, 1); el._goo.aim((i, f) => [16 + len * f, 17, Math.max(J.strand(len, 28, 12), 1 / 28), 0]); });
+    }, (el, x) => { J.text($('b span', el), x.name); $('small', el).textContent = x.left == null ? 'Not opened yet' : x.left ? `${J.days(x.left)} left` : 'Used up'; $('[data-do^="bought"]', el).setAttribute('aria-label', `${x.name} bought`); const mark = `${x.left}${x.part}`; if (el._l === mark) return; el._l = mark; const len = 60 * clamp(x.part || 0, 0.02, 1); el._goo.aim((i, f) => [16 + len * f, 17, Math.max(J.strand(len, 28, 12), 1 / 28), 0]); });
   }
   acts.bought = J.once(id => { J.sound?.pour?.(0.4); L.buy(+id); });
 })();
