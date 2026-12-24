@@ -50,7 +50,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 
 /**
- * Pictures of the native pages, to look at. Only runs when LOOK names a folder for them; LOOK_ONLY picks pages by name and
+ * Pictures of the native pages, to look at. Only runs when LOOK names a folder for them; LOOK_ONLY picks pages by name, LOOK_PARTS parts of the day, and
  * LOOK_SIZE is a size such as w390dp-h844dp.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -123,8 +123,8 @@ class LookTest {
         fun shoot(name: String, area: Area, tall: Boolean = true, held: Long = 0, content: @Composable (NavController) -> Unit) {
             if (only != null && only.none { name.startsWith(it) }) return
             RuntimeEnvironment.setQualifiers("+" + (if (tall) size else System.getenv("LOOK_SIZE") ?: "w390dp-h844dp") + "-xhdpi")
-            for (part in listOf(Part.MORNING, Part.NIGHT)) {
-                val at = if (part == Part.MORNING) LocalTime.of(8, 0) else LocalTime.of(23, 0)
+            for (part in System.getenv("LOOK_PARTS")?.split(',')?.map { Part.valueOf(it) } ?: listOf(Part.MORNING, Part.NIGHT)) {
+                val at = LocalTime.of(when (part) { Part.MORNING -> 8; Part.DAY -> 13; Part.EVENING -> 18; Part.NIGHT -> 23 }, 0)
                 Part.refresh(at)
                 val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
                 val a = c.get()
