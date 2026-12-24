@@ -13,7 +13,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (findProperty("ledgerVersionCode") as String?)?.toInt() ?: 1
-        versionName = "3.3"
+        versionName = "3.4"
     }
     signingConfigs {
         // CI passes the release key through env vars; locally this block is skipped and release falls back to debug.

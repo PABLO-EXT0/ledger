@@ -10,12 +10,14 @@
     up(r) {
       root = r; r.innerHTML = `${J.head(`<button data-do="hide" class="round" aria-label="Hide amounts">${icon('eye')}</button>`)}<div class="roll">
         <div class="two up" style="--i:1"><button data-do="spend">${icon('plus')}<span>Expense</span></button><button data-do="income">${icon('plus')}<span>Money in</span></button></div>
+        <div class="two up" style="--i:1"><button data-do="page:transfer" class="transfer"><span>Transfer</span></button></div>
+        <p class="quiet one-account" hidden>Transfer needs a second account. Add one under Accounts.</p>
         <div class="monthly up" style="--i:2"><h2 class="perday"></h2><div class="bar1"><span class="lane"></span><i></i></div><p class="of"></p></div>
         <div class="limits up" style="--i:3"></div>
         <button data-do="page:categories" class="setlimit"><span>Set a monthly limit</span></button>
         ${J.title('Accounts', 'accounts', 'Edit')}<div class="accounts"></div>${J.title('Coming up', 'reminders', 'Reminders')}<div class="due"></div><p class="quiet due-none">No bills on the way</p>${J.title('Log', '', '')}<div class="log"></div><p class="quiet log-none">What you spend shows up here, day by day.</p>${J.rest('money')}</div>`;
       J.gummy($('.setlimit', r), 'mild', { r: 28, bevel: 21, seed: 4 }); J.gummy($('.allopt', r), 'mild', { r: 28, bevel: 21, seed: 8 }); $('.limits', r).insertAdjacentHTML('beforebegin', J.title('Limits', 'categories', 'Edit', 'limits-h'));
-      J.dressHead(r); const [a, b] = r.querySelectorAll('.two button'); J.gummy(a, 'strong', { r: 28, bevel: 22, seed: 1 }); J.gummy(b, 'mild', { r: 28, bevel: 22, seed: 6 });
+      J.dressHead(r); const [a, b] = r.querySelectorAll('.two button'); J.gummy($('.transfer', r), 'mild', { r: 28, bevel: 22, seed: 3 }); J.gummy(a, 'strong', { r: 28, bevel: 22, seed: 1 }); J.gummy(b, 'mild', { r: 28, bevel: 22, seed: 6 });
       J.holdable($('.hold', r), { run: () => A.runs.money, down: acts.home });
       const lane = $('.lane', r); J.dress(lane, { mode: 'hollow', r: 99, bevel: 10, skin: hollow });
     },
@@ -23,6 +25,7 @@
     show(r, d, enter) {
       const t = L.money(), eye = $('[data-do="hide"]', r); t.coming ? J.cap(r, `${m(t.free)} free`, `after ${m(t.coming)} coming up`, 'money') : J.cap(r, `${m(t.today)} spent`, 'today', 'money'); if (eye._h !== t.hidden) { eye._h = t.hidden; const s = $('svg', eye); if (s) s.remove(); eye.insertAdjacentHTML('beforeend', icon(t.hidden ? 'shut' : 'eye')); eye.setAttribute('aria-label', t.hidden ? 'Show amounts' : 'Hide amounts'); eye.setAttribute('aria-pressed', t.hidden); }
       $('.perday', r).textContent = !t.limit ? `${m(t.spent)} spent in ${t.month}` : t.all.over ? `${m(t.spent - t.limit)} over the limit` : `${m(t.perDay)} a day left`; $('.of', r).textContent = t.limit ? `${m(t.spent)} of ${m(t.limit)} spent, ${J.days(t.daysLeft)} to go in ${t.month}` : ''; J.fitText($('.perday', r), 0.7); J.fitText($('.of', r), 0.8); $('.of', r).hidden = $('.bar1', r).hidden = !t.limit; $('.setlimit', r).hidden = !!t.limit; $('.limits-h', r).hidden = !t.limits.length; $('.due-none', r).hidden = !!(t.due.length || t.bills.length || L.routine().buyCost); $('.log-none', r).hidden = !!t.log.length;
+      const one = t.payable.length < 2; $('.transfer', r).dataset.do = one ? 'page:accounts' : 'page:transfer'; $('.one-account', r).hidden = !one;
       if (t.limit) month(t, enter); limits(t, enter); accounts(t); due(t); log(t);
     },
     place() { const [x, y, w, h, o] = J.headBox(root); return { money: [x, y - 2, w, h - 12, o] }; }

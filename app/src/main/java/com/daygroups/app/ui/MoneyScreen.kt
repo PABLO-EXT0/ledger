@@ -263,6 +263,14 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
                             Text("Expense", maxLines = 1)
                         }
                     }
+                    val oneAccount = d.accounts.ifEmpty { Budget.DEFAULT_ACCOUNTS }.count { !it.archived } < 2
+                    WideButton(
+                        { nav.navigate(if (oneAccount) "accounts" else "transfer") }, Modifier.fillMaxWidth().padding(top = 8.dp)
+                    ) { Text("Transfer", maxLines = 1) }
+                    if (oneAccount) Text(
+                        "Transfer needs a second account. Add one under Accounts.",
+                        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             }
             items(dueForList, key = { "due${it.first.id}" }) { (r, months) ->

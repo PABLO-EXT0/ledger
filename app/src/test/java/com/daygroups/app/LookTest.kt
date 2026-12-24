@@ -176,6 +176,7 @@ class LookTest {
         shoot("entry", Area.MONEY, tall = false) { EntryScreen(viewModel(), it, entry.id) }
         shoot("newentry", Area.MONEY, tall = false) { EntryScreen(viewModel(), it, 0) }
         shoot("income", Area.MONEY, tall = false) { EntryScreen(viewModel(), it, 0, income = true) }
+        shoot("transfer", Area.MONEY, tall = false) { EntryScreen(viewModel(), it, 0, transfer = true) }
         shoot("accounts", Area.MONEY) { AccountsScreen(viewModel(), it) }
         shoot("categories", Area.MONEY) { CategoriesScreen(viewModel(), it) }
         shoot("reminders", Area.MONEY) { RemindersScreen(viewModel(), it) }
