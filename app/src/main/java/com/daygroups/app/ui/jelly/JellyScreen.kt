@@ -1,6 +1,16 @@
 package com.daygroups.app.ui.jelly
 
 import android.widget.FrameLayout
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
@@ -17,15 +28,20 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.daygroups.app.R
 import com.daygroups.app.Repo
 import com.daygroups.app.ui.theme.Area
 import kotlinx.coroutines.delay
@@ -84,5 +100,18 @@ fun JellyScreen(host: JellyHost, front: Boolean, modifier: Modifier = Modifier) 
                 }
             )
         }
+        // The page needs a moment to come up; until then the drop of the app's icon stands in for it.
+        AnimatedVisibility(!host.ready, Modifier.align(Alignment.Center), enter = EnterTransition.None, exit = fadeOut(tween(180))) { Drop() }
     }
+}
+
+@Composable
+private fun Drop() {
+    val swell by rememberInfiniteTransition(label = "drop").animateFloat(
+        0.94f, 1.04f, infiniteRepeatable(tween(620, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "swell"
+    )
+    Image(
+        painterResource(R.drawable.ic_launcher_gel), contentDescription = null,
+        modifier = Modifier.size(200.dp).graphicsLayer { scaleX = swell; scaleY = 2f - swell }
+    )
 }

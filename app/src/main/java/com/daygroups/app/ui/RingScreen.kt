@@ -283,7 +283,7 @@ private fun RingTime(spoken: String, time: String, area: Area, squeeze: Squeeze,
 @Composable
 internal fun BarIcons(dark: Boolean) {
     val view = LocalView.current
-    val window = LocalWindow.current ?: (view.context as? Activity)?.window ?: return
+    val window = (view.context as? Activity)?.window ?: return
     SideEffect {
         WindowCompat.getInsetsController(window, view).run {
             isAppearanceLightStatusBars = dark

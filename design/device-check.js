@@ -11,7 +11,7 @@ const step = async (name, fn) => { try { const r = await fn(); say(`ok   ${name}
   say(start().replace(/\n/g, ' | ')); await wait(12000); snap('first');
   say('webview: ' + (sh('shell dumpsys webviewupdate').match(/Current WebView package.*/) || [''])[0]);
   const [d] = await _android.devices(); let page = null;
-  const attach = async () => { const w = await d.webView({ pkg: PKG }, { timeout: 25000 }); page = await w.page(); page.on('pageerror', e => say('PAGE ERROR ' + e.message)); page.on('console', m => m.type() === 'error' && say('CONSOLE ' + m.text())); };
+  const attach = async () => { const w = await d.webView({ pkg: PKG }, { timeout: 25000 }); page = await w.page(); page.on('pageerror', e => say('PAGE ERROR ' + e.message)); page.on('console', m => m.type() === 'error' && say('CONSOLE ' + m.text() + ' ' + (m.location().url || ''))); };
   await step('attach', attach);
   const act = (name, ...a) => page.evaluate(([n, a]) => { const r = JSON.parse(LedgerApp.act(n, JSON.stringify(a))); return { ok: r.ok, label: r.label, error: r.error }; }, [name, a]);
   const state = f => page.evaluate(f => new Function('s', 'return ' + f)(JSON.parse(LedgerApp.state())), f);
