@@ -74,20 +74,21 @@ import com.daygroups.app.alarm.RingState
 import com.daygroups.app.alarm.TimerNotifications
 import com.daygroups.app.data.AlarmEntity
 import com.daygroups.app.data.DayAlarmEntity
-import com.daygroups.app.domain.DayAlarms
-import java.time.ZoneId
 import com.daygroups.app.data.GroupEntity
 import com.daygroups.app.domain.Budget
+import com.daygroups.app.domain.DayAlarms
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.domain.Upcoming
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.ui.theme.Ink
+import com.daygroups.app.ui.theme.LocalPalette
 import com.daygroups.app.util.Fmt
 import com.daygroups.app.util.Updater
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -475,8 +476,8 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     val budget: BudgetViewModel = viewModel()
     val scope = rememberCoroutineScope()
     val undo = remember { Undo(scope) }
-    // Outlives the start screen, so that the dots pick up where they were on the way back.
-    val wall = rememberDotWall()
+    // Keeps the colours of every page up with the clock.
+    rememberMinute()
     var open by rememberSaveable { mutableStateOf<Area?>(null) }
     var openNewTimer by remember { mutableStateOf(false) }
     val onStack = nav.currentBackStackEntryAsState().value?.destination?.route.let { it == null || it == "home" }
@@ -493,12 +494,13 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                     popExitTransition = { slideOutVertically(tween(260)) { it } }
                 ) {
                     composable("home") {
-                        StackScreen(open, { open = it }, nav, vm, routine, budget, wall, openNewTimer) { openNewTimer = false }
+                        StackScreen(open, { open = it }, nav, vm, routine, budget, openNewTimer) { openNewTimer = false }
                     }
                     /** A page over the start, in the colour of the area it belongs to; with no area, of the one it was opened from. */
                     fun page(route: String, area: Area?, vararg ids: String, content: @Composable (Bundle) -> Unit) =
                         composable(route, ids.map { navArgument(it) { type = NavType.LongType } }) {
                             CardTheme((area ?: open ?: Area.ALARMS).colors) {
+                                BarIcons(!LocalPalette.current.dark)
                                 Box(Modifier.fillMaxSize().background(DgColors.Background)) { content(it.arguments ?: Bundle.EMPTY) }
                             }
                         }
@@ -553,9 +555,8 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
 @Composable
 private fun UndoBar(data: SnackbarData) {
     Row(
-        Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.inverseSurface)
-            .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 48.dp),
+        Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth().gel(Gum.STRONG, bevel = 18.dp)
+            .padding(start = 22.dp, end = 10.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(

@@ -95,7 +95,7 @@ data class Palette(
 }
 
 /** [this], moved toward [ink] until it reads on all of [grounds]. */
-private fun Color.readableOn(vararg grounds: Color, ink: Color, least: Float = 4.6f): Color {
+private fun Color.readableOn(grounds: List<Color>, ink: Color, least: Float = 4.6f): Color {
     var t = 0f
     while (t < 1f && grounds.any { contrast(lerp(this, ink, t), it) < least }) t += 0.04f
     return lerp(this, ink, t.coerceAtMost(1f))
@@ -135,14 +135,15 @@ private fun palette(part: Part, black: Long, vararg row: Long): Palette {
     val raised = if (part.dark) mix(ground, body, if (night) 0.1f else 0.05f) else mix(ground, white, 0.3f)
     // What the floor of a hollow looks like, and lines.
     val tint = if (night) mix(ground, body, 0.16f) else mix(ground, hollow.shade, if (part.dark) 0.24f else 0.13f)
-    fun ink(c: Long) = Color(c).readableOn(ground, raised, mild.body, tint, ink = ink)
+    val grounds = listOf(ground, raised, mild.body, tint)
+    fun ink(c: Long) = Color(c).readableOn(grounds, ink)
     return Palette(
         card = ground, text = ink, tint = tint, soft = mild.body,
-        accent = (if (part.dark) mix(body, glow, 0.5f) else deep).readableOn(ground, raised, mild.body, tint, ink = ink),
+        accent = (if (part.dark) mix(body, glow, 0.5f) else deep).readableOn(grounds, ink),
         onAccent = if (part.dark) dark else white,
         warn = if (part.dark) ink(0xFFFFC46B) else ink(0xFF8A4B00), error = if (part.dark) ink(0xFFFF9C8A) else ink(0xFFB00020),
         good = if (part.dark) ink(0xFF7BE3AE) else ink(0xFF00693A),
-        secondary = soft.readableOn(ground, raised, mild.body, tint, ink = ink), muted = soft.readableOn(ground, raised, mild.body, tint, ink = ink),
+        secondary = soft.readableOn(grounds, ink), muted = soft.readableOn(grounds, ink),
         raised = raised, gel = gel, strong = strong, mild = mild, hollow = hollow, dark = part.dark
     )
 }

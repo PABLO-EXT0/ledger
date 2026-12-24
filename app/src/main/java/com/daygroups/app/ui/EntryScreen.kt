@@ -2,14 +2,10 @@
 
 package com.daygroups.app.ui
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,10 +43,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -395,9 +396,10 @@ private fun Amount(expr: String, type: Int, negative: Boolean, accountName: Stri
 /** A tappable box with a small label over its value, the look of a filled text field. */
 @Composable
 private fun Field(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Column(
-        modifier.clip(MaterialTheme.shapes.extraSmall).background(DgColors.Tint).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+        modifier.squish(source, 20.dp).gel(Gum.HOLLOW, corner = 20.dp, bevel = 9.dp).clickable(source, null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Text(label, style = MaterialTheme.typography.labelSmall)
         Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -410,14 +412,15 @@ internal fun NumberPad(corner: String, onCorner: () -> Unit, onDigit: (String) -
     val haptic = LocalHapticFeedback.current
     // Shorter keys on a short screen, so that what is typed stays in view.
     val key = if (LocalConfiguration.current.screenHeightDp < 720) 46.dp else 54.dp
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(corner, "0", "⌫")).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { k ->
                     val spoken = when (k) { "⌫" -> "Erase digit"; "−" -> "Below zero"; "+" -> "Plus"; else -> k }
+                    val source = remember { MutableInteractionSource() }
                     Box(
-                        Modifier.weight(1f).height(key).clip(MaterialTheme.shapes.extraSmall).background(DgColors.Tint)
-                            .clickable(role = Role.Button) {
+                        Modifier.weight(1f).height(key).squish(source).gel(corner = 26.dp, bevel = 17.dp)
+                            .clickable(source, null, role = Role.Button) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 when (k) { "⌫" -> onErase(); corner -> onCorner(); else -> onDigit(k) }
                             }

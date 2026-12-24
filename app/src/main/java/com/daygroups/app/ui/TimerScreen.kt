@@ -194,7 +194,7 @@ fun TimerPage(clock: TimerClock, nav: NavController, openNew: Boolean, onOpenNew
             item(key = "main") {
                 Column {
                     val figure = if (main == null) "Go" else Timers.clock(main.remaining(clock.now))
-                    DotHero(Area.TIMER, figure, if (main == null) Strip.Level(0f, false) else levelOf(main, clock.now), figure)
+                    Hero(Area.TIMER, figure, if (main == null) Strip.Level(0f, false) else levelOf(main, clock.now), figure)
                     Say(if (main == null) "Tap the minutes\nand it starts" else "${nameOf(main)}\n${state(main)}")
                     if (main != null) MainButtons(
                         main,
