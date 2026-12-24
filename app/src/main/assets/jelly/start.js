@@ -37,5 +37,5 @@
     for (const a of J.AREAS) A.runs[a].knock(4); if (wish) { const w = wish; wish = ''; window.LedgerGo(w); }
   }
   A.size(); A.start(); L.start(begin);
-  if (document.fonts) document.fonts.load('700 18px "Google Sans Flex"').catch(() => {}).then(() => { if (A.scene) { J.redressAll(); A.refresh(); A.place(true); } });
+  if (document.fonts) document.fonts.load('700 18px "Google Sans Flex"').catch(() => {}).then(() => { A.faces = 1; A.size(); if (A.scene) { J.redressAll(); A.refresh(); A.place(true); } });
 })();

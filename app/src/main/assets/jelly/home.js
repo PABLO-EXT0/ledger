@@ -43,7 +43,7 @@
 
   /* ---- words ---- */
   /** Makes a line fit: first narrower letters, then smaller ones, but never under `least` of its size. What is still too long wraps (lines) or ends in dots. */
-  const fit = (el, max, least = 0.8, lines = 1) => {
+  const fit = (el, least = 0.8, lines = 1) => { const max = el.clientWidth;
     el.style.fontStretch = el.style.fontSize = ''; el.classList.remove('long'); if (el.scrollWidth <= max + 0.5) return; let s = 100; while (el.scrollWidth > max + 0.5 && s > 78) { s -= 4; el.style.fontStretch = s + '%'; }
     const full = parseFloat(getComputedStyle(el).fontSize); let z = full; while (el.scrollWidth > max + 0.5 && z > full * least) { z -= 1; el.style.fontSize = z + 'px'; }
     if (lines > 1 && el.scrollWidth > max + 0.5) { el.style.fontStretch = '88%'; el.style.fontSize = full * 0.74 + 'px'; el.classList.add('long'); }
@@ -51,17 +51,17 @@
   J.fitText = fit;
   let root, shown = '';
   function words(fresh) {
-    const s = SAY[A.front](), w = $('.words', root), acts = $('.acts', root), key = [A.front, s.title, s.line, s.act?.join(), L.part, A.w, L.fontScale].join('|'); if (key === shown && !fresh) return;
+    const s = SAY[A.front](), w = $('.words', root), acts = $('.acts', root), key = [A.front, s.title, s.line, s.act?.join(), L.part, A.cut].join('|'); if (key === shown && !fresh) return;
     const old = shown.split('|'), moved = old[0] !== A.front || old[1] !== s.title; shown = key; let h = $('h1', w), p = $('.line', w);
     if (!h || moved) { w.replaceChildren(h = J.make(`<h1${moved ? ' class="plop"' : ''}></h1>`), p = J.make(`<p class="line${moved ? ' plop' : ''}" style="--i:1"></p>`)); }
-    J.text(h, s.title); J.text(p, s.line); fit(h, w.clientWidth - 40, 0.78, 2); fit(p, w.clientWidth - 40);
+    J.text(h, s.title); J.text(p, s.line); fit(h, 0.78, 2); fit(p);
     const was = acts.dataset.is, now = [A.front, s.act?.[0], s.act?.[1], L.part].join(); if (was === now) return; acts.dataset.is = now;
     acts.innerHTML = (s.act ? `<button data-do="${s.act[0]}">${icon(s.act[3])}<span>${s.act[1]}</span></button>` : '') + `<button data-do="open:${A.front}">${s.more}</button>`;
     [...acts.children].forEach((b, i, l) => J.gummy(b, i === l.length - 1 ? 'mild' : 'strong', { r: 30, bevel: 24, seed: i + 1 }));
   }
   function trayNow() {
     A.tray.forEach((area, i) => {
-      const el = root.querySelectorAll('.slot')[i], s = SAY[area](), key = [area, s.small, s.act?.join(), L.part, A.front, A.w, L.fontScale].join('|'), [num, what] = el.children; num.setAttribute('aria-label', `${J.spoken(area)}, show large`); if (el._key === key) return; el._key = key;
+      const el = root.querySelectorAll('.slot')[i], s = SAY[area](), key = [area, s.small, s.act?.join(), L.part, A.front, A.cut].join('|'), [num, what] = el.children; num.setAttribute('aria-label', `${J.spoken(area)}, show large`); if (el._key === key) return; el._key = key;
       num.dataset.swap = area; what.dataset.do = 'open:' + area; what.setAttribute('aria-label', `${s.small}, open ${NAME[area].toLowerCase()}`); if (!what.firstChild) what.append(document.createElement('span'), J.make(icon('right')));
       const sp = J.text(what.firstChild, s.small); sp.style.fontStretch = ''; let z = 100; while (sp.scrollWidth > sp.clientWidth && z > 76) { z -= 4; sp.style.fontStretch = z + '%'; }
       const a = s.act || ['open:' + area, '', 'Open']; let b = el.children[2]; if (!b || b.dataset.do !== a[0] || b._area !== area) { b?.remove(); b = document.createElement('button'); b._area = area; b.dataset.do = a[0]; el.append(b); J.gummy(b, 'strong', { area, r: 26, bevel: 20, seed: i + 3 }); }

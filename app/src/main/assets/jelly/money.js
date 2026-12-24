@@ -22,7 +22,7 @@
     enter() { open = 0; },
     show(r, d, enter) {
       const t = L.money(), eye = $('[data-do="hide"]', r); t.coming ? J.cap(r, `${m(t.free)} free`, `after ${m(t.coming)} coming up`, 'money') : J.cap(r, `${m(t.today)} spent`, 'today', 'money'); if (eye._h !== t.hidden) { eye._h = t.hidden; const s = $('svg', eye); if (s) s.remove(); eye.insertAdjacentHTML('beforeend', icon(t.hidden ? 'shut' : 'eye')); eye.setAttribute('aria-label', t.hidden ? 'Show amounts' : 'Hide amounts'); eye.setAttribute('aria-pressed', t.hidden); }
-      $('.perday', r).textContent = !t.limit ? `${m(t.spent)} spent in ${t.month}` : t.all.over ? `${m(t.spent - t.limit)} over the limit` : `${m(t.perDay)} a day left`; $('.of', r).textContent = t.limit ? `${m(t.spent)} of ${m(t.limit)} spent, ${J.days(t.daysLeft)} to go in ${t.month}` : ''; J.fitText($('.perday', r), $('.monthly', r).clientWidth - 8); J.fitText($('.of', r), $('.monthly', r).clientWidth - 8, 0.86); $('.of', r).hidden = $('.bar1', r).hidden = !t.limit; $('.setlimit', r).hidden = !!t.limit; $('.limits-h', r).hidden = !t.limits.length; $('.due-none', r).hidden = !!(t.due.length || t.bills.length || L.routine().buyCost); $('.log-none', r).hidden = !!t.log.length;
+      $('.perday', r).textContent = !t.limit ? `${m(t.spent)} spent in ${t.month}` : t.all.over ? `${m(t.spent - t.limit)} over the limit` : `${m(t.perDay)} a day left`; $('.of', r).textContent = t.limit ? `${m(t.spent)} of ${m(t.limit)} spent, ${J.days(t.daysLeft)} to go in ${t.month}` : ''; J.fitText($('.perday', r), 0.7); J.fitText($('.of', r), 0.8); $('.of', r).hidden = $('.bar1', r).hidden = !t.limit; $('.setlimit', r).hidden = !!t.limit; $('.limits-h', r).hidden = !t.limits.length; $('.due-none', r).hidden = !!(t.due.length || t.bills.length || L.routine().buyCost); $('.log-none', r).hidden = !!t.log.length;
       if (t.limit) month(t, enter); limits(t, enter); accounts(t); due(t); log(t);
     },
     place() { const [x, y, w, h, o] = J.headBox(root); return { money: [x, y - 2, w, h - 12, o] }; }
@@ -39,7 +39,7 @@
   const TW = 54, TH = 116, R = 21, DR = 8.5;
   /** Aims the gel of an upright tube at a level: 1 is the rim. */
   function fill(g, part, jump) {
-    const x = TW / 2, foot = TH - 5 - R, near = part >= 0.8, over = part > 1, top = Math.min(foot, 5 + R + (TH - 10 - 2 * R) * (1 - Math.min(part, 1)) - (over ? 9 : near ? 5 : 0)), len = foot - top, small = clamp(part / 0.22, 0.12, 1);
+    const x = TW / 2, foot = TH - 5 - R, near = part >= 0.8, over = part > 1, top = Math.min(foot, 5 + R + (TH - 10 - 2 * R) * (1 - Math.min(part, 1)) - (over ? 9 : near ? 5 : 0)), len = foot - top, small = part > 0 ? clamp(part / 0.22, 0.12, 1) : 0.002;
     g.aim((i, f) => {
       if (over && i > 19) { const j = (i - 20) / 7; return [x - 15 + 30 * j, 3 + 5 * (2 * j - 1) ** 2, 1.25 * J.strand(30, 8, R), 0]; } // the cap that hangs over the rim
       const n = over ? 20 : 28, q = i / (n - 1), y = foot - len * q, w = Math.max(J.strand(len, n, R), small / n), bulge = near && !over && q > 0.82 ? (i % 2 ? 1 : -1) * 6 : 0; return [x + bulge, y, w * (near && !over && q > 0.82 ? 1.25 : 1), 0];
@@ -80,10 +80,10 @@
   acts.entry = id => { open = open === +id ? 0 : +id; log(L.money()); J.redressAll($('.log', root)); if (open) J.sound?.touch(); }; acts['delete-entry'] = id => { open = 0; L.deleteEntry(+id); J.sound?.pop(0.5); };
 
   /* ---- spending: type, tap a category, done ---- */
-  let sroot, choosing = false, amount = '', acc = 0, from = 'home', add = false, leaving = null; const cups = new Map(), KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'del'];
+  let sroot, had_ = '', choosing = false, amount = '', acc = 0, from = 'home', add = false, leaving = null; const cups = new Map(), KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'del'];
   acts.spend = (x, el) => enterSpend(false, el); acts.income = (x, el) => enterSpend(true, el);
   J.spend = () => enterSpend(false, null);
-  function enterSpend(more, el) { choosing = false; from = A.scene === 'money' ? 'money' : 'home'; add = more; amount = ''; acc = 0; A.runs.x.set('0', true); A.go('spend', el ? A.mid(el) : {}); J.sound?.open(); }
+  function enterSpend(more, el) { choosing = false; had_ = ''; from = A.scene === 'money' ? 'money' : 'home'; add = more; amount = ''; acc = 0; A.runs.x.set('0', true); A.go('spend', el ? A.mid(el) : {}); J.sound?.open(); }
   const back = () => { leaving?.(); leaving = null; A.go(from, { x: A.W / 2, y: A.H * 0.3 }); };
   J.scene('spend', {
     area: 'money', notice: 'later', say: 'Add an expense', escape: back,
@@ -93,11 +93,11 @@
       const keys = $('.keys', r); KEYS.forEach((k, i) => { const b = make(`<button data-do="key:${k}" ${k === 'del' ? 'aria-label="Delete the last figure"' : ''}>${k === 'del' ? icon('del') : k}</button>`); keys.append(b); J.gummy(b, 'mild', { r: 24, bevel: 18, seed: i }); });
     },
     show(r, d, enter) {
-      const t = L.money(), names = add ? L.INCOME : [...t.categories.map(c => c.name), '']; account(); $('.cups', r).classList.toggle('wide', names.length > 7); $('.cups', r).classList.toggle('few', names.length < 4); if (enter) { $('.cups', r).scrollLeft = 0; r.setAttribute('aria-label', add ? 'Add money' : 'Add an expense'); }
+      const t = L.money(), names = add ? L.INCOME : [...t.categories.map(c => c.name), ...(t.categories.length === 6 ? [] : [''])]; account(); $('.cups', r).classList.toggle('wide', names.length > 6); $('.cups', r).classList.toggle('few', names.length < 4); if (enter) { $('.cups', r).scrollLeft = 0; r.setAttribute('aria-label', add ? 'Add money' : 'Add an expense'); }
       J.list($('.cups', r), names, n => (add ? '+' : '') + n, n => {
         const b = make('<button class="cup soft plain"><span class="pan"><span class="fill"></span></span><b></b><small></small></button>'); b.dataset.do = `${add ? 'tag' : 'cat'}:${n}`; J.text($('b', b), n || 'No category'); J.dress(b, { mode: 'hollow', r: 24, bevel: 11, skin: hollow }); const f = $('.fill', b);
         J.dress(f, { r: 20, bevel: 15, seed: n.length, skin: () => { const l = A.look; return l._pour ||= { ...l.mild.gel, deep: J.blendHex(l.ground, l.hue, l.dark ? 0.5 : 0.5), body: J.blendHex(l.ground, l.hue, l.dark ? 0.62 : 0.34), glow: J.hex(K.mix(l.ground, l.dark ? l.hue : '#FFFFFF', l.dark ? 0.62 : 0.6)), lite: J.blendHex(l.ground, l.dark ? l.hue : '#FFFFFF', l.dark ? 0.8 : 0.7), wet: 0.1 }; } }); cups.set(n, { f, b, y: new Spring(0, 150, 7), t: new Spring(0, 90, 5) }); return b;
-      }, (b, n) => { const c = t.categories.find(x => x.name === n), p = add ? 0.12 : c?.limit ? clamp(c.part, 0.06, 1.02) : c?.spent ? 0.3 : 0.1, k = cups.get(n); k.y.to = p; if (enter) { k.y.x = 0; k.y.v = 0; } $('small', b).textContent = add ? '' : c?.limit ? c.over ? `${m(-c.left)} over` : `${m(c.left)} left` : ''; });
+      }, (b, n) => { const c = t.categories.find(x => x.name === n), p = add ? 0.12 : c?.limit ? clamp(c.part, 0.06, 1.02) : c?.spent ? 0.3 : 0.1, k = cups.get(n), size = [A.cut, names.length > 6].join(); if (b._fit !== size) { b._fit = size; J.fitText($('b', b), 0.82); } k.y.to = p; if (enter) { k.y.x = 0; k.y.v = 0; } $('small', b).textContent = add ? '' : c?.limit ? c.over ? `${m(-c.left)} over` : `${m(c.left)} left` : ''; });
       chips(t); type(true);
     },
     leave() { leaving?.(); leaving = null; },
@@ -106,13 +106,14 @@
   });
   /** The row over the categories: what is spent often, or, after a tap on the account, all accounts. */
   function chips(t) {
-    const list = choosing ? t.accounts.map((a, i) => ({ k: 'a' + a.id, a, i })) : [...(add ? [] : t.quick.map(q => ({ k: `${q.amount}|${q.note}|${q.category}`, q }))), { k: 'more' }];
-    J.list($('.quick', sroot), list, x => x.k, x => { const b = x.a ? make(`<button data-do="from:${x.i}"><span></span></button>`) : x.q ? make('<button data-do="quick"><span></span><b></b></button>') : make(`<button data-do="page:${add ? 'income' : 'entry/0'}"><span>More options</span></button>`); b._q = x.q; if (!x.a) J.gummy(b, 'mild', { r: 24, bevel: 17 }); return b; },
+    const bare = !add && !choosing && !!amount && t.categories.length === 6; $('.quick', sroot).classList.toggle('bare', bare); // six fill their place: without a category is offered here, once there is an amount
+    const list = bare ? [{ k: 'none' }] : choosing ? t.accounts.map((a, i) => ({ k: 'a' + a.id, a, i })) : [...(add ? [] : t.quick.map(q => ({ k: `${q.amount}|${q.note}|${q.category}`, q }))), { k: 'more' }];
+    J.list($('.quick', sroot), list, x => x.k, x => { const b = x.a ? make(`<button data-do="from:${x.i}"><span></span></button>`) : x.k === 'none' ? make('<button data-do="cat:"><span>No category</span></button>') : x.q ? make('<button data-do="quick"><span></span><b></b></button>') : make(`<button data-do="page:${add ? 'income' : 'entry/0'}"><span>More options</span></button>`); b._q = x.q; if (!x.a) J.gummy(b, 'mild', { r: 24, bevel: 17 }); return b; },
       (b, x) => { if (x.q) { J.text($('span', b), x.q.note || x.q.category || 'Expense'); $('b', b).textContent = m(x.q.amount); } else if (x.a) { J.text($('span', b), x.a.name); const on = x.i === acc; if (b._on !== on) { b._on = on; b.className = ''; J.gummy(b, on ? 'strong' : 'mild', { r: 24, bevel: 17 }); b.setAttribute('aria-pressed', on); } } });
   }
   function account() { const l = L.money().accounts; if (acc >= l.length) acc = 0; const el = $('.acc', sroot); J.text($('span', el), l[acc] ? l[acc].name : ''); el.classList.toggle('nil', l.length < 2); el.disabled = l.length < 2; el.setAttribute('aria-label', `${add ? 'Into' : 'From'} ${l[acc] ? l[acc].name : ''}, change the account`); J.redress(el); }
   J.blendHex = (a, b, t) => J.hex(K.mix(a, b, t));
-  const value = () => +amount || 0, type = quiet => { const r = A.runs.x, now = amount ? L.fmt.num(value()) : '0'; if (r.pours && !amount) return; r.set(now); $('.quick', sroot).classList.toggle('used', !!amount && !choosing); $('.hold', sroot).setAttribute('aria-label', `Amount ${now}`); if (!quiet) A.place(); };
+  const value = () => +amount || 0, type = quiet => { const r = A.runs.x, now = amount ? L.fmt.num(value()) : '0'; if (r.pours && !amount) return; r.set(now); if (!quiet && !amount !== !had_) chips(L.money()); had_ = amount; $('.quick', sroot).classList.toggle('used', !!amount && !choosing); $('.hold', sroot).setAttribute('aria-label', `Amount ${now}`); if (!quiet) A.place(); };
   acts.key = k => {
     if (leaving) { leaving(); leaving = null; amount = ''; } const r = A.runs.x, had = amount;
     if (k === 'del') amount = amount.slice(0, -1); else if ((amount + k).length <= 7) amount = (amount + k).replace(/^0+/, ''); if (had === amount) { r.knock(1.4); return; } type();
@@ -126,7 +127,7 @@
     const v = value(); if (!v) { A.runs.x.knock(5); K.buzz([10, 40, 10]); J.sound?.no?.(); return; } if (leaving) return;
     // the data changes now; the pour is only how it looks
     const from_ = L.money().accounts[acc], account = from_ ? from_.id : 0; if (!(add ? L.addMoney({ amount: v, tag: name, account }) : L.spend({ amount: v, category: name, account, note }))) { A.runs.x.knock(4); K.buzz([10, 40, 10]); J.sound?.no?.(); return; }
-    const run = A.runs.x, c = cups.get(name); el = el || $('.cups', sroot); const mid = A.mid(el); if (run.pours) run.set('0', true); run.pour(mid.x, mid.y - el.offsetHeight * 0.32); amount = ''; leaving = J.later(() => { leaving = null; if (A.scene === 'spend') back(); }, K.calm ? 60 : 610);
+    const run = A.runs.x, c = cups.get(name) || null; el = el || $('.cups', sroot); const mid = A.mid(el); if (run.pours) run.set('0', true); run.pour(mid.x, mid.y - el.offsetHeight * 0.32); amount = ''; leaving = J.later(() => { leaving = null; if (A.scene === 'spend') back(); }, K.calm ? 60 : 610);
     if (c) { c.y.kick(K.calm ? 0 : -1.4); J.later(() => { c.y.kick(4.2); c.t.kick((Math.random() - 0.5) * 26); J.squash(el, 13, 3); }, 230); } A.runs.money.knock(7); J.sound?.pour?.(0.6); K.buzz([8, 60, 14]);
   }
 })();

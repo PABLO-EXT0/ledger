@@ -133,7 +133,7 @@
   let framed = '';
   /** Room taken by the system bars, and the size of type the phone asks for. */
   A.frame = () => { const i = L.insets, f = L.fontScale, key = [i.t, i.r, i.b, i.l, f].join(); if (key === framed) return; framed = key; for (const k of 'trbl') document.documentElement.style.setProperty('--' + k, Math.max(0, +i[k] || 0) + 'px'); document.documentElement.style.setProperty('--fs', f); app.classList.toggle('large', f > 1.12); A.size(); if (A.scene) { J.redressAll(); A.scenes[A.scene].show?.(A.scenes[A.scene].root, A.data, false); A.place(true); } };
-  A.size = () => { A.W = app.clientWidth; A.H = app.clientHeight; A.w = host.clientWidth || A.W; canvas.style.width = A.W + 'px'; canvas.style.height = A.H + 'px'; };
+  A.size = () => { A.W = app.clientWidth; A.H = app.clientHeight; A.w = host.clientWidth || A.W; A.cut = `${A.w} ${L.fontScale} ${A.faces || 0}`; canvas.style.width = A.W + 'px'; canvas.style.height = A.H + 'px'; };
   /* a phone that cannot keep up gets fewer pixels, not fewer pictures: from 2x density down to 1.25x in small steps */
   let slow = 0, fine = 0, dense = 1; const watch = (dt, real) => { if (!real) return; if (dt > 0.0225) { slow += dt; fine = 0; } else { fine += dt; slow = Math.max(0, slow - dt * 1.5); } if (slow > 0.5 && dense > 0.63) { dense -= 0.125; slow = 0; } else if (fine > 8 && dense < 1) { dense += 0.125; fine = 0; } };
   A.draw = () => { if (!painter) return; painter.begin(A.W, A.H, Math.max(1, J.DPR() * dense)); J.paint(painter, A.order.map(k => A.runs[k])); A.after?.(painter); };
