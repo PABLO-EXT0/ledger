@@ -1,11 +1,15 @@
 package com.daygroups.app.ui
 
+import android.Manifest
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.EnterTransition
@@ -37,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,18 +51,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -76,20 +83,24 @@ import com.daygroups.app.alarm.RingState
 import com.daygroups.app.alarm.TimerNotifications
 import com.daygroups.app.data.AlarmEntity
 import com.daygroups.app.data.DayAlarmEntity
-import com.daygroups.app.domain.DayAlarms
-import java.time.ZoneId
 import com.daygroups.app.data.GroupEntity
 import com.daygroups.app.domain.Budget
+import com.daygroups.app.domain.DayAlarms
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.domain.Upcoming
+import com.daygroups.app.ui.jelly.JellyCore
+import com.daygroups.app.ui.jelly.JellyHost
+import com.daygroups.app.ui.jelly.JellyScreen
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
-import com.daygroups.app.ui.theme.Ink
+import com.daygroups.app.ui.theme.LocalPalette
 import com.daygroups.app.util.Fmt
+import com.daygroups.app.util.Perms
 import com.daygroups.app.util.Updater
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -243,6 +254,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _byDay = MutableStateFlow(Repo.groupByDay)
     val groupByDay = _byDay.asStateFlow()
+
+    init {
+        // The web screens, the widget and a restored backup change these too.
+        viewModelScope.launch {
+            Repo.settingChanges.collect {
+                _exclusiveDays.value = Repo.exclusiveDays
+                _todayOverride.value = Repo.todayOverride()
+                _byDay.value = Repo.groupByDay
+            }
+        }
+    }
+
     fun setGroupByDay(v: Boolean) { Repo.groupByDay = v; _byDay.value = v }
 
     fun setExclusiveDays(mask: Int) {
@@ -461,6 +484,9 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
+        // Under the first frame, instead of a flash of the window's own colour.
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Area.ALARMS.colors.card.toArgb()))
+        lifecycleScope.launch(Dispatchers.Default) { JellyCore.warm() }
         if (savedInstanceState == null) request = requested(intent)
         setContent { AppRoot(request) { request = null } }
     }
@@ -477,15 +503,29 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     val budget: BudgetViewModel = viewModel()
     val scope = rememberCoroutineScope()
     val undo = remember { Undo(scope) }
-    // Outlives the start screen, so that the dots pick up where they were on the way back.
-    val wall = rememberDotWall()
+    // Keeps the colours of every page up with the clock.
+    rememberMinute()
+    // The start screens on the web view; where that does not work, the app's own StackScreen takes their place.
+    val jelly: JellyHost = viewModel()
+    val activity = LocalContext.current as? Activity
+    val askNotifications = rememberNotifRequester()
     var open by rememberSaveable { mutableStateOf<Area?>(null) }
     var openNewTimer by remember { mutableStateOf(false) }
+    val ringing by RingState.current.collectAsStateWithLifecycle()
     val onStack = nav.currentBackStackEntryAsState().value?.destination?.route.let { it == null || it == "home" }
 
+    val from = if (jelly.usable) jelly.area else open ?: Area.ALARMS
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+
+    SideEffect {
+        jelly.onAskNotifications = askNotifications
+        jelly.onOpen = { route -> if (nav.currentDestination?.route == "home") openRoute(nav, route, activity, askNotifications) }
+    }
+
     CompositionLocalProvider(LocalUndo provides undo) {
-        CardTheme((open ?: Area.ALARMS).colors) {
-            Box(Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
+        CardTheme(from.colors) {
+            Box(Modifier.fillMaxSize().background(DgColors.Background)) {
+                if (jelly.usable) JellyScreen(jelly, front = onStack && ringing == null)
                 NavHost(
                     navController = nav, startDestination = "home", modifier = Modifier.fillMaxSize(),
                     enterTransition = { slideInVertically(tween(SLIDE_MS, easing = Slide)) { it } },
@@ -495,15 +535,30 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                     popExitTransition = { slideOutVertically(tween(260)) { it } }
                 ) {
                     composable("home") {
-                        StackScreen(open, { open = it }, nav, vm, routine, budget, wall, openNewTimer) { openNewTimer = false }
+                        // Empty over the web view, which is not part of the navigation so that it stays as it is.
+                        if (jelly.usable) BackHandler { jelly.back { activity?.let { if (!it.moveTaskToBack(true)) it.finish() } } }
+                        else Box(Modifier.fillMaxSize().background(DgColors.Background).windowInsetsPadding(bars)) {
+                            StackScreen(open, { open = it }, nav, vm, routine, budget, openNewTimer) { openNewTimer = false }
+                        }
                     }
                     /** A page over the start, in the colour of the area it belongs to; with no area, of the one it was opened from. */
                     fun page(route: String, area: Area?, vararg ids: String, content: @Composable (Bundle) -> Unit) =
                         composable(route, ids.map { navArgument(it) { type = NavType.LongType } }) {
-                            CardTheme((area ?: open ?: Area.ALARMS).colors) {
-                                Box(Modifier.fillMaxSize().background(DgColors.Background)) { content(it.arguments ?: Bundle.EMPTY) }
+                            CardTheme((area ?: from).colors) {
+                                if (!onStack) BarIcons(!LocalPalette.current.dark)
+                                Box(Modifier.fillMaxSize().background(DgColors.Background).windowInsetsPadding(bars)) {
+                                    content(it.arguments ?: Bundle.EMPTY)
+                                }
                             }
                         }
+                    /** The page of everything there is in an area. */
+                    fun full(area: Area, content: @Composable () -> Unit) = page("full/${area.name.lowercase()}", area) {
+                        CompositionLocalProvider(LocalPageBack provides { nav.popBackStack() }) { content() }
+                    }
+                    full(Area.ALARMS) { AlarmsPage(vm, nav) }
+                    full(Area.ROUTINE) { RoutinePage(routine, nav) }
+                    full(Area.MONEY) { MoneyPage(budget, routine, nav) }
+                    full(Area.TIMER) { TimerPage(rememberTimers(), nav, false) {} }
                     page("product/{id}", Area.ROUTINE, "id") { ProductScreen(routine, nav, it.getLong("id")) }
                     page("shopping", Area.ROUTINE) { ShoppingScreen(routine, nav) }
                     page("history", Area.ROUTINE) { HistoryScreen(routine, nav) }
@@ -522,9 +577,11 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                     page("trash", null) { TrashScreen(vm, nav) }
                     page("help", null) { HelpScreen(nav) }
                 }
+                if (jelly.usable && onStack) BarIcons(!jelly.dark)
                 SnackbarHost(
                     undo.state,
-                    Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = if (onStack && open != null) DOCK_HEIGHT else 8.dp)
+                    Modifier.align(Alignment.BottomCenter).windowInsetsPadding(bars).imePadding()
+                        .padding(bottom = if (onStack && open != null && !jelly.usable) DOCK_HEIGHT else 8.dp)
                 ) { UndoBar(it) }
             }
             UpdatePrompt()
@@ -535,6 +592,17 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     LaunchedEffect(request) {
         if (request != null) {
             nav.popBackStack("home", inclusive = false)
+            if (jelly.usable) {
+                when (request) {
+                    "settings" -> nav.navigate("settings")
+                    "expense" -> jelly.go("spend")
+                    "new_timer" -> jelly.go("newtimer")
+                    "budget" -> jelly.go("money")
+                    else -> jelly.go(request)
+                }
+                onHandled()
+                return@LaunchedEffect
+            }
             when (request) {
                 "alarms" -> open = Area.ALARMS
                 "routine" -> open = Area.ROUTINE
@@ -551,12 +619,26 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     }
 }
 
+/** Goes where a web screen asked to; [JellyHost.route] has checked that there is such a place. */
+private fun openRoute(nav: NavController, route: String, activity: Activity?, askNotifications: () -> Unit) {
+    when (route) {
+        "permission/notifications" -> if (activity != null) {
+            // The system's own question comes first, but it is asked only so often.
+            if (Build.VERSION.SDK_INT >= 33 && activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) askNotifications()
+            else Perms.notificationSettings(activity)
+        }
+        "permission/exact" -> activity?.let(Perms::exactSettings)
+        "permission/fullscreen" -> activity?.let(Perms::fullScreenSettings)
+        "permission/battery" -> activity?.let(Perms::batterySettings)
+        else -> nav.navigate(route) { launchSingleTop = true }
+    }
+}
+
 @Composable
 private fun UndoBar(data: SnackbarData) {
     Row(
-        Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.inverseSurface)
-            .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 48.dp),
+        Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth().gel(Gum.STRONG, bevel = 18.dp)
+            .padding(start = 22.dp, end = 10.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(

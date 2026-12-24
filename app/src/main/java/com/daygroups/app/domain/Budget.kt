@@ -238,6 +238,18 @@ object Budget {
     /** The expense entered most recently, whatever date it carries. */
     fun lastExpense(entries: List<EntryEntity>): EntryEntity? = entries.filter { it.type == TX_PAY }.maxByOrNull { it.id }
 
+    /** Where a new entry starts: the account last paid from, else the cash, else the first one in use. */
+    fun defaultAccount(entries: List<EntryEntity>, accounts: List<AccountEntity>): Int {
+        val active = accounts.filter { !it.archived }
+        val last = lastExpense(entries)?.account
+        return (active.firstOrNull { it.id == last } ?: active.firstOrNull { it.id == ACC_CASH } ?: active.firstOrNull())?.id ?: ACC_CASH
+    }
+
+    /** The accounts worth listing: an archived one only while there is money on it. */
+    fun shown(accounts: List<AccountEntity>, money: Map<Int, Money>): List<AccountEntity> = accounts.filter { a ->
+        !a.archived || money[a.id].let { it != null && (it.balance != 0L || it.invested != 0L) }
+    }
+
     /** [names] with the most recently used first; unused ones keep their order. */
     fun categoryOrder(names: List<String>, entries: List<EntryEntity>): List<String> {
         val lastUse = entries.filter { it.type == TX_PAY }.groupBy { it.category }.mapValues { (_, l) -> l.maxOf { it.id } }

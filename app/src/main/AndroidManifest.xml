@@ -23,7 +23,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.DayGroups">
 
-        <activity android:name=".ui.MainActivity" android:exported="true">
+        <!-- The web view shows only files of the app: nothing to check, nothing to report. -->
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+
+        <!-- Turning the phone resizes the web view in place; making the activity anew would leave it blank for a while. -->
+        <activity
+            android:name=".ui.MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

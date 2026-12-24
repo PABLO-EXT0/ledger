@@ -163,7 +163,7 @@ object AutoBackup {
         nm.notify(
             TAG, 0,
             NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.ic_settings)
+                .setSmallIcon(R.drawable.ic_settings).setColor(ctx.getColor(R.color.alarms))
                 .setContentTitle("Automatic backup is failing")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))

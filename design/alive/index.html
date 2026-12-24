@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ledger, three directions</title>
+<meta name="claude:search" content="Three mockups of a redesigned Ledger app for alarms, a daily routine, a budget and timers, called Critters, Machine and Jelly. Try each one on a phone or see all three side by side on a wide screen, change the time of day, ring an alarm or finish a timer. A plain white or dark page around live phone screens, with made-up data.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+:root { color-scheme: light; --bg: #fff; --fg: #141414; --soft: #5c5c5c; --line: #dcdcdc; --wait: #efefef; --bezel: #191a1c; --edge: #191a1c; --scrim: rgba(0,0,0,.4); --shadow: 0 18px 40px rgba(0,0,0,.2), 0 3px 10px rgba(0,0,0,.12); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --bg: #121212; --fg: #ececec; --soft: #a6a6a6; --line: #363636; --wait: #1e1e1e; --bezel: #000; --edge: #3a3a3a; --scrim: rgba(0,0,0,.6); --shadow: 0 18px 40px rgba(0,0,0,.6); } }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #121212; --fg: #ececec; --soft: #a6a6a6; --line: #363636; --wait: #1e1e1e; --bezel: #000; --edge: #3a3a3a; --scrim: rgba(0,0,0,.6); --shadow: 0 18px 40px rgba(0,0,0,.6); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font: 400 16px/1.4 Figtree, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; min-height: 44px; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+h1 { font-size: 18px; font-weight: 700; white-space: nowrap; }
+h1 + .made, h2 + .made { font-size: 13px; color: var(--soft); white-space: nowrap; }
+.title { display: flex; align-items: baseline; gap: 10px; }
+
+/* the three names */
+.tabs { display: flex; gap: 2px; }
+.tabs button { display: flex; align-items: center; justify-content: center; font-weight: 500; font-size: 16px; }
+.tabs button span { padding: 6px 16px; border-radius: 99px; white-space: nowrap; }
+.tabs button[aria-selected="true"] { font-weight: 700; }
+.tabs button[aria-selected="true"] span { background: var(--fg); color: var(--bg); }
+.tabs button:focus-visible { outline: 0; }
+.tabs button:focus-visible span { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* controls */
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.group { display: flex; border: 1px solid var(--line); border-radius: 99px; padding: 2px; }
+.group button { flex: 1 0 auto; padding: 0 12px; border-radius: 99px; font-size: 14px; font-weight: 500; }
+.group button[aria-pressed="true"] { background: var(--fg); color: var(--bg); font-weight: 600; }
+.act { border: 1px solid var(--line); border-radius: 99px; padding: 0 18px; font-size: 15px; font-weight: 600; min-height: 50px; white-space: nowrap; }
+.act:active { background: var(--wait); }
+.switch { display: flex; align-items: center; gap: 10px; padding: 0 6px; font-size: 15px; font-weight: 600; }
+.switch i { width: 46px; height: 28px; border-radius: 99px; border: 2px solid var(--fg); position: relative; flex: none; }
+.switch i::after { content: ""; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--fg); transition: transform .18s; }
+.switch[aria-checked="true"] i { background: var(--fg); }
+.switch[aria-checked="true"] i::after { background: var(--bg); transform: translateX(18px); }
+.plain { font-size: 15px; font-weight: 600; padding: 0 8px; text-decoration: underline; text-underline-offset: 4px; }
+
+/* the stage */
+header { flex: none; }
+main { flex: 1; min-height: 0; position: relative; }
+.phone { min-width: 0; min-height: 0; }
+.area { position: relative; min-width: 0; min-height: 0; }
+.device { position: absolute; }
+.screen { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--wait); }
+iframe { display: block; border: 0; width: 100%; height: 100%; transform-origin: 0 0; }
+.cover { position: absolute; inset: 0; background: var(--wait); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; font-size: 15px; color: var(--soft); }
+.cover .act { color: var(--fg); background: var(--bg); }
+.name { font-size: 19px; font-weight: 700; padding: 0 8px; margin-left: -8px; border-radius: 8px; }
+.line { color: var(--soft); font-size: 14px; }
+.tries h2, .sheet h3 { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+ul { list-style: none; }
+li { padding: 6px 0; border-top: 1px solid var(--line); }
+
+/* narrower than 700 px: a bar and one mockup, edge to edge */
+body.small header { height: 48px; display: flex; align-items: center; padding-left: 4px; }
+body.small .title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body.small .tabs { flex: 1; min-width: 0; }
+body.small .tabs button { flex: 1 1 auto; height: 48px; }
+body.small .tabs button span { padding: 6px 14px; }
+#try { display: none; width: 48px; height: 48px; flex: none; place-items: center; }
+body.small #try { display: grid; }
+body.small .phone { position: absolute; inset: 0; }
+body.small .phone:not(.on) { visibility: hidden; }
+body.small .head, body.small .tries { display: none; }
+body.small .area, body.small .device { position: absolute; inset: 0; }
+
+/* 700 px and wider */
+body:not(.small) header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 14px 24px 8px; }
+body:not(.small) main { overflow: auto; }
+body:not(.small) .device { background: var(--bezel); box-shadow: 0 0 0 1px var(--edge), var(--shadow); }
+body.mid .tabs, body.one .tabs { margin-left: auto; }
+body.mid #slot, body.one #slot { flex-basis: 100%; }
+body.one #slot .controls { justify-content: center; }
+body.mid #slot .controls { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; column-gap: 12px; }
+body.mid .when { grid-column: 1 / -1; justify-self: center; }
+body.all #slot { margin-left: auto; }
+body.all .tabs { display: none; }
+
+body.mid .phone, body.one .phone { position: absolute; inset: 0; min-height: 420px; padding: 10px 24px 20px; display: grid; justify-content: center; column-gap: 36px; grid-template-columns: var(--dw, 300px) minmax(0, 300px); grid-template-rows: 1fr auto auto 1fr; grid-template-areas: "area ." "area head" "area tries" "area ."; }
+body.mid .phone:not(.on), body.one .phone:not(.on) { visibility: hidden; }
+body.mid .area, body.one .area { grid-area: area; }
+body.mid .head, body.one .head { grid-area: head; margin-bottom: 20px; }
+body.mid .tries, body.one .tries { grid-area: tries; }
+body.mid .name, body.one .name { font-size: 28px; pointer-events: none; }
+body.mid .line, body.one .line { font-size: 16px; }
+body.mid li, body.one li { padding: 10px 0; font-size: 15px; }
+
+body.all main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto minmax(420px, 1fr) auto; column-gap: 32px; padding: 0 24px 14px; }
+body.all .phone { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
+body.all .head { text-align: center; padding-bottom: 6px; }
+body.all .name { min-width: 120px; margin: 0; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+body.all .tries { width: 100%; max-width: 400px; justify-self: center; padding-top: 10px; }
+body.all .tries h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body.all li { font-size: 13.5px; line-height: 1.35; padding: 3px 0; }
+
+/* the sheet */
+.veil { position: fixed; inset: 0; z-index: 5; visibility: hidden; transition: visibility 0s .26s; }
+.veil.open { visibility: visible; transition: none; }
+.scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; transition: opacity .26s; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(100% - 40px); overflow-y: auto; overscroll-behavior: contain; background: var(--bg); border-radius: 20px 20px 0 0; border-top: 1px solid var(--line); padding: 0 16px 20px; transform: translateY(101%); transition: transform .26s cubic-bezier(.3,.9,.3,1); }
+.veil.open .scrim { opacity: 1; }
+.veil.open .sheet { transform: none; }
+.sheet.dragging { transition: none; }
+.grab { position: sticky; top: 0; z-index: 1; background: var(--bg); display: flex; align-items: center; gap: 10px; padding: 14px 0 6px; touch-action: none; }
+.grab::before { content: ""; position: absolute; top: 7px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); }
+.grab h2 { font-size: 18px; }
+.grab button { margin-left: auto; width: 44px; height: 44px; margin-right: -10px; display: grid; place-items: center; }
+.sheet .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sheet .when { grid-column: 1 / -1; }
+.sheet .group button { flex: 1 1 auto; padding: 0 2px; font-size: clamp(13px, 3.6vw, 14px); }
+.sheet .switch { justify-content: flex-start; }
+.sheet .plain { justify-self: end; }
+.sheet h3 { margin-top: 16px; }
+.sheet li { font-size: 15px; padding: 7px 0; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body class="small">
+<header>
+  <div class="title"><h1>Ledger, three directions</h1><span class="made">Made-up data</span></div>
+  <div class="tabs" role="tablist" aria-label="Direction"></div>
+  <div id="slot"></div>
+  <button type="button" id="try" aria-label="Try things" aria-haspopup="dialog" aria-expanded="false">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>
+  </button>
+</header>
+<main></main>
+
+<div class="veil">
+  <div class="scrim"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="grab"><h2 id="sheetTitle">Try things</h2><span class="made">Made-up data</span>
+      <button type="button" id="close" aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="sheetSlot">
+      <div class="controls">
+        <div class="when group" role="group" aria-label="Time of day"></div>
+        <button type="button" class="act" data-send="ring">Ring the alarm</button>
+        <button type="button" class="act" data-send="timer">Finish a timer</button>
+        <button type="button" class="switch" role="switch" aria-checked="true"><i aria-hidden="true"></i>Sound</button>
+        <button type="button" class="plain" data-send="reset">Start over</button>
+      </div>
+    </div>
+    <h3 id="sheetHead"></h3>
+    <ul id="sheetList"></ul>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  /* What to try in each one. Keep a line near 55 characters so it fits on one row. */
+  const APPS = [
+    { id: 'critters', name: 'Critters', line: 'Each thing you track is a creature.', tries: [
+      'Pull the blue one up by its head to set a timer.',
+      'Tap the thin part of the caterpillar to tick a step.',
+      'Press the frog’s mouth, type a sum, pick a category.',
+      'Pick a creature up, drag it and let it drop.',
+      'Ring the alarm, then hold the orange one down.'] },
+    { id: 'machine', name: 'Machine', line: 'The app is the front panel of a machine.', tries: [
+      'Drag around the black dial to wind a timer.',
+      'Pull the lever by the clock to skip the next alarm.',
+      'Press a routine key and watch the counter roll.',
+      'Press Spend, type a sum and watch the receipt print.',
+      'Ring the alarm, then hold the big red button.'] },
+    { id: 'jelly', name: 'Jelly', line: 'Big soft numbers that you can pull.', tries: [
+      'Poke the big number, or take hold of it and pull.',
+      'Swipe the big number sideways to see another.',
+      'Pull the number up to open that part of the app.',
+      'Add an expense and watch it pour into its category.',
+      'Ring the alarm, then hold to squeeze it flat.'] }
+  ];
+  const WAIT = 12000, BEZEL = 8;
+
+  const $ = s => document.querySelector(s);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const button = (cls, text) => { const b = el('button', cls, text); b.type = 'button'; return b; };
+  const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+  const known = id => APPS.some(a => a.id === id);
+
+  const main = $('main'), tabs = $('.tabs'), veil = $('.veil'), sheet = $('.sheet'), controls = $('.controls'), tryButton = $('#try');
+  let when = 'now', sound = true, mode = '';
+  let tab = known(store.get('ledger-tab')) ? store.get('ledger-tab') : APPS[0].id;
+  let view = 'all', touched = null; // view: 'all' or a name; narrower screens show `tab` when it is 'all'
+
+  /* ---- the phones ---- */
+  for (const a of APPS) {
+    a.root = el('section', 'phone'); a.root.id = 'panel-' + a.id;
+    const head = el('div', 'head'), name = button('name', a.name);
+    name.onclick = () => pick(a.id);
+    a.nameButton = name;
+    head.append(name, el('p', 'line', a.line));
+    a.area = el('div', 'area'); a.device = el('div', 'device'); a.screen = el('div', 'screen'); a.cover = el('div', 'cover');
+    a.screen.append(a.cover); a.device.append(a.screen); a.area.append(a.device);
+    const tries = el('div', 'tries'), ul = el('ul');
+    ul.append(...a.tries.map(t => el('li', '', t)));
+    tries.append(el('h2', '', 'Worth trying'), ul);
+    a.root.append(head, a.area, tries);
+    main.append(a.root);
+  }
+
+  function load(a) {
+    if (a.frame) return;
+    const f = el('iframe'); f.title = a.name + ' mockup'; f.allow = 'autoplay'; f.src = a.id + '.html';
+    a.frame = f; a.ready = false;
+    a.cover.hidden = false; a.cover.replaceChildren(el('span', '', a.name));
+    // Where the browser lets us look inside, note which phone was touched last.
+    f.addEventListener('load', () => { try { f.contentWindow.addEventListener('pointerdown', () => touched = a, true); } catch {} });
+    a.screen.prepend(f);
+    a.timeout = setTimeout(() => {
+      const again = button('act', 'Reload it');
+      again.onclick = () => { a.frame.remove(); a.frame = null; load(a); fit(); };
+      a.cover.replaceChildren(el('span', '', a.name), el('span', '', 'This one did not load.'), again);
+    }, WAIT);
+  }
+  addEventListener('blur', () => setTimeout(() => { const a = APPS.find(x => x.frame && x.frame === document.activeElement); if (a) touched = a; }));
+
+  /* ---- messages ---- */
+  const post = (a, what, v) => { if (a.frame) a.frame.contentWindow?.postMessage({ ledger: { do: what, v } }, '*'); };
+  const shows = a => view === 'all' && mode === 'all' ? true : a.id === current();
+  const current = () => view === 'all' ? tab : view;
+  const front = () => mode === 'all' && view === 'all' ? touched || APPS[0] : APPS.find(a => a.id === current());
+  addEventListener('message', e => {
+    const m = e.data && e.data.ledger; if (!m || m.is !== 'ready') return;
+    const a = APPS.find(x => x.frame && x.frame.contentWindow === e.source); if (!a) return;
+    a.ready = true; clearTimeout(a.timeout); a.cover.hidden = true;
+    post(a, 'time', when); post(a, 'sound', sound); post(a, 'hold', !shows(a));
+  });
+
+  /* ---- what is on screen ---- */
+  function render() {
+    const next = innerWidth < 700 ? 'small' : innerWidth < 1180 ? 'mid' : 'all';
+    if (next !== mode) {
+      mode = next;
+      if (mode !== 'small') sheetOpen(false, true);
+      (mode === 'small' ? $('#sheetSlot') : $('#slot')).append(controls);
+    }
+    document.body.className = mode === 'all' && view !== 'all' ? 'one' : mode;
+    const all = mode === 'all' && view === 'all';
+
+    const items = mode === 'all' ? [{ id: 'all', name: 'All three' }, ...APPS] : APPS;
+    if (tabs.dataset.for !== String(items.length)) {
+      tabs.dataset.for = items.length;
+      tabs.replaceChildren(...items.map(a => {
+        const b = button(''); b.setAttribute('role', 'tab'); b.dataset.id = a.id; b.id = 'tab-' + a.id;
+        b.append(el('span', '', a.name)); b.onclick = () => pick(a.id); return b;
+      }));
+    }
+    const sel = all ? 'all' : current();
+    for (const b of tabs.children) {
+      const on = b.dataset.id === sel;
+      b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1;
+      if (b.dataset.id !== 'all') b.setAttribute('aria-controls', 'panel-' + b.dataset.id);
+    }
+    for (const a of APPS) {
+      const on = shows(a);
+      a.root.classList.toggle('on', on);
+      a.nameButton.disabled = !all;
+      a.nameButton.title = all ? 'Show only ' + a.name : '';
+      if (all) { a.root.removeAttribute('role'); a.root.removeAttribute('aria-labelledby'); }
+      else { a.root.setAttribute('role', 'tabpanel'); a.root.setAttribute('aria-labelledby', 'tab-' + a.id); }
+      if (on) load(a);
+      if (a.ready) post(a, 'hold', !on);
+    }
+    const cur = APPS.find(a => a.id === current());
+    $('#sheetHead').textContent = 'Worth trying in ' + cur.name;
+    $('#sheetList').replaceChildren(...cur.tries.map(t => el('li', '', t)));
+    fit();
+  }
+
+  /* A phone is a 390 by 844 screen, scaled to the room there is and never enlarged. */
+  function fit() {
+    if (mode === 'small') {
+      for (const a of APPS) { a.device.removeAttribute('style'); a.screen.removeAttribute('style'); a.root.style.removeProperty('--dw'); a.frame?.removeAttribute('style'); }
+      return;
+    }
+    const all = mode === 'all' && view === 'all', edge = 2 * BEZEL;
+    const scaleFor = (w, h) => Math.max(.2, Math.min(1, (w - edge) / 390, (h - edge) / 844));
+    let shared = 1;
+    if (all) shared = Math.min(...APPS.map(a => scaleFor(a.area.clientWidth, a.area.clientHeight - 8)));
+    for (const a of APPS) {
+      // In the single view the column beside the phone takes its width from the phone, so measure from the stage.
+      const s = all ? shared : scaleFor(main.clientWidth - 48 - 36 - 260, a.area.clientHeight - 4);
+      const w = Math.round(390 * s), h = Math.round(844 * s);
+      if (!all) a.root.style.setProperty('--dw', w + edge + 'px');
+      const boxW = all ? a.area.clientWidth : w + edge;
+      Object.assign(a.device.style, { width: w + edge + 'px', height: h + edge + 'px', padding: BEZEL + 'px', borderRadius: Math.round(36 * s) + BEZEL + 'px', left: Math.round((boxW - w - edge) / 2) + 'px', top: Math.max(0, Math.round((a.area.clientHeight - h - edge) / 2)) + 'px' });
+      a.screen.style.cssText = `width:${w}px;height:${h}px;border-radius:${Math.round(36 * s)}px`;
+      if (a.frame) a.frame.style.cssText = `width:390px;height:844px;transform:scale(${w / 390}, ${h / 844})`;
+    }
+  }
+
+  function pick(id) {
+    view = id; if (known(id)) { tab = id; store.set('ledger-tab', id); }
+    try { history.replaceState(null, '', '#' + id); } catch {}
+    const hadFocus = document.activeElement?.classList.contains('name');
+    render();
+    if (hadFocus) tabs.querySelector('[aria-selected="true"]')?.focus();
+  }
+  function readHash() {
+    const h = location.hash.slice(1);
+    if (known(h)) { view = tab = h; store.set('ledger-tab', h); } else if (h === 'all') view = 'all';
+  }
+  addEventListener('hashchange', () => { readHash(); render(); });
+  tabs.addEventListener('keydown', e => {
+    const list = [...tabs.children], i = list.indexOf(document.activeElement);
+    const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: list.length - 1 }[e.key];
+    if (i < 0 || j === undefined) return;
+    e.preventDefault();
+    const b = list[(j + list.length) % list.length]; pick(b.dataset.id); tabs.querySelector('#' + b.id).focus();
+  });
+
+  /* ---- controls ---- */
+  const whenRow = $('.when');
+  for (const [v, text] of [['now', 'Now'], ['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening'], ['night', 'Night']]) {
+    const b = button('', text); b.setAttribute('aria-pressed', v === when);
+    b.onclick = () => {
+      when = v;
+      for (const x of whenRow.children) x.setAttribute('aria-pressed', x === b);
+      APPS.forEach(a => a.ready && post(a, 'time', v));
+    };
+    whenRow.append(b);
+  }
+  const soundSwitch = $('.switch');
+  soundSwitch.onclick = () => { sound = !sound; soundSwitch.setAttribute('aria-checked', sound); APPS.forEach(a => a.ready && post(a, 'sound', sound)); };
+  for (const b of controls.querySelectorAll('[data-send]')) b.onclick = () => {
+    const what = b.dataset.send;
+    if (what === 'reset') APPS.forEach(a => a.ready && post(a, 'reset'));
+    else { post(front(), what); sheetOpen(false); }
+  };
+
+  /* ---- the sheet ---- */
+  let open = false;
+  function sheetOpen(on, quiet) {
+    if (on === open) return;
+    open = on;
+    sheet.style.transform = ''; sheet.classList.remove('dragging');
+    veil.classList.toggle('open', on);
+    tryButton.setAttribute('aria-expanded', on);
+    $('header').inert = main.inert = on;
+    if (on) { sheet.scrollTop = 0; $('#close').focus({ preventScroll: true }); }
+    else if (!quiet) tryButton.focus({ preventScroll: true });
+  }
+  tryButton.onclick = () => sheetOpen(true);
+  $('#close').onclick = () => sheetOpen(false);
+  $('.scrim').onclick = () => sheetOpen(false);
+  addEventListener('keydown', e => { if (e.key === 'Escape') sheetOpen(false); });
+
+  /* Swipe down: a finger anywhere on a sheet that is scrolled to its top, or the mouse on its heading. */
+  let drag = null;
+  const start = (x, y) => { drag = { x, y, dy: 0, t: performance.now(), on: false }; };
+  const move = (x, y) => {
+    if (!drag) return false;
+    const dy = y - drag.y;
+    if (!drag.on) {
+      if (dy > 8 && dy > Math.abs(x - drag.x) && sheet.scrollTop <= 0) { drag.on = true; sheet.classList.add('dragging'); }
+      else return false;
+    }
+    drag.dy = Math.max(0, dy); sheet.style.transform = `translateY(${drag.dy}px)`;
+    return true;
+  };
+  const end = () => {
+    if (!drag) return;
+    const { on, dy, t } = drag; drag = null;
+    if (!on) return;
+    sheet.classList.remove('dragging'); sheet.style.transform = '';
+    if (dy > 90 || (dy > 30 && dy / (performance.now() - t) > .5)) sheetOpen(false);
+  };
+  sheet.addEventListener('touchstart', e => start(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+  sheet.addEventListener('touchmove', e => { if (move(e.touches[0].clientX, e.touches[0].clientY)) e.preventDefault(); }, { passive: false });
+  sheet.addEventListener('touchend', end);
+  sheet.addEventListener('touchcancel', end);
+  $('.grab').addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button || e.target.closest('button')) return;
+    start(e.clientX, e.clientY);
+    const mm = ev => move(ev.clientX, ev.clientY);
+    const mu = () => { removeEventListener('pointermove', mm); removeEventListener('pointerup', mu); end(); };
+    addEventListener('pointermove', mm); addEventListener('pointerup', mu);
+  });
+
+  addEventListener('resize', render);
+  readHash();
+  render();
+  new ResizeObserver(() => fit()).observe(main);
+  document.fonts?.ready.then(fit);
+})();
+</script>
+</body>
+</html>

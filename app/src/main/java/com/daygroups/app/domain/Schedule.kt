@@ -112,6 +112,16 @@ object Schedule {
         return a.copy(hour = wrapped / 60, minute = wrapped % 60, nextDay = newNextDay, skipTrigger = null)
     }
 
+    /**
+     * [a] set to another clock time where "after midnight" has no switch of its own. As in [shiftAlarmPermanent], going
+     * back across midnight ends it; the way there is the short way round the clock. It is never turned on.
+     */
+    fun retime(a: AlarmEntity, hour: Int, minute: Int): AlarmEntity {
+        val old = a.hour * 60 + a.minute
+        val delta = Math.floorMod(hour * 60 + minute - old + 720, 1440) - 720
+        return a.copy(hour = hour, minute = minute, nextDay = a.nextDay && old + delta >= 0)
+    }
+
     /** Next moment strictly after [from] when [a] rings for group [g], or null if never. */
     fun nextTrigger(
         g: GroupEntity,
@@ -252,6 +262,27 @@ object Schedule {
             nextTrigger(g, a, now, sup[g.id] ?: 0, activeOverride)
                 ?.takeIf { it.toLocalDate() == now.toLocalDate() }
                 ?.let { Upcoming(a, g, it) }
+        }.sortedBy { it.trigger }
+    }
+
+    /** Every ring of the alarms that are on during the calendar day [date], over or not, skipped or not, soonest first. */
+    fun ringsOn(
+        groups: List<GroupEntity>,
+        alarms: List<AlarmEntity>,
+        date: LocalDate,
+        exclusiveDays: Int = 0,
+        todayOverride: Pair<LocalDate, Long>? = null
+    ): List<Upcoming> {
+        val sup = suppressedDays(groups, exclusiveDays)
+        val byId = groups.associateBy { it.id }
+        val activeOverride = todayOverride?.takeIf { byId[it.second]?.enabled == true }
+        val before = date.atStartOfDay().minusNanos(1)
+        return alarms.flatMap { a ->
+            val g = byId[a.groupId]?.takeIf { it.enabled && a.enabled } ?: return@flatMap emptyList()
+            // At most two: one of the day before that rings after midnight or was shifted, and the day's own.
+            generateSequence(nextOccurrence(g, a, before, sup[g.id] ?: 0, activeOverride)) {
+                nextOccurrence(g, a, it, sup[g.id] ?: 0, activeOverride)
+            }.takeWhile { it.toLocalDate() == date }.take(3).map { Upcoming(a, g, it) }.toList()
         }.sortedBy { it.trigger }
     }
 

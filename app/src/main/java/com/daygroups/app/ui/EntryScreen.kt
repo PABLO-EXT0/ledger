@@ -2,14 +2,10 @@
 
 package com.daygroups.app.ui
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,10 +43,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,7 +60,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.daygroups.app.R
 import com.daygroups.app.Repo
-import com.daygroups.app.data.ACC_CASH
 import com.daygroups.app.data.EntryEntity
 import com.daygroups.app.data.TX_ADD
 import com.daygroups.app.data.TX_CORRECT
@@ -102,11 +102,7 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
     val today = LocalDate.now().toEpochDay()
 
     val defaultAccount = remember(existing, last, activeAccounts) {
-        existing?.account
-            ?: last?.account?.takeIf { id -> activeAccounts.any { it.id == id } }
-            ?: activeAccounts.firstOrNull { it.id == ACC_CASH }?.id
-            ?: activeAccounts.firstOrNull()?.id
-            ?: ACC_CASH
+        existing?.account ?: Budget.defaultAccount(d.entries, activeAccounts)
     }
 
     var account by rememberSaveable { mutableIntStateOf(defaultAccount) }
@@ -261,7 +257,7 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val row = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-            Row(row, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(type == TX_PAY, { choose(account, TX_PAY) }) { Text("Spend") }
                 Chip(type == TX_ADD || type == TX_SALARY, { choose(account, TX_ADD) }) { Text("Add") }
                 if (others.isNotEmpty()) Chip(type == TX_TRANSFER, { choose(account, TX_TRANSFER) }) { Text("Move") }
@@ -281,7 +277,7 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
                     note = text
                     prefilled = true
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (last != null) Chip(false, pick = false, onClick = { fill(last.account, last.amount, last.category, last.note) }) { Text("Repeat last") }
                     frequent.forEach { q ->
                         Chip(false, pick = false, onClick = { fill(q.account, q.amount, q.category, q.note) }) {
@@ -351,12 +347,12 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
 @Composable
 private fun SaveKeys(tags: List<String>, was: String?, enabled: Boolean, onSave: (String) -> Unit) {
     Column(
-        Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)
+        Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Large text needs wider keys, or names like "Transport" are cut off.
         val columns = if (LocalDensity.current.fontScale > 1.15f) 2 else 3
         tags.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { tag ->
                     WideButton(
                         { onSave(tag) }, Modifier.weight(1f).semantics { contentDescription = "Save as ${tag.ifEmpty { "Uncategorized" }}" },
@@ -395,9 +391,10 @@ private fun Amount(expr: String, type: Int, negative: Boolean, accountName: Stri
 /** A tappable box with a small label over its value, the look of a filled text field. */
 @Composable
 private fun Field(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Column(
-        modifier.clip(MaterialTheme.shapes.extraSmall).background(DgColors.Tint).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+        modifier.squish(source, 20.dp).gel(Gum.HOLLOW, corner = 20.dp, bevel = 9.dp).clickable(source, null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Text(label, style = MaterialTheme.typography.labelSmall)
         Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -410,14 +407,15 @@ internal fun NumberPad(corner: String, onCorner: () -> Unit, onDigit: (String) -
     val haptic = LocalHapticFeedback.current
     // Shorter keys on a short screen, so that what is typed stays in view.
     val key = if (LocalConfiguration.current.screenHeightDp < 720) 46.dp else 54.dp
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(corner, "0", "⌫")).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { k ->
                     val spoken = when (k) { "⌫" -> "Erase digit"; "−" -> "Below zero"; "+" -> "Plus"; else -> k }
+                    val source = remember { MutableInteractionSource() }
                     Box(
-                        Modifier.weight(1f).height(key).clip(MaterialTheme.shapes.extraSmall).background(DgColors.Tint)
-                            .clickable(role = Role.Button) {
+                        Modifier.weight(1f).height(key).squish(source).gel(corner = 26.dp, bevel = 17.dp)
+                            .clickable(source, null, role = Role.Button) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 when (k) { "⌫" -> onErase(); corner -> onCorner(); else -> onDigit(k) }
                             }

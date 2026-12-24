@@ -2,23 +2,23 @@
 
 package com.daygroups.app.ui
 
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import android.graphics.BitmapFactory
 import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -184,7 +185,7 @@ fun RoutinePage(vm: RoutineViewModel, nav: NavController) {
                 item(key = "figure") {
                     val streak = days?.let { Routine.streak(it, today, due, done) } ?: 0
                     Column(Modifier.clearAndSetSemantics { contentDescription = "Done today: $done of $due. Streak: ${daysText(streak)}" }) {
-                        DotHero(Area.ROUTINE, "$done/$due", stepsOf(d, today), "$done of $due")
+                        Hero(Area.ROUTINE, "$done/$due", stepsOf(d, today), "$done of $due")
                         Say(
                             (if (due == 0) "Nothing due today" else if (done >= due) "Done for today" else "${due - done} to go") +
                                 if (streak > 0) "\n$streak day streak" else ""
@@ -221,8 +222,8 @@ fun RoutinePage(vm: RoutineViewModel, nav: NavController) {
                     }
                     items(rows.chunked(2), key = { pair -> "slot$slot:${pair[0].id}" }) { pair ->
                         Row(
-                            Modifier.fillMaxWidth().padding(bottom = 7.dp).height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            Modifier.fillMaxWidth().padding(bottom = 12.dp).height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             pair.forEach { p ->
                                 val before = states[p.id to slot]
@@ -267,7 +268,7 @@ fun RoutinePage(vm: RoutineViewModel, nav: NavController) {
                 item(key = "all") {
                     Column {
                         SectionTitle("All products", if (listed.size == effective.size) "${effective.size}" else "${listed.size} of ${effective.size}")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Menu("Sort", ProductSort.entries, sort, { it.label }) { sort = it; Repo.productSort = it.name }
                             Menu("Category", listOf<String?>(null) + categories, picked, { it ?: "All" }, active = picked != null) {
                                 category = it; Repo.productCategory = it
@@ -326,17 +327,15 @@ private fun ProductTile(
     onOpen: () -> Unit, onTimer: () -> Unit, onSet: (Int?) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val source = remember { MutableInteractionSource() }
     var menu by remember { mutableStateOf(false) }
     val skipped = state == LOG_SKIP
     val done = state == LOG_DONE || state == LOG_COUNTED
     Inverted(done) {
         Column(
-            modifier.heightIn(min = 132.dp).clip(MaterialTheme.shapes.large)
-                .then(
-                    if (skipped) Modifier.border(1.5.dp, DgColors.Tint, MaterialTheme.shapes.large)
-                    else Modifier.background(if (done) DgColors.Background else DgColors.Soft)
-                )
-                .toggleable(done, role = Role.Checkbox) {
+            modifier.heightIn(min = 132.dp).squish(source)
+                .gel(if (skipped) Gum.HOLLOW else if (done) Gum.STRONG else Gum.MILD, corner = 30.dp, bevel = if (skipped) 10.dp else 16.dp)
+                .toggleable(done, source, null, role = Role.Checkbox) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onSet(if (it) LOG_DONE else null)
                 }
@@ -345,14 +344,14 @@ private fun ProductTile(
                     if (skipped) stateDescription = "Skipped today"
                 }
         ) {
-            Row(Modifier.padding(start = 14.dp, end = 10.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.padding(start = 18.dp, end = 14.dp, top = 15.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     p.name, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
                 )
                 Thumbnail(p.picture, 36.dp)
             }
-            Column(Modifier.weight(1f).padding(start = 14.dp, end = 10.dp, top = 4.dp)) {
+            Column(Modifier.weight(1f).padding(start = 18.dp, end = 14.dp, top = 4.dp)) {
                 val small = MaterialTheme.typography.bodySmall
                 val left = Routine.daysLeft(p)
                 when {
@@ -366,7 +365,7 @@ private fun ProductTile(
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End
             ) {
                 if (p.timerSeconds > 0 && !done && !skipped) {

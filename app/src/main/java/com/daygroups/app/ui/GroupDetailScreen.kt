@@ -2,7 +2,6 @@
 
 package com.daygroups.app.ui
 
-import java.time.LocalDateTime
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -12,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,6 +74,7 @@ import com.daygroups.app.data.REC_ONCE
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Fmt
+import java.time.LocalDateTime
 import kotlinx.coroutines.launch
 
 @Composable
@@ -172,7 +173,7 @@ fun GroupDetailScreen(vm: MainViewModel, nav: NavController, groupId: Long) {
                         )
                     }
                     if (hasTodayShift) TodayShiftBanner(group.shiftMinutes) { vm.shiftGroupToday(groupId, 0) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         WideButton({ showShift = true }, Modifier.weight(1.15f)) { Text("Shift times", maxLines = 1) }
                         WideButton({ nav.navigate("groupEdit/$groupId") }, Modifier.weight(0.75f)) { Text("Edit", maxLines = 1) }
                         WideButton({ nav.navigate("alarmEdit/$groupId/0") }, Modifier.weight(1.3f), primary = true) {
@@ -222,10 +223,11 @@ fun GroupDetailScreen(vm: MainViewModel, nav: NavController, groupId: Long) {
 /** The whole group as one big switch. */
 @Composable
 private fun PowerSlab(name: String, on: Boolean, onToggle: (Boolean) -> Unit) {
+    val source = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(DgColors.Soft)
-            .toggleable(on, role = Role.Switch) {
+        Modifier.fillMaxWidth().squish(source).gel(corner = 30.dp, bevel = 15.dp)
+            .toggleable(on, source, null, role = Role.Switch) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onToggle(it)
             }
@@ -372,7 +374,7 @@ private fun AlarmRow(
                 if (skippedRing != null) DetailRow(
                     "Status", "${Fmt.dateTime(skippedRing, is24)} skipped", MaterialTheme.colorScheme.error
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (group.enabled && a.enabled) MiniButton(onClick = { onSkip(skippedRing == null) }) {
                         Text(if (skippedRing != null) "Undo skip" else "Skip next")
                     }

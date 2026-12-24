@@ -2,13 +2,6 @@
 
 package com.daygroups.app.ui
 
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
@@ -17,12 +10,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -33,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -54,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -62,7 +60,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -137,7 +139,7 @@ fun AlarmsAction(vm: MainViewModel, tight: Boolean) {
     val skipOne: @Composable (Upcoming) -> Unit = { GoButton("Skip", { skip(it) }, description = "Skip ${labelOf(it.alarm)} once") }
     when {
         u == null -> once("Once")
-        tight -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        tight -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             once("")
             skipOne(u)
         }
@@ -274,7 +276,7 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController) {
                     if (on) requestNotif()
                     scope.launch { ids.forEach { Repo.setGroupEnabled(it, on) } }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WideButton({ enable(true) }, Modifier.weight(1f)) { Text("On") }
                     WideButton({ enable(false) }, Modifier.weight(1f)) { Text("Off") }
                     WideButton({
@@ -403,8 +405,8 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController) {
 @Composable
 private fun SetupCard(missing: List<String>, onFix: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(MaterialTheme.shapes.large).background(DgColors.Soft)
-            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp).gel(corner = 28.dp, bevel = 14.dp)
+            .padding(start = 21.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Column(Modifier.weight(1f)) {
@@ -424,11 +426,11 @@ private fun NextAlarm(vm: MainViewModel, is24: Boolean, onChange: (AlarmEntity) 
     Column(Modifier.fillMaxWidth()) {
         val u = next
         if (u == null) {
-            DotHero(Area.ALARMS, "Off", daySoFar(vm, now), "Off")
+            Hero(Area.ALARMS, "Off", daySoFar(vm, now), "Off")
             Say("No alarm coming up.\nTurn a group on to hear from it.")
         } else {
             val time = Fmt.time(u.alarm.hour, u.alarm.minute, is24)
-            DotHero(Area.ALARMS, time.substringBefore(' '), daySoFar(vm, now), time)
+            Hero(Area.ALARMS, time.substringBefore(' '), daySoFar(vm, now), time)
             Say("${labelOf(u.alarm)}\n${if (is24) "" else "${time.substringAfter(' ')}, "}${whenText(u.trigger, now)}")
         }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -512,7 +514,7 @@ private fun OnlyToday(groups: List<GroupUi>, todayBit: Int, overrideId: Long?, o
             "Only one group today", if (overrideId != null) "Reset" else null,
             onTrailing = if (overrideId != null) { { tap(onReset) } } else null
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (u in groups) {
                 val on = if (overrideId != null) u.group.id == overrideId else u.group.enabled && (u.silencedMask and todayBit) == 0
                 Chip(on, { tap { onPick(u.group.id) } }) { Text(u.group.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -535,14 +537,16 @@ private fun GroupSlab(
     // In the by-day view a slab is dimmed when its group is silenced on that particular day.
     val live = !g.enabled || (!ui.fullySilenced && (day < 0 || (ui.silencedMask and (1 shl day)) == 0))
     val alpha by animateFloatAsState(if (live) 1f else 0.6f, tween(180), label = "alpha")
+    val source = remember { MutableInteractionSource() }
 
     Row(
-        modifier.fillMaxWidth().padding(bottom = 7.dp).graphicsLayer { this.alpha = alpha }.height(IntrinsicSize.Min),
+        modifier.fillMaxWidth().padding(bottom = 12.dp).graphicsLayer { this.alpha = alpha; compositingStrategy = CompositingStrategy.ModulateAlpha }.height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(
-            Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp).clip(MaterialTheme.shapes.large).background(DgColors.Soft)
+            Modifier.weight(1f).fillMaxHeight().heightIn(min = 76.dp).squish(source).gel(corner = 30.dp, bevel = 15.dp)
                 .combinedClickable(
+                    source, null,
                     onClickLabel = if (selecting) "Select ${g.name}" else if (g.enabled) "Turn off" else "Turn on",
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -554,7 +558,7 @@ private fun GroupSlab(
                     if (selecting) this.selected = selected
                     else { role = Role.Switch; toggleableState = ToggleableState(g.enabled) }
                 }
-                .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 21.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {

@@ -51,7 +51,10 @@ interface RoutineDao {
     @Query("DELETE FROM routine_logs WHERE productId = :productId AND day = :day AND slot = :slot")
     suspend fun deleteLog(productId: Long, day: Long, slot: Int)
 
-    @Insert suspend fun insertPurchase(p: PurchaseEntity)
+    @Insert suspend fun insertPurchase(p: PurchaseEntity): Long
+
+    @Query("DELETE FROM purchases WHERE id = :id")
+    suspend fun deletePurchase(id: Long)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun putDays(days: List<DayRecordEntity>)

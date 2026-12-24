@@ -3,6 +3,7 @@ package com.daygroups.app
 import android.content.Context
 import android.content.SharedPreferences
 import android.text.format.DateFormat
+import android.util.Log
 import androidx.room.Room
 import com.daygroups.app.alarm.AlarmScheduler
 import com.daygroups.app.alarm.AlarmService
@@ -34,6 +35,7 @@ import java.time.ZoneId
 import com.daygroups.app.data.MIGRATION_9_10
 import androidx.room.withTransaction
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import com.daygroups.app.data.VIB_OFF
@@ -57,7 +59,19 @@ import java.time.DayOfWeek.TUESDAY
 import java.time.DayOfWeek.WEDNESDAY
 import java.time.LocalDate
 import java.time.LocalDateTime
-
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 
 /** Single entry point for data + side effects (scheduling, widget, tile). */
 object Repo {
@@ -232,7 +246,7 @@ object Repo {
 
     fun resumeTimer(id: Long) = changeTimer(id) { t, now -> t.resume(now) }
 
-    fun addMinute(id: Long) = changeTimer(id) { t, _ -> t.plus(60_000) }
+    fun addMinute(id: Long, minutes: Int = 1) = changeTimer(id) { t, _ -> t.plus(minutes * 60_000L) }
 
     fun restartTimer(id: Long) = changeTimer(id) { t, now ->
         if (t.total <= 0) t
@@ -327,14 +341,77 @@ object Repo {
         afterChange()
     }
 
+    /** Puts back which group was the only one to ring, and [group] switched as it was before it was picked. */
+    suspend fun restoreOverride(previous: Pair<LocalDate, Long>?, group: GroupEntity?) {
+        prefs.edit().apply {
+            if (previous == null) remove("today_override_day").remove("today_override_id")
+            else putLong("today_override_day", previous.first.toEpochDay()).putLong("today_override_id", previous.second)
+        }.apply()
+        if (group != null) dao.setGroupEnabled(group.id, group.enabled)
+        afterChange()
+    }
+
     suspend fun setExclusiveDays(mask: Int) {
         prefs.edit().putInt("exclusive_days", mask and Schedule.ALL_DAYS).apply()
         afterChange()
     }
 
+    /**
+     * In the context of a change that somebody is waiting for: what only follows from the change (widgets, notices)
+     * then runs right after it in [followScope] instead of holding the answer back. Alarms are armed before it.
+     */
+    internal object AnswerFirst : CoroutineContext.Element, CoroutineContext.Key<AnswerFirst> {
+        override val key: CoroutineContext.Key<*> get() = this
+    }
+
+    private val followScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val followTurn = Mutex()
+    private val owed: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** How long the next one waits for one that does not come to an end; that one is left running. */
+    internal var followPatience = 15_000L
+
+    /** Runs [block] now, or soon under [AnswerFirst]. One that has not begun yet stands for all of its [name]. */
+    internal suspend fun followUp(name: String, block: suspend () -> Unit) {
+        if (coroutineContext[AnswerFirst] == null) return block()
+        if (owed.add(name)) followScope.launch {
+            followTurn.withLock {
+                owed.remove(name) // first, so that a change made from here on gets a run of its own
+                val job = followScope.launch { block() }
+                withTimeoutOrNull(followPatience) { job.join() } // a stuck widget must not keep later alarms from being armed
+            }
+        }
+    }
+
+    /** Waits until nothing is owed any more. */
+    internal suspend fun followedUp() {
+        while (owed.isNotEmpty()) delay(5)
+        followTurn.withLock { }
+    }
+
+    /** The name of every setting that changes, whoever changed it. */
+    internal val settingChanges: Flow<String?> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> trySend(key) }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     /** Reschedule every alarm, refresh widget and Quick Settings tile. Call after any change. */
     suspend fun afterChange(booted: Boolean = false, backup: Boolean = true) {
-        AlarmScheduler.rescheduleAll(app, booted)
+        // Not left to followUp when somebody is waiting: the process may die once it has the answer, and a saved alarm must be armed.
+        val armed = coroutineContext[AnswerFirst] != null && try {
+            AlarmScheduler.rescheduleAll(app, booted)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("Ledger", "arming", e) // the change is saved, so it is not refused; the follow-up tries again
+            false
+        }
+        followUp("change $booted $backup $armed") { catchUp(booted, backup, arm = !armed) }
+    }
+
+    private suspend fun catchUp(booted: Boolean, backup: Boolean, arm: Boolean) {
+        if (arm) AlarmScheduler.rescheduleAll(app, booted)
         DayGroupsWidget.update(app)
         TodayWidget.update(app)
         DayGroupsTile.refresh(app)
@@ -353,6 +430,12 @@ object Repo {
 
     suspend fun setGroupEnabled(id: Long, on: Boolean) {
         if (on) dao.activateGroup(id, System.currentTimeMillis()) else dao.setGroupEnabled(id, false)
+        afterChange()
+    }
+
+    /** Puts a group's switch back as in [before]; when it was switched on decides who wins an exclusive day. */
+    suspend fun restoreSwitch(before: GroupEntity) {
+        dao.group(before.id)?.let { dao.updateGroup(it.copy(enabled = before.enabled, activatedAt = before.activatedAt)) }
         afterChange()
     }
 
@@ -437,21 +520,30 @@ object Repo {
     }
 
     suspend fun shiftGroupToday(groupId: Long, deltaMinutes: Int) {
-        val g = dao.group(groupId) ?: return
+        if (!tryShiftToday(groupId, deltaMinutes)) toast("Not shifted: an alarm would move to a time already past and not ring.")
+    }
+
+    /** False, and nothing changed, if an alarm would move into the past and not ring. */
+    suspend fun tryShiftToday(groupId: Long, deltaMinutes: Int): Boolean {
+        val g = dao.group(groupId) ?: return true
         val today = LocalDate.now().toEpochDay()
         val current = if (g.shiftEpochDay == today) g.shiftMinutes else 0
         val next = if (deltaMinutes == 0) 0 else current + deltaMinutes
         val sup = Schedule.suppressedDays(dao.groups(), exclusiveDays)[g.id] ?: 0
-        if (Schedule.shiftLosesRing(g, dao.alarmsOf(groupId), next - current, LocalDateTime.now(), sup, scheduleOverride())) {
-            toast("Not shifted: an alarm would move to a time already past and not ring.")
-            return
-        }
+        if (Schedule.shiftLosesRing(g, dao.alarmsOf(groupId), next - current, LocalDateTime.now(), sup, scheduleOverride())) return false
         dao.updateGroup(
             g.copy(
                 shiftMinutes = next,
                 shiftEpochDay = if (next == 0) null else today
             )
         )
+        afterChange()
+        return true
+    }
+
+    /** Puts back how far a group was shifted today. */
+    suspend fun restoreShift(before: GroupEntity) {
+        dao.group(before.id)?.let { dao.updateGroup(it.copy(shiftMinutes = before.shiftMinutes, shiftEpochDay = before.shiftEpochDay)) }
         afterChange()
     }
 
@@ -476,9 +568,11 @@ object Repo {
 
     // ---- alarms -------------------------------------------------------------------------------
 
-    suspend fun saveAlarm(a: AlarmEntity) {
-        if (a.id == 0L) dao.insertAlarm(a) else dao.updateAlarm(a)
+    /** Returns its id. */
+    suspend fun saveAlarm(a: AlarmEntity): Long {
+        val id = if (a.id == 0L) dao.insertAlarm(a) else a.id.also { dao.updateAlarm(a) }
         afterChange()
+        return id
     }
 
     /**
@@ -581,8 +675,10 @@ object Repo {
         afterChange()
     }
 
-    fun dropSnooze(rowId: Long) {
-        val id = DayAlarms.pseudoId(rowId)
+    fun dropSnooze(rowId: Long) = callOffSnooze(DayAlarms.pseudoId(rowId))
+
+    /** The snoozed ring of [id] will not come; its regular ones still do. */
+    fun callOffSnooze(id: Long) {
         removeSnooze(id)
         AlarmScheduler.cancelSnooze(app, id)
         AlarmService.cancelSnoozeNotification(app, id)

@@ -35,6 +35,17 @@ object Due {
         return (maxOf(r.doneMonth, now - LOOK_BACK) + 1..now).filter { !date(it, r.dayOfMonth).isAfter(today) }
     }
 
+    /** The day this month [r] is still going to come due, or null if it has, is answered, or is already waiting. */
+    fun laterThisMonth(r: MoneyReminderEntity, today: LocalDate): LocalDate? {
+        val now = index(YearMonth.from(today))
+        return date(now, r.dayOfMonth).takeIf { r.doneMonth < now && it.isAfter(today) }
+    }
+
+    /** What the bills waiting for an answer and those still due this month add up to. */
+    fun billsAhead(reminders: List<MoneyReminderEntity>, today: LocalDate): Long = reminders.filter { it.type == TX_PAY }.sumOf { r ->
+        (pending(r, today).size + if (laterThisMonth(r, today) != null) 1 else 0) * r.amount.toLong()
+    }
+
     /** The newest month to send a notice for, or null if its 10:00 has not come or it was [told] already. */
     fun toNotify(r: MoneyReminderEntity, now: LocalDateTime, told: Int): Int? =
         pending(r, now.toLocalDate()).lastOrNull { !date(it, r.dayOfMonth).atTime(HOUR, 0).isAfter(now) }?.takeIf { it > told }

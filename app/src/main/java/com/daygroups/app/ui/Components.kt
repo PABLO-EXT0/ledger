@@ -13,11 +13,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -64,7 +63,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -77,17 +75,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
@@ -122,6 +120,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.daygroups.app.data.GroupEntity
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.ui.theme.Inverted
+import com.daygroups.app.ui.theme.LocalPalette
+import com.daygroups.app.ui.theme.Part
 import com.daygroups.app.ui.theme.Picked
 import com.daygroups.app.ui.theme.Raised
 import com.daygroups.app.util.Fmt
@@ -134,11 +134,11 @@ import kotlinx.coroutines.delay
 fun Pill(text: String, bg: Color, fg: Color) {
     Text(
         text, color = fg, style = MaterialTheme.typography.labelSmall,
-        modifier = Modifier.background(bg, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 3.dp)
+        modifier = Modifier.background(bg, RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 3.dp)
     )
 }
 
-/** A clock time in the narrow figures, with a smaller AM or PM. */
+/** A clock time in large figures, with a smaller AM or PM. */
 @Composable
 fun TimeText(text: String, color: Color = LocalContentColor.current, size: TextUnit = 34.sp, modifier: Modifier = Modifier) {
     val small = if (color == DgColors.Text) DgColors.Secondary else color
@@ -154,11 +154,11 @@ fun TimeText(text: String, color: Color = LocalContentColor.current, size: TextU
 
 /**
  * A large figure. It is sized in dp, so a large system font cannot push it off the screen, and shrinks to the space it
- * is given. From [DOTS_FROM] up it is written in dots.
+ * is given. From [GEL_FROM] up it is made of gel, where there are pictures of all of it.
  */
 @Composable
 fun Fig(text: String, modifier: Modifier = Modifier, size: Dp = 148.dp, color: Color = LocalContentColor.current) {
-    if (size >= DOTS_FROM) return DotText(text, size, modifier)
+    if (size >= GEL_FROM) LocalPalette.current.area()?.let { if (GelDigits.can(it, text)) return GelFigure(text, it, size, modifier) }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val style = MaterialTheme.typography.displayLarge
@@ -184,8 +184,8 @@ fun Fig(text: String, modifier: Modifier = Modifier, size: Dp = 148.dp, color: C
     }
 }
 
-/** Smaller figures would have too few dots to read. */
-private val DOTS_FROM = 100.dp
+/** Smaller figures read better as plain type. */
+private val GEL_FROM = 100.dp
 
 /** Room for the tail of a comma, which hangs below the line. */
 private const val FIG_LINE = 1.08f
@@ -194,11 +194,14 @@ private const val FIG_LINE = 1.08f
 @Composable
 fun Say(text: String, modifier: Modifier = Modifier) {
     val first = text.substringBefore('\n')
-    Column(modifier.padding(top = 6.dp, bottom = 14.dp).semantics(mergeDescendants = true) { }) {
+    Column(modifier.padding(top = 12.dp, bottom = 14.dp).semantics(mergeDescendants = true) { }) {
         Text(first, style = MaterialTheme.typography.headlineSmall)
         if (first != text) Text(text.substringAfter('\n'), color = DgColors.Secondary, style = MaterialTheme.typography.bodyLarge)
     }
 }
+
+/** The way out of a page that has none of its own because it can also be a part of the start. */
+val LocalPageBack = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /**
  * One full screen: a header with the way out ([onClose], where there is one), a title and [actions], then the body.
@@ -211,14 +214,17 @@ fun Page(
     actions: @Composable RowScope.() -> Unit = {}, foot: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val out = onClose ?: LocalPageBack.current
     Column(modifier.fillMaxSize().imePadding()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 6.dp, end = 10.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            if (onClose != null) IconButton(onClick = onClose) { Icon(closeIcon, closeLabel) }
+            if (out != null) IconButton(onClick = out) {
+                if (onClose != null) Icon(closeIcon, closeLabel) else Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+            }
             Text(
-                title, Modifier.padding(start = if (onClose == null) 16.dp else 0.dp).weight(1f).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                title, Modifier.padding(start = if (out == null) 16.dp else 0.dp).weight(1f).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp)
             )
             actions()
@@ -246,10 +252,11 @@ fun GoButton(
     main: Boolean = true
 ) {
     val color = if (main) DgColors.OnAccent else DgColors.Text
+    val source = remember { MutableInteractionSource() }
     Row(
-        modifier.clip(MaterialTheme.shapes.medium).background(if (main) DgColors.Accent else DgColors.Soft).clickable(role = Role.Button, onClick = onClick)
+        modifier.squish(source).gel(if (main) Gum.STRONG else Gum.MILD, bevel = 18.dp).clickable(source, null, role = Role.Button, onClick = onClick)
             .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })
-            .heightIn(min = 48.dp).widthIn(min = 48.dp).padding(horizontal = 15.dp),
+            .heightIn(min = 50.dp).widthIn(min = 50.dp).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
     ) {
         if (icon != null) Icon(painterResource(icon), null, Modifier.size(20.dp), tint = color)
@@ -260,21 +267,21 @@ fun GoButton(
     }
 }
 
-/** A wide button: in the accent colour when [primary], grey otherwise. */
+/** A wide button: in the strong gel when [primary], the mild one otherwise. */
 @Composable
 fun WideButton(
     onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true,
-    minHeight: Dp = 56.dp, content: @Composable RowScope.() -> Unit
+    minHeight: Dp = 56.dp, corner: Dp = 30.dp, content: @Composable RowScope.() -> Unit
 ) {
+    val source = remember { MutableInteractionSource() }
     Box(
-        modifier.alpha(if (enabled) 1f else 0.4f).clip(MaterialTheme.shapes.medium)
-            .background(if (primary) DgColors.Accent else DgColors.Soft)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        modifier.squish(source, corner).gel(if (primary) Gum.STRONG else Gum.MILD, corner, alpha = if (enabled) 1f else 0.4f)
+            .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick),
         propagateMinConstraints = true
     ) {
-        Inverted(primary) {
+        Inverted(primary && enabled) {
             Row(
-                Modifier.heightIn(min = minHeight).padding(horizontal = 8.dp, vertical = 6.dp),
+                Modifier.alpha(if (enabled) 1f else 0.6f).heightIn(min = minHeight).padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
             ) {
@@ -289,30 +296,32 @@ fun WideButton(
 fun MiniButton(
     onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit
 ) {
+    val source = remember { MutableInteractionSource() }
     Row(
-        modifier.alpha(if (enabled) 1f else 0.4f).minimumInteractiveComponentSize().clip(RoundedCornerShape(14.dp)).background(DgColors.Soft)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = 44.dp).padding(horizontal = 12.dp),
+        modifier.minimumInteractiveComponentSize().squish(source).gel(corner = 22.dp, bevel = 14.dp, alpha = if (enabled) 1f else 0.4f)
+            .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.6f).heightIn(min = 44.dp).padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
     ) { ProvideTextStyle(MaterialTheme.typography.labelLarge) { content() } }
 }
 
-/** A choice: white when picked. With [pick] off it is a plain button in the same shape, such as one that opens a menu. */
+/** A choice: strong gel when picked. With [pick] off it is a plain button in the same shape, such as one that opens a menu. */
 @Composable
 fun Chip(
     selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, minHeight: Dp = 46.dp, pick: Boolean = true,
     label: @Composable () -> Unit
 ) {
+    val source = remember { MutableInteractionSource() }
     Box(
-        modifier.clip(RoundedCornerShape(14.dp)).background(if (selected) DgColors.Text else DgColors.Soft)
+        modifier.squish(source).gel(if (selected) Gum.STRONG else Gum.MILD, corner = 24.dp, bevel = 15.dp)
             .then(
-                if (pick) Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
-                else Modifier.clickable(role = Role.Button, onClick = onClick)
+                if (pick) Modifier.selectable(selected, source, null, role = Role.RadioButton, onClick = onClick)
+                else Modifier.clickable(source, null, role = Role.Button, onClick = onClick)
             ),
         propagateMinConstraints = true
     ) {
         Picked(selected) {
-            Box(Modifier.heightIn(min = minHeight).padding(horizontal = 13.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.heightIn(min = minHeight).padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                 ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.Center)) { label() }
             }
         }
@@ -322,7 +331,7 @@ fun Chip(
 /** Two or three choices side by side, the same width. */
 @Composable
 fun <T> Segments(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         options.forEach { (v, name) ->
             Chip(v == selected, { onPick(v) }, Modifier.weight(1f), 52.dp) { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
@@ -396,12 +405,12 @@ fun DateDialog(initialEpochDay: Long?, onDismiss: () -> Unit, maxEpochDay: Long?
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = {
+            DialogButton("OK", main = true) {
                 state.selectedDateMillis?.let { onPick(Math.floorDiv(it, 86_400_000L)) }
                 onDismiss()
-            }) { Text("OK") }
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { DialogButton("Cancel", onClick = onDismiss) }
     ) { DatePicker(state = state) }
 }
 
@@ -443,18 +452,19 @@ fun RuledRow(
     onLongClickLabel: String? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    val source = remember { MutableInteractionSource() }
     val clicks = when {
         onClick != null && onLongClick != null -> Modifier.combinedClickable(
-            onClickLabel = onClickLabel, onClick = onClick, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick
+            source, null, onClickLabel = onClickLabel, onClick = onClick, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick
         )
-        onClick != null -> Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick)
+        onClick != null -> Modifier.clickable(source, null, onClickLabel = onClickLabel, onClick = onClick)
         else -> Modifier
     }
     Inverted(selected) {
         Row(
-            modifier.fillMaxWidth()
+            modifier.fillMaxWidth().squish(source, 20.dp)
                 .then(
-                    if (selected) Modifier.clip(RoundedCornerShape(14.dp)).background(DgColors.Background).then(clicks).padding(horizontal = 12.dp)
+                    if (selected) Modifier.gel(Gum.STRONG, corner = 26.dp, bevel = 16.dp).then(clicks).padding(horizontal = 16.dp)
                     else clicks.hairline()
                 )
                 .heightIn(min = 58.dp).padding(vertical = 8.dp),
@@ -468,17 +478,19 @@ fun RuledRow(
 /** A bar that fills with [fraction]; striped once it is over the limit. [marker] is where it should be by now. */
 @Composable
 fun Meter(fraction: Float, modifier: Modifier = Modifier, marker: Float? = null) {
-    val on = DgColors.Accent
-    val off = DgColors.Tint
-    val cut = DgColors.Background
-    Canvas(modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {
-        drawRect(off)
-        val w = size.width * fraction.coerceIn(0f, 1f)
-        drawRect(on, size = Size(w, size.height))
-        if (fraction > 1f) stripes(off)
+    val p = LocalPalette.current
+    Canvas(modifier.fillMaxWidth().height(16.dp)) {
+        val round = 8.dp
+        gel(p.hollow, Offset.Zero, size, round, 6.dp, hollow = true)
+        val in_ = 2.dp.toPx()
+        val room = size.width - 2 * in_
+        val tall = size.height - 2 * in_
+        val w = room * fraction.coerceIn(0f, 1f)
+        if (fraction > 0f) gel(p.gel.copy(lamp = false), Offset(in_, in_), Size(maxOf(w, tall), tall), round, 6.dp)
+        if (fraction > 1f) clipRect(in_ + tall / 2, in_, size.width - in_ - tall / 2, in_ + tall) { stripes(p.card.copy(alpha = 0.75f)) }
         if (marker != null) {
-            val x = size.width * marker.coerceIn(0f, 1f)
-            drawRect(if (x < w) cut else on, Offset(x - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), size.height))
+            val x = in_ + room * marker.coerceIn(0f, 1f)
+            drawRoundRect(p.text, Offset(x - 1.5.dp.toPx(), -2.dp.toPx()), Size(3.dp.toPx(), size.height + 4.dp.toPx()), CornerRadius(1.5.dp.toPx()))
         }
     }
 }
@@ -498,7 +510,7 @@ fun PrimaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     WideButton(onClick, Modifier.fillMaxWidth(), primary = true, enabled = enabled) { Text(text) }
 }
 
-/** Current time, refreshed once a minute while the screen is visible. Read it only where it is shown. */
+/** Current time, which the colours follow too, refreshed once a minute while the screen is visible. Read it only where it is shown. */
 @Composable
 fun rememberMinute(): State<LocalDateTime> {
     val state = remember { mutableStateOf(LocalDateTime.now()) }
@@ -508,6 +520,7 @@ fun rememberMinute(): State<LocalDateTime> {
             while (true) {
                 val n = LocalDateTime.now()
                 state.value = n
+                Part.refresh(n.toLocalTime())
                 delay(60_000L - (n.second * 1000L + n.nano / 1_000_000L))
             }
         }
@@ -519,11 +532,8 @@ fun rememberMinute(): State<LocalDateTime> {
 @Composable
 fun DgSwitch(checked: Boolean, label: String, onChange: ((Boolean) -> Unit)?) {
     val haptic = LocalHapticFeedback.current
-    val at by animateFloatAsState(if (checked) 1f else 0f, tween(180), label = "switch")
-    val on = DgColors.Accent
-    val knob = DgColors.OnAccent
-    val off = DgColors.Tint
-    val rest = DgColors.Muted
+    val at by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 420f), label = "switch")
+    val p = LocalPalette.current
     Box(
         Modifier.size(66.dp, 48.dp)
             .then(
@@ -534,10 +544,16 @@ fun DgSwitch(checked: Boolean, label: String, onChange: ((Boolean) -> Unit)?) {
             ),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.size(54.dp, 32.dp)) {
-            drawRoundRect(lerp(off, on, at), cornerRadius = CornerRadius(size.height / 2))
-            val r = 10.dp.toPx()
-            drawCircle(lerp(rest, knob, at), r, Offset(size.height / 2 + (size.width - size.height) * at, size.height / 2))
+        Canvas(Modifier.size(62.dp, 36.dp)) {
+            gel(p.hollow, Offset.Zero, size, 18.dp, 10.dp, hollow = true)
+            // A drop that is pulled long on its way across.
+            val t = at.coerceIn(0f, 1f)
+            val edge = 4.dp.toPx()
+            val d = size.height - 2 * edge
+            val long = d + 4 * t * (1 - t) * 13.dp.toPx()
+            val x = (edge + (size.width - 2 * edge - d) * at - (long - d) / 2).coerceIn(edge / 2, size.width - edge / 2 - long)
+            if (t < 1f) gel(p.mild, Offset(x, edge), Size(long, d), 14.dp, 11.dp)
+            if (t > 0f) gel(p.strong, Offset(x, edge), Size(long, d), 14.dp, 11.dp, alpha = t)
         }
     }
 }
@@ -574,14 +590,12 @@ fun DayDots(mask: Int, silenced: Int = 0, modifier: Modifier = Modifier) {
             val muted = (silenced and bit) != 0
             val runs = (mask and bit) != 0 && !muted
             Box(
-                Modifier.defaultMinSize(28.dp, 32.dp).clip(RoundedCornerShape(9.dp))
-                    .background(if (runs) DgColors.Text else Color.Transparent)
-                    .then(if (runs) Modifier else Modifier.border(2.dp, if (muted) DgColors.Error else DgColors.Soft, RoundedCornerShape(9.dp))),
+                Modifier.defaultMinSize(30.dp, 32.dp).gel(if (runs) Gum.STRONG else Gum.HOLLOW, corner = 13.dp, bevel = if (runs) 10.dp else 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     l, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (runs) DgColors.Background else if (muted) DgColors.Error else DgColors.Text,
+                    color = if (runs) DgColors.OnAccent else if (muted) DgColors.Error else DgColors.Text,
                     textDecoration = if (muted) TextDecoration.LineThrough else null
                 )
             }
@@ -625,6 +639,17 @@ fun LedgerSheet(
     }
 }
 
+/** An answer at the foot of a dialog. */
+@Composable
+fun DialogButton(text: String, main: Boolean = false, color: Color? = null, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Box(
+        Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).squish(source).gel(if (main) Gum.STRONG else Gum.MILD, corner = 24.dp, bevel = 15.dp)
+            .clickable(source, null, role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center
+    ) { Text(text, color = color ?: if (main) DgColors.OnAccent else DgColors.Text, style = MaterialTheme.typography.labelLarge) }
+}
+
 /** Confirmation dialog on the Sheet surface with optional destructive confirm button tint. */
 @Composable
 fun LedgerConfirm(
@@ -642,14 +667,9 @@ fun LedgerConfirm(
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    action,
-                    color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                )
-            }
+            DialogButton(action, main = !destructive, color = if (destructive) DgColors.Error else null, onClick = onConfirm)
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(dismissText) } }
+        dismissButton = { DialogButton(dismissText, onClick = onDismiss) }
     )
 }
 
@@ -668,13 +688,14 @@ fun CompactDayRow(mask: Int, onChange: (Int) -> Unit) {
 
 @Composable
 private fun DayKey(text: String, name: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Box(
-        modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) DgColors.Text else DgColors.Soft)
-            .toggleable(on, role = Role.Checkbox) { onClick() }.semantics { contentDescription = name },
+        modifier.height(52.dp).squish(source, 18.dp).gel(if (on) Gum.STRONG else Gum.MILD, corner = 18.dp, bevel = 13.dp)
+            .toggleable(on, source, null, role = Role.Checkbox) { onClick() }.semantics { contentDescription = name },
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text, Modifier.clearAndSetSemantics { }, color = if (on) DgColors.Background else DgColors.Text, maxLines = 1,
+            text, Modifier.clearAndSetSemantics { }, color = if (on) DgColors.OnAccent else DgColors.Text, maxLines = 1,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
         )
     }
@@ -682,15 +703,19 @@ private fun DayKey(text: String, name: String, on: Boolean, modifier: Modifier, 
 
 @Composable
 private fun ledgerFieldColors() = TextFieldDefaults.colors(
-    focusedContainerColor = DgColors.Tint, unfocusedContainerColor = DgColors.Tint,
+    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-    focusedLabelColor = DgColors.Text, unfocusedLabelColor = DgColors.Text,
+    focusedLabelColor = DgColors.Accent, unfocusedLabelColor = DgColors.Secondary,
     focusedPlaceholderColor = DgColors.Muted, unfocusedPlaceholderColor = DgColors.Muted,
     focusedLeadingIconColor = DgColors.Text, unfocusedLeadingIconColor = DgColors.Text,
     cursorColor = DgColors.Text, focusedTextColor = DgColors.Text, unfocusedTextColor = DgColors.Text
 )
 
-private val FieldShape = RoundedCornerShape(16.dp)
+private val FieldShape = RoundedCornerShape(20.dp)
+
+/** The hollow a field is. */
+@Composable
+private fun Modifier.field() = gel(Gum.HOLLOW, corner = 20.dp, bevel = 9.dp)
 
 /** Filled text field. */
 @Composable
@@ -710,7 +735,7 @@ fun LedgerField(
         colors = ledgerFieldColors(),
         shape = FieldShape,
         textStyle = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().field()
     )
 }
 
@@ -725,7 +750,7 @@ fun SearchField(value: String, placeholder: String, onChange: (String) -> Unit, 
         trailingIcon = if (value.isEmpty()) null else {
             { IconButton(onClick = { onChange("") }) { Icon(Icons.Default.Close, "Clear search") } }
         },
-        modifier = modifier.fillMaxWidth().semantics { contentDescription = placeholder }
+        modifier = modifier.fillMaxWidth().field().semantics { contentDescription = placeholder }
     )
 }
 
@@ -741,7 +766,7 @@ fun LedgerNumberField(value: String, label: String, digits: Int, onChange: (Stri
         colors = ledgerFieldColors(),
         shape = FieldShape,
         textStyle = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().field()
     )
 }
 

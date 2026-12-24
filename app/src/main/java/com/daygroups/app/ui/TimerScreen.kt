@@ -5,6 +5,7 @@ package com.daygroups.app.ui
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -146,7 +147,7 @@ fun TimerAction(clock: TimerClock) {
     val t = clock.main
     if (t != null) GoButton(
         if (t.paused) "Resume" else "Pause", { clock.toggle(t) }
-    ) else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    ) else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(5, 10, 25).forEach { m ->
             GoButton("$m", { requestNotif(); clock.start(m * 60) }, description = "Start $m minutes")
         }
@@ -194,7 +195,7 @@ fun TimerPage(clock: TimerClock, nav: NavController, openNew: Boolean, onOpenNew
             item(key = "main") {
                 Column {
                     val figure = if (main == null) "Go" else Timers.clock(main.remaining(clock.now))
-                    DotHero(Area.TIMER, figure, if (main == null) Strip.Level(0f, false) else levelOf(main, clock.now), figure)
+                    Hero(Area.TIMER, figure, if (main == null) Strip.Level(0f, false) else levelOf(main, clock.now), figure)
                     Say(if (main == null) "Tap the minutes\nand it starts" else "${nameOf(main)}\n${state(main)}")
                     if (main != null) MainButtons(
                         main,
@@ -223,9 +224,9 @@ fun TimerPage(clock: TimerClock, nav: NavController, openNew: Boolean, onOpenNew
                 }
             }
             item(key = "quick") {
-                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                     QUICK.chunked(3).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                             row.forEach { m -> Minutes(m, Modifier.weight(1f)) { start(m * 60) } }
                         }
                     }
@@ -291,9 +292,10 @@ private fun MainButtons(t: Timer, onAdd: () -> Unit, onToggle: () -> Unit, onRes
 
 @Composable
 private fun Minutes(minutes: Int, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Column(
-        modifier.height(84.dp).clip(MaterialTheme.shapes.large).background(DgColors.Soft)
-            .clickable(role = Role.Button, onClick = onClick)
+        modifier.height(84.dp).squish(source).gel(corner = 38.dp, bevel = 21.dp)
+            .clickable(source, null, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = "Start $minutes minutes"; role = Role.Button; onClick { onClick(); true } },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {

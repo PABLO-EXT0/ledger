@@ -119,7 +119,7 @@ class AlarmService : Service() {
             val cancelPending = PendingIntent.getBroadcast(ctx, snoozeNotifId(alarmId), cancelIntent, flags)
             val openPending = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), flags)
             val notif = NotificationCompat.Builder(ctx, SNOOZE_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_clock)
+                .setSmallIcon(R.drawable.ic_clock).setColor(ctx.getColor(R.color.alarms))
                 .setContentTitle("Snoozed until $timeText")
                 .setContentText(resolvedLabel)
                 .setOngoing(true)
@@ -276,7 +276,7 @@ class AlarmService : Service() {
             }
             startForegroundCompat(
                 NotificationCompat.Builder(this, CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_clock).setContentTitle("Alarm").build()
+                    .setSmallIcon(R.drawable.ic_clock).setColor(this.getColor(R.color.alarms)).setContentTitle("Alarm").build()
             )
             ArmedStore.remove(this, id, Armed.RINGING)
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -351,7 +351,7 @@ class AlarmService : Service() {
         val waiting = queue.size - 1
         val text = "${info.timeText} - ${info.groupName}" + if (waiting > 0) " (+$waiting more)" else ""
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_clock)
+            .setSmallIcon(R.drawable.ic_clock).setColor(this.getColor(R.color.alarms))
             .setContentTitle(info.label)
             .setContentText(text)
             .setCategory(NotificationCompat.CATEGORY_ALARM)

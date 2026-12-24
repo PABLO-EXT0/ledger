@@ -33,13 +33,14 @@ object BudgetRepo {
     private val db get() = Repo.database
     private val dao get() = db.budget()
 
-    private suspend fun changed() {
+    private suspend fun changed() = Repo.followUp("budget") {
         BudgetAlerts.post(Repo.context)
         TodayWidget.update(Repo.context)
     }
 
-    suspend fun save(e: EntryEntity) {
-        db.withTransaction {
+    /** Returns its id. */
+    suspend fun save(e: EntryEntity): Long {
+        val id = db.withTransaction {
             val old = if (e.id == 0L) null else dao.entry(e.id)
             // The editor knows nothing of the key; losing it would let the month be posted again.
             val entry = if (old != null && e.sourceKey == null) e.copy(sourceKey = old.sourceKey) else e
@@ -49,9 +50,10 @@ object BudgetRepo {
                 accounts = accounts.map { if (it.id == e.account) it.copy(tracksInvest = true) else it }
             }
             require(Budget.valid(entry, accounts)) { "That entry is not possible" }
-            if (e.id == 0L) dao.insert(entry) else if (old != null) dao.update(entry)
+            if (e.id == 0L) dao.insert(entry) else e.id.also { if (old != null) dao.update(entry) }
         }
         changed()
+        return id
     }
 
     /** Returns what was removed, so it can be put back. */
@@ -348,7 +350,7 @@ object BudgetRepo {
         }
         changed()
         forgetNotice(a.reminder)
-        MoneyDue.post(Repo.context)
+        Repo.followUp("due") { MoneyDue.post(Repo.context) }
     }
 
     /**

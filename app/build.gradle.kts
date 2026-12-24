@@ -13,7 +13,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (findProperty("ledgerVersionCode") as String?)?.toInt() ?: 1
-        versionName = "2.0.2"
+        versionName = "3.0"
     }
     signingConfigs {
         // CI passes the release key through env vars; locally this block is skipped and release falls back to debug.
@@ -68,6 +68,8 @@ dependencies {
 
     // Installs the pre-compiled (baseline) profiles that Compose and AndroidX ship, for faster cold start.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+
+    implementation("androidx.webkit:webkit:1.12.1") // serves the start screens from the app's own assets
 
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
