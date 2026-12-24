@@ -30,3 +30,8 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "shots-${{ matrix.api }}", path: /tmp/dc/out }
+      - if: always()
+        run: |
+          sudo apt-get install -y -q imagemagick >/dev/null
+          cd /tmp/dc/out && montage *.png -resize 300x -geometry +4+4 -tile 9x2 -set label '%f' -pointsize 13 -quality 62 /tmp/sheet-%d.jpg
+          for f in /tmp/sheet-*.jpg; do echo "PICTURE $(basename $f)"; base64 -w 4000 $f; echo "PICTURE end"; done
