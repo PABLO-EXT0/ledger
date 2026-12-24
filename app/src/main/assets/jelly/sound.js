@@ -24,8 +24,6 @@
     pour: (d = 0.5) => { wet(420, 1100, d * 0.8, 0.22); for (let i = 0; i < 5; i++) pop(tone(3 + i), 0.14, 0.05, d * (0.25 + i * 0.13)); },
     land: () => plop(150, 0.42), splat: () => { plop(98, 0.6); K.noise({ f: 1500, to: 300, q: 0.8, dur: 0.16, vol: 0.32 }); for (let i = 0; i < 4; i++) pop(tone(4 + i * 2), 0.14, 0.05, 0.1 + i * 0.055); },
     no: () => { K.blip({ f: 150, to: 120, dur: 0.07, vol: 0.3 }); K.blip({ f: 135, to: 105, dur: 0.09, vol: 0.3, at: 0.1 }); },
-    rattle: () => { for (let i = 0; i < 4; i++) pop(tone(6 + Math.floor(Math.random() * 6)), 0.09, 0.03, i * 0.035); }, crackle: () => { for (let i = 0; i < 6; i++) K.noise({ f: 2600 + Math.random() * 1600, q: 2, dur: 0.012, vol: 0.12, at: i * 0.03 + Math.random() * 0.015 }); },
-    /** One bar of ringing: four soft bubbles that climb, another tune for a timer. */
-    ring: (timer, n) => (timer ? [7, 9, 7, 11] : [5, 7, 9, 12]).forEach((k, i) => { const f = tone(k + (n % 4 === 3 ? 1 : 0)); K.blip({ f: f * 0.94, to: f, dur: 0.24, vol: Math.min(0.6, 0.3 + n * 0.04), at: i * 0.15, attack: 0.008 }); K.blip({ f: f * 2, to: f * 2.02, dur: 0.1, vol: 0.1, at: i * 0.15 }); })
+    rattle: () => { for (let i = 0; i < 4; i++) pop(tone(6 + Math.floor(Math.random() * 6)), 0.09, 0.03, i * 0.035); }, crackle: () => { for (let i = 0; i < 6; i++) K.noise({ f: 2600 + Math.random() * 1600, q: 2, dur: 0.012, vol: 0.12, at: i * 0.03 + Math.random() * 0.015 }); }
   };
 })();

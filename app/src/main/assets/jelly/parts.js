@@ -59,7 +59,7 @@
     const from = J.workshop().canvas; for (const b of list) { const X = Math.ceil(b.W * d), Y = Math.ceil(b.H * d); into(b).drawImage(from, Math.round(b.x * d), Math.round(b.y * d), X, Y, 0, 0, X, Y); }
   }
   /** Runs all small gel that is awake. */
-  J.runGoo = dt => { if (!live.size) return; const list = [], now = A.scenes[A.scene]?.root; for (const g of live) { if (!g.el.isConnected) { live.delete(g); continue; } if (!now?.contains(g.el)) continue; const on = g.step(dt), b = g.body(); if (b) list.push(b); if (!on) live.delete(g); } pour(list); };
+  J.runGoo = dt => { if (!live.size) return false; const list = [], now = A.scenes[A.scene]?.root; for (const g of live) { if (!g.el.isConnected) { live.delete(g); continue; } if (!now?.contains(g.el)) continue; const on = g.step(dt), b = g.body(); if (b) list.push(b); if (!on) live.delete(g); } pour(list); return list.length > 0; };
   /** Brings all small gel under root to rest and draws it once, out of sight. */
   J.stillGoo = root => { const list = []; for (const g of live) if (root.contains(g.el)) { g.settle(); const b = g.body(); if (b) list.push(b); live.delete(g); } pour(list); };
   /** Weight for each of n masses strung out over a length, so that they make an even strand of radius R. */

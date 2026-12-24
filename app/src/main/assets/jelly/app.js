@@ -4,7 +4,7 @@
   'use strict';
   const DAYS_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const EMPTY = { at: 0, is24: false, currency: '', hidden: false, canUndo: '', insets: {}, alarms: {}, routine: {}, money: {}, timers: {}, problems: [] };
-  let S = EMPTY, seen = '', picked = 0;
+  let S = EMPTY, seen = '', picked = 0, front = 0, loaded = false; const level = { part: 1, go: false };
 
   /* ---- events ---- */
   const subs = {};
@@ -47,13 +47,14 @@
       const go = running(t), left = (go ? t.end - n : t.left) / 1000, total = (t.total || 0) / 1000;
       return { id: t.id, name: t.name || (total ? length(Math.round(total)) : 'Timer'), left, total, part: total ? Math.max(0, Math.min(1, left / total)) : 1, paused: !go, clock: clock(left), ends: go ? `ends ${timeAt(t.end).text}` : 'paused' };
     }).sort((a, b) => a.paused - b.paused || a.left - b.left);
-    return { list: all, main: all.find(t => t.id === picked) || all[0] || null, saved: list(S.timers.saved).map(p => ({ ...p, name: p.name || '', text: length(p.sec) })), quick: [5, 10, 15, 20, 25, 30] };
+    const main = all.find(t => t.id === picked) || all[0] || null; front = main ? main.id : null;
+    return { list: all, main, saved: list(S.timers.saved).map(p => ({ ...p, name: p.name || '', text: length(p.sec) })), quick: [5, 10, 15, 20, 25, 30] };
   }
 
   /* ---- to and from the app ---- */
   const same = s => { const { at, ...rest } = s; return JSON.stringify(rest); };
   /** Takes over a snapshot. False when it says nothing new. */
-  function take(s) { if (!s || typeof s !== 'object') return false; const is = same(s); S = { ...EMPTY, ...s }; for (const k of ['alarms', 'routine', 'money', 'timers', 'insets']) S[k] = S[k] || {}; if (is === seen) return false; seen = is; return true; }
+  function take(s) { if (!s || typeof s !== 'object' || !s.alarms) return false; loaded = true; const is = same(s); S = { ...EMPTY, ...s }; for (const k of ['alarms', 'routine', 'money', 'timers', 'insets']) S[k] = S[k] || {}; if (is === seen) return false; seen = is; return true; }
   const call = (name, ...a) => { const app = window.LedgerApp; if (!app) return null; try { return app[name](...a); } catch (e) { console.error(e); return null; } };
   const read = text => { try { return typeof text === 'string' ? JSON.parse(text) : text; } catch (e) { console.error(e); return null; } };
   /** Asks the app how things stand and tells the screens if something is different. */
@@ -66,18 +67,22 @@
     if (then) then(data);
     emit(type, { ...data, label: r.label || '' }); emit('change', { type }); plan(); return data;
   }
-  window.LedgerPush = (json, type) => { const s = read(json); if (take(s)) emit('change', { type: type || 'push' }); plan(); };
+  window.LedgerPush = (json, type) => { const s = read(json); if (take(s) && going) emit('change', { type: type || 'push' }); if (loaded && !going && L.start.then) L.start(L.start.then); plan(); };
 
+  let going = false, waiting = 0;
   const L = window.Ledger = {
     INCOME: ['Salary', 'Freelance', 'Gift', 'Refund', 'Other'], on, now, alarms, routine, money, timers,
     fmt: { time, timeAt, num, money: plain, masked: n => hid() ? '••••' : plain(n), clock, length },
-    get is24() { return !!S.is24; }, get canUndo() { return S.canUndo || ''; }, get insets() { return S.insets; }, get problems() { return list(S.problems); }, get sound() { return S.sound === true; },
+    get currency() { return S.currency || ''; }, get is24() { return !!S.is24; }, get canUndo() { return S.canUndo || ''; }, get insets() { return S.insets; }, get problems() { return list(S.problems); }, get sound() { return S.sound === true; }, get fontScale() { const f = +S.fontScale; return f > 0 ? Math.max(0.85, Math.min(1.4, f)) : 1; }, get loaded() { return loaded; },
+    /** How full the large timer is, and whether it runs. Asked for every frame, so it makes nothing new. */
+    level() { let t = null; for (const x of list(S.timers.list)) if (x.id === front) { t = x; break; } if (!t) return null; level.go = running(t); level.part = t.total > 0 ? Math.max(0, Math.min(1, (level.go ? t.end - now() : t.left) / t.total)) : 1; return level; },
     /** Minutes since midnight, the hour from 0 to 24, and the part of the day it falls in. */
     get minute() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }, get hour() { return L.minute / 60; },
     get part() { const h = L.hour; return h < 5 ? 'night' : h < 10 ? 'morning' : h < 17 ? 'day' : h < 20.5 ? 'evening' : 'night'; },
     get dateText() { return new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); },
 
     skip: key => act('skip', 'skip', [key]), unskip: key => act('unskip', 'unskip', [key]),
+    onlyToday: id => act('onlyToday', 'only', [id]),
     toggleGroup: id => act('toggleGroup', 'group', [id]), toggleAlarm: id => act('toggleAlarm', 'alarm', [id]),
     addAlarm: o => act('addAlarm', 'newalarm', [o]), moveAlarm: (id, min) => act('moveAlarm', 'movealarm', [id, min]), deleteAlarm: id => act('deleteAlarm', 'deletealarm', [id]),
     tick: key => act('tick', 'tick', [key]), skipStep: key => act('skipStep', 'stepskip', [key]), slotDone: slot => act('slotDone', 'slotdone', [slot]), buy: id => act('buy', 'buy', [id]),
@@ -92,13 +97,13 @@
     /** A page of the app itself. */
     open: route => call('open', route), buzz: kind => call('buzz', kind), drawn: () => call('ready'), scene: (name, dark) => call('scene', name, dark),
     /** Reads the first snapshot and keeps time from then on. */
-    start() { take(read(call('state'))); minuteNow = Math.floor(now() / 60000); plan(); }
+    start(then) { L.start.then = then; if (going) return; if (!loaded) take(read(call('state'))); if (!loaded) { clearTimeout(waiting); waiting = setTimeout(() => L.start(then), 120); return; } clearTimeout(waiting); going = true; minuteNow = Math.floor(now() / 60000); then(); plan(); }
   };
 
   /* ---- time: one alarm clock of its own that sleeps until the next thing changes, and not at all while nobody looks ---- */
   let bell = 0, minuteNow = 0, asked = 0;
   function plan() {
-    clearTimeout(bell); if (document.hidden) return;
+    clearTimeout(bell); if (document.hidden || !going) return;
     const n = now(); let wait = 60000 - n % 60000;
     for (const t of list(S.timers.list)) if (running(t) && t.end > n) wait = Math.min(wait, (t.end - n) % 1000 || 1000);
     const a = S.alarms.next; if (a && a.ms > n) wait = Math.min(wait, a.ms - n);
@@ -112,5 +117,5 @@
     if (over && n - asked > 2000) { asked = n; emit('change', { type: 'over' }); setTimeout(() => pull('over'), 700); }
     plan();
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(bell); return; } pull('back'); const m = Math.floor(now() / 60000); if (m !== minuteNow) { minuteNow = m; emit('minute'); emit('change', { type: 'minute' }); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(bell); return; } if (!going) return; pull('back'); emit('back'); const m = Math.floor(now() / 60000); if (m !== minuteNow) { minuteNow = m; emit('minute'); emit('change', { type: 'minute' }); } });
 })();
