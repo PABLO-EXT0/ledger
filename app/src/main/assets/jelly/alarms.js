@@ -10,7 +10,7 @@
   /** The last row of an area: the page of the app that has everything. */
   J.rest = area => `<button data-do="page:full/${area}" class="allopt">All options</button>`;
   /** A headline with a way to the page where its things are set up. */
-  J.title = (text, route, link, cls = '') => `<div class="ttl ${cls}"><h2>${text}</h2>${route ? `<button class="link plain" data-do="page:${route}"><span>${link}</span>${icon('right')}</button>` : ''}</div>`;
+  J.title = (text, route, link, cls = '') => `<div class="ttl ${cls}"><h2>${text}</h2>${route ? `<button class="link plain" data-do="page:${route}" aria-label="${text}, ${link.toLowerCase()}"><span>${link}</span>${icon('right')}</button>` : ''}</div>`;
   /** A number that can be poked and pulled. o: run(), down(), up(), left(), right(), tap(q). */
   J.holdable = (el, o) => {
     let gone = false; const at = q => { const [x, y] = A.rect(el); return [x + q.x, y + q.y]; };
@@ -138,7 +138,8 @@
     place() { const [x, y, w, h] = A.still($('.hold', sroot)), top = Math.min(h - 26, 250); return { x: [x + 8, y + (h - top) / 2, w - 16, top, { max: 0.8, tall: 1.28, skin: J.skinOn('gel', 'alarms'), from: [A.W / 2 - 60, A.H * 0.7, 120, 40] }] }; },
     tick: dt => runOn(dt)
   });
-  function time(first) { const t = L.fmt.time(set.min); A.runs.x.set(t.h); J.toggle($('.ap', sroot), t.ap === 'PM', { redraw: sroot._p !== L.part }); sroot._p = L.part; $('.half', sroot).dataset.ap = t.ap; $('.half', sroot).hidden = L.is24; $('.hold', sroot).setAttribute('aria-valuetext', t.text); const s = $('.save', sroot), say = `${set.id ? 'Move to' : 'Set for'} ${t.text}`; if (!s._say) { s._say = make('<span></span>'); s.append(s._say); } s._say.textContent = say; void first; }
+  // the large number is shared: a screen that is only made ready behind another one leaves it alone
+  function time(first) { const t = L.fmt.time(set.min); if (A.scene === 'set') A.runs.x.set(t.h); J.toggle($('.ap', sroot), t.ap === 'PM', { redraw: sroot._p !== L.part }); sroot._p = L.part; $('.half', sroot).dataset.ap = t.ap; $('.half', sroot).hidden = L.is24; $('.hold', sroot).setAttribute('aria-valuetext', t.text); const s = $('.save', sroot), say = `${set.id ? 'Move to' : 'Set for'} ${t.text}`; if (!s._say) { s._say = make('<span></span>'); s.append(s._say); } s._say.textContent = say; void first; }
   const change = (unit, by) => { const m = set.min, h = Math.floor(m / 60), n = m % 60; let H = h, M = n; if (unit === 0) H = (h + by + 24) % 24; else if (unit === 1) M = (n + by * 10 + 60) % 60; else M = Math.floor(n / 10) * 10 + (n % 10 + by + 10) % 10; set.min = H * 60 + M; time(); };
   acts.at = m => { set.min = +m; A.runs.x.knock(2); time(); J.sound?.plop(1); }; acts.am = () => { set.min %= 720; time(); }; acts.pm = () => { set.min = set.min % 720 + 720; time(); }; acts.ampm = () => { set.min = (set.min + 720) % 1440; time(); };
   acts.for = id => { set.g = +id; A.refresh(); };

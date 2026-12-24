@@ -114,7 +114,7 @@
   }
   function account() { const l = L.money().accounts; if (acc >= l.length) acc = 0; const el = $('.acc', sroot); J.text($('span', el), l[acc] ? l[acc].name : ''); el.classList.toggle('nil', l.length < 2); el.disabled = l.length < 2; el.setAttribute('aria-label', `${add ? 'Into' : 'From'} ${l[acc] ? l[acc].name : ''}, change the account`); J.redress(el); }
   J.blendHex = (a, b, t) => J.hex(K.mix(a, b, t));
-  const value = () => +amount || 0, type = quiet => { const r = A.runs.x, now = amount ? L.fmt.num(value()) : '0'; if (r.pours && !amount) return; r.set(now); if (!quiet && !amount !== !had_) chips(L.money()); had_ = amount; $('.quick', sroot).classList.toggle('used', !!amount && !choosing); $('.hold', sroot).setAttribute('aria-label', `Amount ${now}`); if (!quiet) A.place(); };
+  const value = () => +amount || 0, type = quiet => { const r = A.runs.x, now = amount ? L.fmt.num(value()) : '0'; if (r.pours && !amount || A.scene !== 'spend') return; r.set(now); if (!quiet && !amount !== !had_) chips(L.money()); had_ = amount; $('.quick', sroot).classList.toggle('used', !!amount && !choosing); $('.hold', sroot).setAttribute('aria-label', `Amount ${now}`); if (!quiet) A.place(); };
   acts.key = k => {
     if (leaving) { leaving(); leaving = null; amount = ''; } const r = A.runs.x, had = amount;
     if (k === 'del') amount = amount.slice(0, -1); else if ((amount + k).length <= 7) amount = (amount + k).replace(/^0+/, ''); if (had === amount) { r.knock(1.4); return; } type();
