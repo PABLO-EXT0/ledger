@@ -5,17 +5,23 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.activity.addCallback
+import android.view.Window
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import com.daygroups.app.R
+
+/** The window this is in, where that is not the activity's own. */
+internal val LocalWindow = staticCompositionLocalOf<Window?> { null }
 
 /**
  * A window over everything in the app, open sheets and dialogs too, that covers the whole screen.
@@ -37,7 +43,7 @@ fun FullScreenWindow(onBack: () -> Unit, content: @Composable () -> Unit) {
             // The activity's, so that the drawing stops when the app is left.
             setViewTreeLifecycleOwner(view.findViewTreeLifecycleOwner())
             setParentCompositionContext(parent)
-            setContent { shown() }
+            setContent { CompositionLocalProvider(LocalWindow provides dialog.window) { shown() } }
         }
         dialog.setContentView(inside)
         dialog.setCanceledOnTouchOutside(false)

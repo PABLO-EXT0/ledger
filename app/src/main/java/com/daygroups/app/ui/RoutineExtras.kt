@@ -2,8 +2,6 @@
 
 package com.daygroups.app.ui
 
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.ui.graphics.Shape
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
@@ -15,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,6 +50,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -134,13 +134,13 @@ fun ShoppingScreen(vm: RoutineViewModel, nav: NavController) {
 
 private val MARKS = listOf(DayMark.COMPLETE to "Complete", DayMark.PARTIAL to "Partly", DayMark.MISSED to "Missed")
 
-/** Filled when complete, tinted when partly done, only an outline when missed. */
+/** A gummy when complete, a pale one when partly done, only an outline when missed. */
 @Composable
-private fun Modifier.marked(mark: DayMark, shape: Shape): Modifier = clip(shape).then(
+private fun Modifier.marked(mark: DayMark, corner: Dp): Modifier = then(
     when (mark) {
-        DayMark.COMPLETE -> Modifier.background(DgColors.Accent)
-        DayMark.PARTIAL -> Modifier.background(DgColors.Tint)
-        DayMark.MISSED -> Modifier.border(2.dp, DgColors.Error, shape)
+        DayMark.COMPLETE -> Modifier.gel(Gum.STRONG, corner, corner * 0.75f)
+        DayMark.PARTIAL -> Modifier.gel(Gum.MILD, corner, corner * 0.6f)
+        DayMark.MISSED -> Modifier.border(2.dp, DgColors.Error, RoundedCornerShape(corner))
         DayMark.NONE -> Modifier
     }
 )
@@ -206,7 +206,7 @@ fun HistoryScreen(vm: RoutineViewModel, nav: NavController) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 MARKS.forEach { (mark, name) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.size(20.dp).marked(mark, RoundedCornerShape(6.dp)))
+                        Box(Modifier.size(20.dp).marked(mark, 8.dp))
                         Text(name, style = MaterialTheme.typography.labelMedium)
                     }
                 }
@@ -218,10 +218,10 @@ fun HistoryScreen(vm: RoutineViewModel, nav: NavController) {
 
 @Composable
 private fun DayCell(date: LocalDate, mark: DayMark, isToday: Boolean, modifier: Modifier) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(16.dp)
     val name = MARKS.firstOrNull { it.first == mark }?.second ?: "Nothing recorded"
     Box(
-        modifier.aspectRatio(1f).marked(mark, shape)
+        modifier.aspectRatio(1f).marked(mark, 16.dp)
             .then(if (isToday && mark != DayMark.COMPLETE) Modifier.border(2.dp, DgColors.Text, shape) else Modifier)
             .clearAndSetSemantics { contentDescription = "${Fmt.date(date.toEpochDay())}, ${if (isToday) "today, " else ""}$name" },
         contentAlignment = Alignment.Center

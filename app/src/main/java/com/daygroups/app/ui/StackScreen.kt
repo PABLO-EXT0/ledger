@@ -23,7 +23,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -73,14 +72,15 @@ data class Face(val figure: String, val unit: String, val title: String, val lin
     companion object { val Empty = Face("", "", "", "") }
 }
 
-/** The start of the app: a wall of dots with all four areas on it, or one of them open with a bar to the others. */
+/** The start of the app where the web screens cannot be shown: all four areas, or one of them open with a bar to the others. */
 @Composable
 fun StackScreen(
     open: Area?, onOpen: (Area?) -> Unit, nav: NavController,
-    vm: MainViewModel, routine: RoutineViewModel, budget: BudgetViewModel, wall: DotWall,
+    vm: MainViewModel, routine: RoutineViewModel, budget: BudgetViewModel,
     newTimer: Boolean, onNewTimerHandled: () -> Unit
 ) {
     BackHandler(enabled = open != null) { onOpen(null) }
+    BarIcons(!(open ?: Area.ALARMS).colors.dark)
     val minute = rememberMinute()
     val routineDay by remember { derivedStateOf { Routine.routineDay(minute.value) } }
     LaunchedEffect(routineDay) { routine.settle() }
@@ -88,9 +88,8 @@ fun StackScreen(
     val pages = rememberSaveableStateHolder()
     val timers = rememberTimers()
 
-    CompositionLocalProvider(LocalWall provides wall) {
-        DotWallBox(wall, open) {
-            // The dots carry the change from one to the other; the words only fade in.
+    Box(Modifier.fillMaxSize()) {
+        Box {
             key(open) {
                 val shown = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { shown.animateTo(1f, tween(280)) }
@@ -158,7 +157,7 @@ private fun Home(
 @Composable
 private fun AreaRow(area: Area, face: Face, onOpen: () -> Unit, modifier: Modifier, actions: @Composable () -> Unit) {
     Column(
-        modifier.clickable(interactionSource = null, indication = null, onClickLabel = "Open ${area.title}", onClick = onOpen)
+        modifier.background(DgColors.Background).clickable(interactionSource = null, indication = null, onClickLabel = "Open ${area.title}", onClick = onOpen)
             .semantics { contentDescription = "${area.title}: ${face.spoken}" }
             .padding(start = 22.dp, end = 18.dp, bottom = 6.dp)
     ) {
@@ -193,13 +192,13 @@ private fun AreaRow(area: Area, face: Face, onOpen: () -> Unit, modifier: Modifi
             )
         }
         Row(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DotNumber(area, face.figure, 15, Modifier.weight(1f).fillMaxHeight())
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { HeroFigure(area, face.figure, 96.dp) }
             Column(
                 Modifier.fillMaxHeight(), horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
             ) { actions() }
         }
-        DotStrip(area, face.strip)
+        StripPicture(face.strip)
     }
 }
 

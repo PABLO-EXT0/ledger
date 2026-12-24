@@ -1,6 +1,7 @@
 package com.daygroups.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,12 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,7 +124,7 @@ fun OneDaySection(
 
 @Composable
 private fun OneDayRow(a: DayAlarmEntity, is24: Boolean, today: LocalDate, onClick: () -> Unit) {
-    val line = DgColors.Accent
+    val source = remember { MutableInteractionSource() }
     val tag = when {
         a.missed -> "Missed"
         a.done -> "Done"
@@ -138,15 +133,8 @@ private fun OneDayRow(a: DayAlarmEntity, is24: Boolean, today: LocalDate, onClic
         else -> dayName(a.day, today).replaceFirstChar { it.uppercase() } + " only"
     }
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-            .drawBehind {
-                val w = 1.5.dp.toPx()
-                drawRoundRect(
-                    line, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(14.dp.toPx()),
-                    style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())))
-                )
-            }
-            .clickable(onClickLabel = "Edit", role = Role.Button, onClick = onClick)
+        Modifier.fillMaxWidth().squish(source).gel(corner = 28.dp, bevel = 14.dp)
+            .clickable(source, null, onClickLabel = "Edit", role = Role.Button, onClick = onClick)
             .heightIn(min = 66.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {

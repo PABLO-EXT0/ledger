@@ -2,15 +2,12 @@
 
 package com.daygroups.app.ui
 
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.role
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -50,15 +47,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,13 +88,13 @@ import com.daygroups.app.domain.Routine
 import com.daygroups.app.domain.Selection
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.ui.theme.LocalPalette
 import com.daygroups.app.util.Fmt
 import com.daygroups.app.util.Search
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import androidx.compose.ui.text.TextStyle
 import kotlin.math.roundToInt
 
 private fun monthName(m: YearMonth) = m.format(DateTimeFormatter.ofPattern("MMMM"))
@@ -237,7 +240,7 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
                 val free = total - upcomingTotal
                 Column {
                     val totalText = Fmt.masked(Fmt.money(total), hidden)
-                    DotHero(
+                    Hero(
                         Area.MONEY, totalText, spendingOf(d, today, hidden),
                         "Total balance ${if (hidden) Fmt.HIDDEN_DESC else totalText}"
                     )
@@ -470,7 +473,7 @@ private fun sumOf(entries: List<EntryEntity>, account: Int?): Long =
 @Composable
 private fun DueCard(name: String, text: String, textModifier: Modifier, onSkip: () -> Unit, onLog: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().padding(top = 12.dp).clip(MaterialTheme.shapes.large).border(1.5.dp, DgColors.Accent, MaterialTheme.shapes.large).padding(16.dp)
+        Modifier.fillMaxWidth().padding(top = 16.dp).gel(corner = 30.dp, bevel = 16.dp).padding(18.dp)
     ) {
         Text("$name is due", style = MaterialTheme.typography.headlineSmall)
         Text(text, textModifier.padding(top = 2.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
@@ -483,22 +486,23 @@ private fun DueCard(name: String, text: String, textModifier: Modifier, onSkip: 
 
 private class Bar(val name: String, val spent: Long, val limit: Int)
 
-/** One column of dots per limit, filling as it is spent and red once it is over; the white row, [marker], is where the month is. */
+/** One tube for each limit, filling as it is spent and running over past it; the line across, [marker], is where the month is. */
 @Composable
 private fun LimitBars(bars: List<Bar>, marker: Float?, hidden: Boolean, picked: String?, onPick: (String) -> Unit) {
+    val p = LocalPalette.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = 6.dp
-        val each = ((maxWidth + gap) / bars.size - gap).coerceAtLeast(58.dp)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+        val each = ((maxWidth + gap) / bars.size - gap).coerceAtLeast(66.dp)
+        val tube = minOf(each * 0.72f, 58.dp)
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
             bars.forEach { b ->
                 val part = b.spent.toFloat() / b.limit
                 val name = b.name.ifEmpty { "All" }
-                val on = if (part > 1f) DgColors.Error else DgColors.Accent
-                val off = DgColors.Tint
                 val now = DgColors.Text
+                val source = remember { MutableInteractionSource() }
                 val spoken = if (hidden) "$name, ${Fmt.HIDDEN_DESC}" else "$name, ${Fmt.money(b.spent)} of ${Fmt.money(b.limit.toLong())}"
                 Column(
-                    Modifier.width(each).clip(MaterialTheme.shapes.extraSmall).clickable(role = Role.Button) { onPick(b.name) }
+                    Modifier.width(each).squish(source, 20.dp).clickable(source, null, role = Role.Button) { onPick(b.name) }
                         .clearAndSetSemantics {
                             contentDescription = spoken
                             role = Role.Button
@@ -507,16 +511,23 @@ private fun LimitBars(bars: List<Bar>, marker: Float?, hidden: Boolean, picked: 
                         },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Canvas(Modifier.fillMaxWidth().height(150.dp)) {
-                        val rows = 15
-                        val step = size.height / rows
-                        val cols = (size.width / step).toInt().coerceIn(1, 8)
-                        val left = (size.width - (cols - 1) * step) / 2
-                        val lit = (part.coerceIn(0f, 1f) * rows).roundToInt().coerceAtLeast(if (b.spent > 0) 1 else 0)
-                        val due = marker?.let { (it * rows).roundToInt().coerceIn(1, rows) - 1 }
-                        for (r in 0 until rows) for (c in 0 until cols) {
-                            val color = if (r == due) now else if (r < lit) on else off
-                            drawCircle(color, step * if (r < lit || r == due) 0.42f else 0.3f, Offset(left + c * step, size.height - (r + 0.5f) * step))
+                    Canvas(Modifier.width(tube).height(150.dp)) {
+                        val round = size.width / 2
+                        gel(p.hollow, Offset.Zero, size, round.toDp(), 10.dp, hollow = true)
+                        val edge = 5.dp.toPx()
+                        val wide = size.width - 2 * edge
+                        val room = size.height - 2 * edge
+                        val tall = (room * part.coerceIn(0f, 1f)).coerceAtLeast(wide)
+                        if (b.spent > 0) gel(p.gel.copy(lamp = false), Offset(edge, size.height - edge - tall), Size(wide, tall), (wide / 2).toDp(), 15.dp)
+                        // Over the limit it stands above the rim and runs down the side.
+                        if (part > 1f) {
+                            val drop = 15.dp.toPx()
+                            gel(p.gel.copy(lamp = false), Offset(size.width * 0.12f, -6.dp.toPx()), Size(size.width * 0.76f, 18.dp.toPx()), 9.dp, 9.dp)
+                            gel(p.gel.copy(lamp = false), Offset(size.width - drop * 0.6f, 6.dp.toPx()), Size(drop, 46.dp.toPx()), 8.dp, 8.dp)
+                        }
+                        if (marker != null) {
+                            val y = edge + room * (1 - marker.coerceIn(0f, 1f))
+                            drawRoundRect(now, Offset(-4.dp.toPx(), y - 1.5.dp.toPx()), Size(size.width + 8.dp.toPx(), 3.dp.toPx()), CornerRadius(1.5.dp.toPx()))
                         }
                     }
                     Fig(Fmt.masked(Fmt.money(b.spent), hidden), Modifier.padding(top = 7.dp), size = 24.dp, color = if (Budget.level(b.spent, b.limit) == 2) DgColors.Error else DgColors.Text)

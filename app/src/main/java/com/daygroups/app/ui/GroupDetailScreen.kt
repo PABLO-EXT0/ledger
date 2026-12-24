@@ -2,7 +2,6 @@
 
 package com.daygroups.app.ui
 
-import java.time.LocalDateTime
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -12,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,6 +74,7 @@ import com.daygroups.app.data.REC_ONCE
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Fmt
+import java.time.LocalDateTime
 import kotlinx.coroutines.launch
 
 @Composable
@@ -222,10 +223,11 @@ fun GroupDetailScreen(vm: MainViewModel, nav: NavController, groupId: Long) {
 /** The whole group as one big switch. */
 @Composable
 private fun PowerSlab(name: String, on: Boolean, onToggle: (Boolean) -> Unit) {
+    val source = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(DgColors.Soft)
-            .toggleable(on, role = Role.Switch) {
+        Modifier.fillMaxWidth().squish(source).gel(corner = 30.dp, bevel = 15.dp)
+            .toggleable(on, source, null, role = Role.Switch) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onToggle(it)
             }
