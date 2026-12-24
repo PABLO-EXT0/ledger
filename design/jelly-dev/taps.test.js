@@ -21,11 +21,11 @@ function page() {
   const Jelly = stub({ AREAS: [] }), window = { Jelly, Kit: stub({}), Ledger };
   const context = { window, document: nothing(), performance: { now: () => clock.now }, addEventListener() {}, setTimeout() {}, clearTimeout() {} };
   vm.createContext(context);
-  for (const f of ['shell.js', 'start.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../../app/src/main/assets/jelly', f), 'utf8'), context, { filename: f });
+  for (const f of ['shell.js', 'routine.js', 'start.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../../app/src/main/assets/jelly', f), 'utf8'), context, { filename: f });
   return { tap: hook => Jelly.act(hook), done, wait: ms => { clock.now += ms; }, slow: ms => { cost = ms; } };
 }
 
-for (const [hook, other, said] of [['skip', 'skip', 'skip a'], ['tick-next', 'tick-next', 'tick s']]) {
+for (const [hook, other, said] of [['skip', 'skip', 'skip a'], ['tick-next', 'tick-next', 'tick s'], ['bought:1', 'bought:2', 'buy 1']]) {
   test(`${hook}: the second tap of a double tap does nothing`, () => {
     const p = page(); p.tap(hook); p.wait(150); p.tap(other);
     assert.deepStrictEqual(p.done, [said]);
