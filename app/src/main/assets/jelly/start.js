@@ -5,8 +5,8 @@
 
   acts.home = () => { if (A.scene === 'home') return; const s = A.scenes[A.scene]; if (s?.area && typeof s.area === 'string') A.setFront(s.area); A.go('home', { y: 60 }); J.sound?.back(); };
   acts.open = (area, el) => { A.setFront(area); const m = el ? A.mid(el) : { x: A.W / 2, y: A.H / 2 }; A.runs[area].knock(4); A.go(area, m); J.sound?.open(); };
-  acts.skip = () => { const n = L.alarms().next; if (n) L.skip(n.key); };
-  acts['tick-next'] = () => { const n = L.routine().next; if (n) L.tick(n.key); };
+  acts.skip = J.once(() => { const n = L.alarms().next; if (n) L.skip(n.key); });
+  acts['tick-next'] = J.once(() => { const n = L.routine().next; if (n) L.tick(n.key); });
   acts['timer-toggle'] = () => { const t = L.timers().main; if (t) L.toggleTimer(t.id); };
 
   const QUIET = new Set(['timertoggle', 'timerpick', 'hidden', 'undo', 'minute', 'second', 'change', 'refused', 'back']);

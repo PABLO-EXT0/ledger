@@ -101,6 +101,8 @@
 
   /* ---- hooks: every press that does something ---- */
   const acts = J.acts = {};
+  /** For a press that acts on whatever is under it: a second one right after is a double tap, not a wish for the next one. */
+  J.once = fn => { let done = -Infinity; return (...a) => { if (performance.now() - done < 600) return; try { fn(...a); } finally { done = performance.now(); } }; };
   J.act = (hook, el) => { const i = hook.indexOf(':'), k = i < 0 ? hook : hook.slice(0, i), arg = i < 0 ? '' : hook.slice(i + 1); acts[k]?.(arg, el); };
   app.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) J.act(b.dataset.do, b); });
   /** One step back: closes what lies on top, then an area. False when the start screen is all there is. */
