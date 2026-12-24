@@ -22,6 +22,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,6 +37,7 @@ import com.daygroups.app.R
 import com.daygroups.app.data.DayAlarmEntity
 import com.daygroups.app.domain.DayAlarms
 import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.ui.theme.LocalPalette
 import com.daygroups.app.util.Fmt
 import java.time.Instant
 import java.time.LocalDate
@@ -132,8 +139,18 @@ private fun OneDayRow(a: DayAlarmEntity, is24: Boolean, today: LocalDate, onClic
             .let { "Snoozed to ${Fmt.time(it.hour, it.minute, is24)}" }
         else -> dayName(a.day, today).replaceFirstChar { it.uppercase() } + " only"
     }
+    val palette = LocalPalette.current
+    val line = DgColors.Accent
+    // A dashed frame in Classic.
+    val ground = if (!palette.classic) Modifier.gel(corner = 28.dp, bevel = 14.dp) else Modifier.drawBehind {
+        val w = 1.5.dp.toPx()
+        drawRoundRect(
+            line, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(14.dp.toPx()),
+            style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())))
+        )
+    }
     Row(
-        Modifier.fillMaxWidth().squish(source).gel(corner = 28.dp, bevel = 14.dp)
+        Modifier.fillMaxWidth().squish(source).then(ground)
             .clickable(source, null, onClickLabel = "Edit", role = Role.Button, onClick = onClick)
             .heightIn(min = 66.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)

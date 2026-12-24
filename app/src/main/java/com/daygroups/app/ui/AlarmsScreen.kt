@@ -174,7 +174,7 @@ private fun rememberSkip(vm: MainViewModel): (Upcoming) -> Unit {
     val is24 = is24Hour()
     return { u ->
         // The button may have been drawn before the alarm went off.
-        if (u.trigger.isAfter(LocalDateTime.now())) {
+        if (u.trigger.isAfter(LocalDateTime.now())) TapGuard.alarmSkip.run {
             vm.setSkipNext(u.alarm, true)
             undo.offer("Skipped ${Fmt.time(u.alarm.hour, u.alarm.minute, is24)}", { vm.setSkipNext(u.alarm, false) })
         }
@@ -466,7 +466,7 @@ private fun Skipped(vm: MainViewModel, is24: Boolean, onOpen: (Upcoming) -> Unit
                     )
                 }
                 MiniButton(
-                    { vm.setSkipNext(u.alarm, false) },
+                    { TapGuard.bringBack.run { vm.setSkipNext(u.alarm, false) } },
                     Modifier.semantics { contentDescription = "Bring back ${labelOf(u.alarm)} at $time" }
                 ) { Text("Bring back") }
             }

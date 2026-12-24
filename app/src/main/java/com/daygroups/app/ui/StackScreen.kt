@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -53,6 +54,7 @@ import com.daygroups.app.domain.Routine
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.ui.theme.LocalPalette
 import java.time.format.DateTimeFormatter
 
 /** Height of the bar under an open page. */
@@ -79,6 +81,8 @@ fun StackScreen(
     vm: MainViewModel, routine: RoutineViewModel, budget: BudgetViewModel,
     newTimer: Boolean, onNewTimerHandled: () -> Unit
 ) {
+    // In the Classic look this is the start of the app, on a wall of dots.
+    val wall = if (LocalPalette.current.classic) rememberDotWall() else null
     BackHandler(enabled = open != null) { onOpen(null) }
     BarIcons(!(open ?: Area.ALARMS).colors.dark)
     val minute = rememberMinute()
@@ -88,8 +92,8 @@ fun StackScreen(
     val pages = rememberSaveableStateHolder()
     val timers = rememberTimers()
 
-    Box(Modifier.fillMaxSize()) {
-        Box {
+    CompositionLocalProvider(LocalWall provides wall) {
+        Backdrop(wall, open) {
             key(open) {
                 val shown = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { shown.animateTo(1f, tween(280)) }
@@ -114,6 +118,12 @@ fun StackScreen(
             }
         }
     }
+}
+
+/** The dots behind everything in the Classic look; nothing in Jelly. */
+@Composable
+private fun Backdrop(wall: DotWall?, open: Area?, content: @Composable () -> Unit) {
+    if (wall != null) DotWallBox(wall, open, content = content) else Box(Modifier.fillMaxSize()) { content() }
 }
 
 @Composable
@@ -156,8 +166,10 @@ private fun Home(
 /** One area at the start of the app; tapping it anywhere but on its buttons opens it. */
 @Composable
 private fun AreaRow(area: Area, face: Face, onOpen: () -> Unit, modifier: Modifier, actions: @Composable () -> Unit) {
+    val classic = LocalPalette.current.classic
     Column(
-        modifier.background(DgColors.Background).clickable(interactionSource = null, indication = null, onClickLabel = "Open ${area.title}", onClick = onOpen)
+        // The wall shows through in Classic.
+        modifier.then(if (classic) Modifier else Modifier.background(DgColors.Background)).clickable(interactionSource = null, indication = null, onClickLabel = "Open ${area.title}", onClick = onOpen)
             .semantics { contentDescription = "${area.title}: ${face.spoken}" }
             .padding(start = 22.dp, end = 18.dp, bottom = 6.dp)
     ) {
@@ -192,13 +204,14 @@ private fun AreaRow(area: Area, face: Face, onOpen: () -> Unit, modifier: Modifi
             )
         }
         Row(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { HeroFigure(area, face.figure, 96.dp) }
+            if (classic) DotNumber(area, face.figure, 15, Modifier.weight(1f).fillMaxHeight())
+            else Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { HeroFigure(area, face.figure, 96.dp) }
             Column(
                 Modifier.fillMaxHeight(), horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
             ) { actions() }
         }
-        StripPicture(face.strip)
+        if (classic) DotStrip(area, face.strip) else StripPicture(face.strip)
     }
 }
 

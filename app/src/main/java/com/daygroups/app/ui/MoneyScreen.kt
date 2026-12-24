@@ -5,6 +5,7 @@ package com.daygroups.app.ui
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -271,7 +272,7 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
                 val text = "${Fmt.masked(Fmt.cur(r.amount), hidden)}, ${Budget.accountName(r.account, d.accounts)}, due $on$more"
                 DueCard(
                     r.name, text, Modifier.amountDesc(hidden, text),
-                    onSkip = { vm.skipDue(r.id, dueMonth) { a -> undo.offer("${r.name} skipped", { vm.unanswer(a) }) } },
+                    onSkip = { TapGuard.dueSkip.run { vm.skipDue(r.id, dueMonth) { a -> undo.offer("${r.name} skipped", { vm.unanswer(a) }) } } },
                     onLog = { logging = r to dueMonth }
                 )
             }
@@ -473,7 +474,10 @@ private fun sumOf(entries: List<EntryEntity>, account: Int?): Long =
 @Composable
 private fun DueCard(name: String, text: String, textModifier: Modifier, onSkip: () -> Unit, onLog: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().padding(top = 16.dp).gel(corner = 30.dp, bevel = 16.dp).padding(18.dp)
+        Modifier.fillMaxWidth().padding(top = 16.dp).then(
+            if (LocalPalette.current.classic) Modifier.border(1.5.dp, DgColors.Accent, MaterialTheme.shapes.large)
+            else Modifier.gel(corner = 30.dp, bevel = 16.dp)
+        ).padding(18.dp)
     ) {
         Text("$name is due", style = MaterialTheme.typography.headlineSmall)
         Text(text, textModifier.padding(top = 2.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
@@ -512,6 +516,20 @@ private fun LimitBars(bars: List<Bar>, marker: Float?, hidden: Boolean, picked: 
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Canvas(Modifier.width(tube).height(150.dp)) {
+                        if (p.classic) {
+                            // A column of dots, one of them where spending should be by now.
+                            val rows = 15
+                            val step = size.height / rows
+                            val cols = (size.width / step).toInt().coerceIn(1, 8)
+                            val left = (size.width - (cols - 1) * step) / 2
+                            val lit = (part.coerceIn(0f, 1f) * rows).roundToInt().coerceAtLeast(if (b.spent > 0) 1 else 0)
+                            val due = marker?.let { (it * rows).roundToInt().coerceIn(1, rows) - 1 }
+                            for (r in 0 until rows) for (c in 0 until cols) {
+                                val color = if (r == due) now else if (r < lit) { if (part > 1f) p.error else p.accent } else p.tint
+                                drawCircle(color, step * if (r < lit || r == due) 0.42f else 0.3f, Offset(left + c * step, size.height - (r + 0.5f) * step))
+                            }
+                            return@Canvas
+                        }
                         val round = size.width / 2
                         gel(p.hollow, Offset.Zero, size, round.toDp(), 10.dp, hollow = true)
                         val edge = 5.dp.toPx()

@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -276,8 +277,17 @@ internal object GelLight {
 /** Draws a piece of gel in the middle of whatever else is being drawn. */
 internal fun DrawScope.gel(gel: Gel, at: Offset, size: Size, corner: Dp, bevel: Dp, hollow: Boolean = false, alpha: Float = 1f) {
     if (size.width < 1f || size.height < 1f) return
+    if (gel.flat) return flat(gel.body, at, size, corner, alpha)
     val p = GelLight.piece(size.width / density, size.height / density, corner.value, bevel.value, gel, hollow, density)
     drawIntoCanvas { GelLight.draw(it.nativeCanvas, p, at.x, at.y, size.width, size.height, density, alpha) }
+}
+
+/** The corners of the Classic look, which are tighter than those of the gel. */
+internal fun flatCorner(corner: Dp): Dp = if (corner >= 28.dp) 18.dp else minOf(corner, 14.dp)
+
+private fun DrawScope.flat(color: Color, at: Offset, size: Size, corner: Dp, alpha: Float) {
+    val r = min(flatCorner(corner).toPx(), min(size.width, size.height) / 2)
+    drawRoundRect(color, at, size, CornerRadius(r), alpha = alpha)
 }
 
 /** Lays a piece of gel under the content. Its shadow falls outside, so nothing above it may clip. */
@@ -285,6 +295,7 @@ internal fun DrawScope.gel(gel: Gel, at: Offset, size: Size, corner: Dp, bevel: 
 fun Modifier.gel(kind: Gum = Gum.MILD, corner: Dp = 30.dp, bevel: Dp = 21.dp, alpha: Float = 1f): Modifier {
     val p = LocalPalette.current
     val gel = when (kind) { Gum.STRONG -> p.strong; Gum.MILD -> p.mild; Gum.HOLLOW -> p.hollow }
+    if (gel.flat) return drawBehind { flat(gel.body, Offset.Zero, size, corner, alpha) }
     return drawWithCache {
         val piece = GelLight.piece(size.width / density, size.height / density, corner.value, bevel.value, gel, kind == Gum.HOLLOW, density)
         onDrawBehind { drawIntoCanvas { GelLight.draw(it.nativeCanvas, piece, 0f, 0f, size.width, size.height, density, alpha) } }
@@ -309,8 +320,12 @@ fun Modifier.squish(source: InteractionSource, corner: Dp = 30.dp): Modifier {
         }
     }
     val focused by source.collectIsFocusedAsState()
-    val ring = LocalPalette.current.text
+    val palette = LocalPalette.current
+    val ring = palette.text
+    // The Classic look does not move under a finger: it lightens.
+    val flat = palette.classic
     return graphicsLayer {
+        if (flat) return@graphicsLayer
         // A long row gives as much under a finger as a small button, not as much more as it is wider.
         val give = min(1f, 150.dp.toPx() / max(size.width, 1f))
         scaleX = 1f + 0.045f * press.value * give
@@ -319,9 +334,11 @@ fun Modifier.squish(source: InteractionSource, corner: Dp = 30.dp): Modifier {
     }.drawWithCache {
         onDrawWithContent {
             drawContent()
+            val r = if (flat) flatCorner(corner) else corner
+            if (flat && press.value > 0f) drawRoundRect(ring, cornerRadius = CornerRadius(r.toPx()), alpha = 0.12f * press.value.coerceIn(0f, 1f))
             if (focused) {
                 val o = 4.dp.toPx()
-                drawRoundRect(ring, Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o), CornerRadius(corner.toPx() + o), Stroke(3.dp.toPx()))
+                drawRoundRect(ring, Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o), CornerRadius(r.toPx() + o), Stroke(3.dp.toPx()))
             }
         }
     }

@@ -41,6 +41,12 @@ sealed interface Strip {
 /** The number at the top of a page, in gel, with its picture under it. */
 @Composable
 fun Hero(area: Area, text: String, strip: Strip?, description: String, modifier: Modifier = Modifier) {
+    if (LocalPalette.current.classic) {
+        // On the wall of dots where the page lies over one; on its own dots where it does not.
+        if (LocalWall.current != null) DotHero(area, text, strip, description, modifier)
+        else DotText(text, 132.dp, modifier.fillMaxWidth())
+        return
+    }
     val tall = if (LocalConfiguration.current.screenHeightDp < 520) 76.dp else 132.dp
     Column(
         modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics { contentDescription = description },

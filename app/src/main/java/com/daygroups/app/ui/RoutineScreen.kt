@@ -132,8 +132,10 @@ fun RoutineAction(vm: RoutineViewModel) {
     val (p, slot) = data?.let { Routine.nextUp(it.products, it.logs, now) } ?: return
     val day = Routine.routineDay(now).toEpochDay()
     GoButton("Done", {
-        vm.setLog(p.id, slot, LOG_DONE)
-        undo.offer("${p.name} ticked", { vm.restoreLog(day, p.id, slot, null) })
+        TapGuard.routineDone.run {
+            vm.setLog(p.id, slot, LOG_DONE)
+            undo.offer("${p.name} ticked", { vm.restoreLog(day, p.id, slot, null) })
+        }
     }, icon = R.drawable.ic_tick, description = "Tick ${p.name}")
 }
 

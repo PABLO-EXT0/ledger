@@ -103,7 +103,7 @@
       chips(t); type(true);
     },
     leave() { leaving?.(); leaving = null; },
-    place() { const [x, y, w, h] = A.still($('.hold', sroot)), top = Math.min(h - 18, 176), [a, b, c, e] = A.still($('.total', sroot)); return { money: [a, b + 4, c, e - 8, { max: 0.3 }], x: [x + 6, y + (h - top) / 2, w - 12, top, { max: 0.7, tall: 1.2, skin: amount || A.runs.x.pours ? J.skinOn('gel', 'money') : J.skinOn('mild', 'money'), from: [A.W / 2 - 30, A.H * 0.4, 60, 40] }] }; },
+    place() { const [x, y, w, h] = A.still($('.hold', sroot)), top = Math.min(h - 18, 176), [a, b, c, e] = A.still($('.total', sroot)); return { money: [a, b + 4, c, e - 8, { max: 0.3 }], x: [x + 6, y + (h - top) / 2, w - 12, top, { max: 0.7, skin: amount || A.runs.x.pours ? J.skinOn('gel', 'money') : J.skinOn('mild', 'money'), from: [A.W / 2 - 30, A.H * 0.4, 60, 40] }] }; },
     tick(dt) { let busy = false; for (const c of cups.values()) { c.y.step(dt); c.t.step(dt); if (!c.b.isConnected) continue; c.f.style.transform = `translateY(${((1 - c.y.x) * 100).toFixed(2)}%) rotate(${(c.t.x * 3).toFixed(2)}deg)`; if (!c.y.still || !c.t.still) busy = true; } return busy; }
   });
   /** The row over the categories: what is spent often, or, after a tap on the account, all accounts. */

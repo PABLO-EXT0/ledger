@@ -52,6 +52,7 @@ import com.daygroups.app.domain.Backups
 import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Routine
 import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.ui.theme.Look
 import com.daygroups.app.util.Fmt
 import com.daygroups.app.util.Perms
 import com.daygroups.app.util.Updater
@@ -90,6 +91,10 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            SettingsSection("Theme") {
+                Segments(Look.entries.map { it to it.title }, Look.now) { if (it != Look.now) vm.setLook(it) }
+            }
+
             SettingsSection("Exclusive days") {
                 Text(
                     "On the days you pick, only one group rings: the one you switched on last. Any other group " +

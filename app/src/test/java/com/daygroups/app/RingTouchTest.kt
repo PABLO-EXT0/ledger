@@ -13,6 +13,7 @@ import com.daygroups.app.alarm.AlarmScheduler
 import com.daygroups.app.alarm.AlarmService
 import com.daygroups.app.alarm.RingInfo
 import com.daygroups.app.ui.RingScreen
+import com.daygroups.app.ui.theme.Look
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -24,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 
@@ -33,7 +35,8 @@ import org.robolectric.shadows.ShadowChoreographer
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RingTouchTest {
     private var info by mutableStateOf(RingInfo(1, "Wake up", "Mornings", "6:30 AM", null, false, 10))
-    private lateinit var activity: ComponentActivity
+    private lateinit var controller: ActivityController<ComponentActivity>
+    private val activity get() = controller.get()
     private var down = 0L
 
     private fun run(ms: Long) = repeat((ms / 16).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) }
@@ -41,7 +44,7 @@ class RingTouchTest {
     @Before fun show() {
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         ShadowChoreographer.setPaused(true)
-        activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         activity.setContent { RingScreen(info) }
         run(200)
     }
@@ -93,5 +96,25 @@ class RingTouchTest {
         assertEquals(emptyList<Any>(), sent())
         press(1500)
         assertEquals(listOf(AlarmService.ACTION_DISMISS to 2L), sent())
+
+        // The Classic look rings too: a tap anywhere snoozes, and only the button held down stops.
+        try {
+            Look.set(RuntimeEnvironment.getApplication(), Look.CLASSIC)
+            info = info.copy(alarmId = 3)
+            run(900)
+            press(60)
+            assertEquals(listOf(AlarmService.ACTION_SNOOZE to 3L), sent())
+            press(900, 0.94f)
+            assertEquals("let go early", emptyList<Any>(), sent())
+            run(600)
+            press(2000, 0.94f)
+            assertEquals(listOf(AlarmService.ACTION_DISMISS to 3L), sent())
+        } finally {
+            Look.set(RuntimeEnvironment.getApplication(), Look.JELLY)
+            // Nothing may be left waiting: the clock that Compose keeps would stay stopped for the next class.
+            run(500)
+            controller.pause().stop().destroy()
+            run(500)
+        }
     }
 }

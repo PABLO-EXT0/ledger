@@ -58,6 +58,7 @@ import com.daygroups.app.data.ProductEntity
 import com.daygroups.app.domain.DayMark
 import com.daygroups.app.domain.Routine
 import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.ui.theme.LocalPalette
 import com.daygroups.app.util.Fmt
 import java.time.LocalDate
 import java.time.YearMonth
@@ -139,7 +140,7 @@ private val MARKS = listOf(DayMark.COMPLETE to "Complete", DayMark.PARTIAL to "P
 private fun Modifier.marked(mark: DayMark, corner: Dp): Modifier = then(
     when (mark) {
         DayMark.COMPLETE -> Modifier.gel(Gum.STRONG, corner, corner * 0.75f)
-        DayMark.PARTIAL -> Modifier.gel(Gum.MILD, corner, corner * 0.6f)
+        DayMark.PARTIAL -> Modifier.gel(if (LocalPalette.current.classic) Gum.HOLLOW else Gum.MILD, corner, corner * 0.6f)
         DayMark.MISSED -> Modifier.border(2.dp, DgColors.Error, RoundedCornerShape(corner))
         DayMark.NONE -> Modifier
     }

@@ -5,4 +5,8 @@
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+    <!-- The window and the splash screen of the Classic look. -->
+    <style name="Theme.DayGroups.Classic">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>

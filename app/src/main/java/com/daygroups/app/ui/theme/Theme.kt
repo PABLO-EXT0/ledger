@@ -61,7 +61,9 @@ enum class Part(val dark: Boolean) {
 data class Gel(
     val ground: Color, val deep: Color, val body: Color, val glow: Color, val lite: Color, val shade: Color, val spot: Color,
     /** Lit from inside, with a halo in place of a shadow. */
-    val lamp: Boolean = false, val wet: Float = 0.95f
+    val lamp: Boolean = false, val wet: Float = 0.95f,
+    /** The Classic look: no gel, one plain fill of [body]. */
+    val flat: Boolean = false
 )
 
 /** The colours of one part of the app: [text] on [card], and [accent] for what can be done next. */
@@ -78,10 +80,13 @@ data class Palette(
     val raised: Color,
     /** The numbers, the main buttons, the other buttons, and hollows pressed into the ground. */
     val gel: Gel, val strong: Gel, val mild: Gel, val hollow: Gel,
-    val dark: Boolean
+    val dark: Boolean,
+    /** Belongs to the Classic look. */
+    val classic: Boolean = false
 ) {
     /** On a gummy of the main colour: what a main button or a finished item looks like. */
     fun inverse(): Palette {
+        if (classic) return classicOn(accent, onAccent)
         val back = strong.body
         val front = onAccent
         return copy(
@@ -91,8 +96,36 @@ data class Palette(
     }
 
     /** What a picked choice looks like. */
-    fun picked(): Palette = inverse()
+    fun picked(): Palette = if (classic) classicOn(text, card) else inverse()
 }
+
+private fun plain(c: Color) = Gel(c, c, c, c, c, c, c, flat = true)
+
+/** A palette of the Classic look: [soft] fills the secondary buttons, [accent] what can be done next. */
+private fun classic(
+    card: Color, text: Color, tint: Color, soft: Color, accent: Color, onAccent: Color,
+    warn: Color, error: Color, good: Color, secondary: Color, muted: Color, raised: Color
+) = Palette(
+    card, text, tint, soft, accent, onAccent, warn, error, good, secondary, muted, raised,
+    gel = plain(accent), strong = plain(accent), mild = plain(soft), hollow = plain(tint), dark = true, classic = true
+)
+
+/** What stands on a [back] of the accent colour or of white. */
+private fun classicOn(back: Color, front: Color): Palette {
+    val tint = lerp(back, front, 0.16f)
+    return classic(
+        back, front, tint, tint, front, back, Color(0xFF5A2300), Color(0xFF6E0500), Color(0xFF063A14),
+        lerp(front, back, 0.14f), lerp(front, back, 0.22f), back
+    // What is picked or done lays its own strong piece inside these colours: that has to stay the ground itself.
+    ).copy(gel = plain(back), strong = plain(back))
+}
+
+private fun classicArea(accent: Long, onAccent: Long) = classic(
+    card = Color.Black, text = Color.White, tint = Color(0xFF2A2A32), soft = Color(0xFF1B1B20),
+    accent = Color(accent), onAccent = Color(onAccent),
+    warn = Color(0xFFFFC46B), error = Color(0xFFFF9C8A), good = Color(0xFF7BE3AE),
+    secondary = Color(0xFFA8A8B4), muted = Color(0xFFA8A8B4), raised = Color(0xFF101013)
+)
 
 /** [this], moved toward [ink] until it reads on all of [grounds]. */
 private fun Color.readableOn(grounds: List<Color>, ink: Color, least: Float = 4.6f): Color {
@@ -149,30 +182,30 @@ private fun palette(part: Part, black: Long, vararg row: Long): Palette {
 }
 
 /** The four parts of the app, each a ground and a gel of its own for every part of the day. */
-enum class Area(val title: String, private val looks: Map<Part, Palette>) {
+enum class Area(val title: String, private val looks: Map<Part, Palette>, private val dots: Palette) {
     ALARMS("Alarms", looks(0x330C00,
         longArrayOf(0xFFCDB2, 0x3A0F00, 0x7A3312, 0xD42C00, 0xFF5410, 0xFFB03A, 0xFFF1DA, 0xD2622F, 0xFFA04A),
         longArrayOf(0xFFB184, 0x330C00, 0x6B2807, 0xCC2A00, 0xFF4E0C, 0xFFB83E, 0xFFF3DC, 0xC64E1C, 0xFF9238),
         longArrayOf(0xA82E08, 0xFFF0E2, 0xFFD3B4, 0xD83200, 0xFF7114, 0xFFD056, 0xFFF6DE, 0x5E1300, 0xFF7A26),
-        longArrayOf(0x1C0A03, 0xFFE9D6, 0xE0AE8E, 0xB32200, 0xFF5A10, 0xFFB53C, 0xFFF3D6, 0x000000, 0xB23405))),
+        longArrayOf(0x1C0A03, 0xFFE9D6, 0xE0AE8E, 0xB32200, 0xFF5A10, 0xFFB53C, 0xFFF3D6, 0x000000, 0xB23405)), classicArea(0xFFFF7A3D, 0xFF2E0F00)),
     ROUTINE("Routine", looks(0x380017,
         longArrayOf(0xFFC4DC, 0x3D0019, 0x85204F, 0xC40052, 0xF5186F, 0xFF8FA8, 0xFFEFF2, 0xD04A86, 0xFF7FA6),
         longArrayOf(0xFFA6CA, 0x380017, 0x741341, 0xB80050, 0xF01069, 0xFF94A4, 0xFFF0F2, 0xC62E72, 0xFF6C9C),
         longArrayOf(0x960A46, 0xFFECF3, 0xFFC2D9, 0xD20A56, 0xFF4288, 0xFFB3A6, 0xFFF2F0, 0x4A0021, 0xFF4585),
-        longArrayOf(0x1E040E, 0xFFE3ED, 0xE3A0BB, 0xA00343, 0xFA2074, 0xFF8CA6, 0xFFEDF0, 0x000000, 0xA00A45))),
+        longArrayOf(0x1E040E, 0xFFE3ED, 0xE3A0BB, 0xA00343, 0xFA2074, 0xFF8CA6, 0xFFEDF0, 0x000000, 0xA00A45)), classicArea(0xFFFF6EA9, 0xFF3D0420)),
     MONEY("Money", looks(0x002215,
         longArrayOf(0xC6F0CF, 0x00291A, 0x1D5E3C, 0x007A3E, 0x0FAE5A, 0xB8F05A, 0xF4FFE0, 0x3FA868, 0x86E07A),
         longArrayOf(0x9FE6B2, 0x002215, 0x0F4D2F, 0x006C38, 0x07A052, 0xBFF04E, 0xF6FFE0, 0x239453, 0x6CD869),
         longArrayOf(0x075A36, 0xEAFFEA, 0xB4EDC1, 0x0A9450, 0x26CB70, 0xE2FF6A, 0xFBFFE6, 0x002B14, 0x46D06C),
-        longArrayOf(0x031A0F, 0xE2FBE4, 0x96CDA5, 0x00642F, 0x10B45E, 0xBDF556, 0xF6FFE0, 0x000000, 0x08763D))),
+        longArrayOf(0x031A0F, 0xE2FBE4, 0x96CDA5, 0x00642F, 0x10B45E, 0xBDF556, 0xF6FFE0, 0x000000, 0x08763D)), classicArea(0xFF46E296, 0xFF00301A)),
     TIMER("Timer", looks(0x03133D,
         longArrayOf(0xBBDDFF, 0x04184A, 0x25508F, 0x0A3FD6, 0x1F6BFF, 0x5AD4FF, 0xEAFBFF, 0x3F7FD6, 0x6DB8FF),
         longArrayOf(0x93C8FF, 0x03133D, 0x163F7C, 0x0836C6, 0x175FFA, 0x5EDCFF, 0xECFCFF, 0x2768C6, 0x4FAAFF),
         longArrayOf(0x133C9C, 0xECF5FF, 0xBCD9FF, 0x1A5CF0, 0x4391FF, 0x8BF0FF, 0xF0FEFF, 0x04164A, 0x4E9CFF),
-        longArrayOf(0x050F28, 0xE2F0FF, 0x9CBCEB, 0x0A34B8, 0x2673FF, 0x66DEFF, 0xECFCFF, 0x000000, 0x1649C0)));
+        longArrayOf(0x050F28, 0xE2F0FF, 0x9CBCEB, 0x0A34B8, 0x2673FF, 0x66DEFF, 0xECFCFF, 0x000000, 0x1649C0)), classicArea(0xFF6FB4FF, 0xFF001C42));
 
-    /** Its colours at this time of day. */
-    val colors: Palette get() = at(Part.now)
+    /** Its colours in the look in use: in Jelly those of this time of day, in Classic always the same. */
+    val colors: Palette get() = if (Look.classic) dots else at(Part.now)
     fun at(part: Part): Palette = looks.getValue(part)
 }
 
@@ -201,7 +234,7 @@ private fun scheme(p: Palette): ColorScheme = (if (p.dark) darkColorScheme() els
     tertiary = p.accent, onTertiary = p.onAccent, tertiaryContainer = p.accent, onTertiaryContainer = p.onAccent,
     background = p.card, onBackground = p.text, surface = p.card, onSurface = p.text,
     surfaceVariant = p.tint, onSurfaceVariant = p.secondary, surfaceTint = p.card,
-    inverseSurface = p.strong.body, inverseOnSurface = p.onAccent,
+    inverseSurface = if (p.classic) Color.White else p.strong.body, inverseOnSurface = if (p.classic) Color.Black else p.onAccent,
     surfaceContainerLowest = p.raised, surfaceContainerLow = p.raised, surfaceContainer = p.raised,
     surfaceContainerHigh = p.raised, surfaceContainerHighest = p.tint,
     outline = p.muted, outlineVariant = p.tint,
@@ -226,6 +259,14 @@ val Body = FontFamily(
 
 /** Times, sums and counts that are not large enough to be gel. */
 val Numerals = Body
+
+/** Sofia Sans, the face of the Classic look, and its narrower cut for figures. The dots are drawn from the narrow one too. */
+private val ClassicBody = FontFamily(
+    Font(R.font.sofia_sans_medium, FontWeight.Medium),
+    Font(R.font.sofia_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.sofia_sans_bold, FontWeight.Bold)
+)
+private val ClassicNumerals = FontFamily(Font(R.font.sofia_sans_semi_condensed_bold, FontWeight.Bold))
 
 private fun numerals(size: Int) = TextStyle(
     fontFamily = Numerals, fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = (size * 1.08f).sp, fontFeatureSettings = "tnum"
@@ -253,15 +294,38 @@ private val DgType = Typography(
     labelSmall = body(14, FontWeight.Bold)
 )
 
+private val ClassicShapes = Shapes(
+    extraSmall = RoundedCornerShape(14.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(26.dp)
+)
+
+private fun TextStyle.classicText() = copy(fontFamily = ClassicBody)
+private fun TextStyle.classicFigure() = copy(fontFamily = ClassicNumerals)
+
+private val ClassicType = DgType.run {
+    copy(
+        displayLarge = displayLarge.classicFigure(), displayMedium = displayMedium.classicFigure(), displaySmall = displaySmall.classicFigure(),
+        headlineLarge = headlineLarge.classicFigure(), headlineMedium = headlineMedium.classicFigure(),
+        headlineSmall = headlineSmall.classicText().copy(fontSize = 22.sp, lineHeight = (22 * 1.28f).sp),
+        titleLarge = titleLarge.classicText(), titleMedium = titleMedium.classicText(), titleSmall = titleSmall.classicText(),
+        bodyLarge = bodyLarge.classicText(), bodyMedium = bodyMedium.classicText(), bodySmall = bodySmall.classicText(),
+        labelLarge = labelLarge.classicText(), labelMedium = labelMedium.classicText(), labelSmall = labelSmall.classicText()
+    )
+}
+
 /** Paints [content] in [palette]. */
 @Composable
 fun CardTheme(palette: Palette, content: @Composable () -> Unit) {
     val colors = remember(palette) { scheme(palette) }
     CompositionLocalProvider(LocalPalette provides palette) {
-        MaterialTheme(colorScheme = colors, shapes = DgShapes, typography = DgType) {
+        val type = if (palette.classic) ClassicType else DgType
+        MaterialTheme(colorScheme = colors, shapes = if (palette.classic) ClassicShapes else DgShapes, typography = type) {
             CompositionLocalProvider(
                 LocalContentColor provides palette.text,
-                LocalTextStyle provides DgType.bodyLarge,
+                LocalTextStyle provides type.bodyLarge,
                 content = content
             )
         }

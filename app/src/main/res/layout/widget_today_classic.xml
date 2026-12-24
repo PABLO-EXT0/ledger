@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_classic"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:text="Ledger · Today"
+            android:textColor="@color/classic_alarms"
+            android:textSize="13sp"
+        android:paddingStart="6dp" />
+
+        <TextView
+            android:id="@+id/today_add_expense"
+            android:contentDescription="Add expense"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:gravity="center"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:paddingStart="14dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:text="+ Expense"
+            android:textColor="@color/classic_on_money"
+            android:textSize="12sp"
+        android:background="@drawable/widget_card_money_classic"
+        android:paddingEnd="14dp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/today_alarm_row"
+        android:minHeight="48dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:background="@drawable/widget_card_alarms_classic"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp" >
+
+        <TextView
+            android:id="@+id/today_alarm_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="@color/classic_on_alarms"
+            android:textSize="22sp"
+        android:fontFamily="sans-serif-medium" />
+
+        <TextView
+            android:id="@+id/today_alarm_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/classic_on_alarms"
+            android:textSize="13sp"
+        android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/today_routine_row"
+        android:minHeight="48dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:background="@drawable/widget_card_routine_classic"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp" >
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Routine"
+            android:textColor="@color/classic_on_routine"
+            android:textSize="13sp"
+        android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/today_routine_progress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="@color/classic_on_routine"
+            android:textSize="14sp"
+        android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+</LinearLayout>

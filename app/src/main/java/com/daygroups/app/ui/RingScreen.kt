@@ -68,6 +68,7 @@ import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.ui.theme.LocalPalette
+import com.daygroups.app.ui.theme.Look
 import com.daygroups.app.ui.theme.Part
 import kotlin.math.PI
 import kotlin.math.max
@@ -143,6 +144,11 @@ private class Squeeze(private val still: Boolean) {
  */
 @Composable
 fun RingScreen(info: RingInfo) {
+    if (Look.classic) ClassicRingScreen(info) else GelRingScreen(info)
+}
+
+@Composable
+private fun GelRingScreen(info: RingInfo) {
     val ctx = LocalContext.current
     fun send(action: String) {
         ctx.startService(Intent(ctx, AlarmService::class.java).setAction(action).putExtra(AlarmScheduler.EXTRA_ID, info.alarmId))

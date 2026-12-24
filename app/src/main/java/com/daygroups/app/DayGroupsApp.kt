@@ -13,6 +13,7 @@ import com.daygroups.app.alarm.BudgetAlerts
 import com.daygroups.app.alarm.DayAlarmRunner
 import com.daygroups.app.alarm.MoneyDue
 import com.daygroups.app.alarm.Reminders
+import com.daygroups.app.ui.theme.Look
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -22,6 +23,8 @@ class DayGroupsApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Readable before the first unlock, so the ringing screen knows its look then too.
+        Look.load(this)
         AlarmService.ensureChannel(this)
         Reminders.ensureChannel(this)
         BudgetAlerts.ensureChannel(this)

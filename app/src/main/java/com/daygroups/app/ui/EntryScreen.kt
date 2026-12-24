@@ -72,6 +72,7 @@ import com.daygroups.app.domain.Budget
 import com.daygroups.app.domain.Money
 import com.daygroups.app.domain.Recount
 import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.ui.theme.LocalPalette
 import com.daygroups.app.util.Fmt
 import java.time.LocalDate
 import kotlin.math.abs
@@ -414,7 +415,7 @@ internal fun NumberPad(corner: String, onCorner: () -> Unit, onDigit: (String) -
                     val spoken = when (k) { "⌫" -> "Erase digit"; "−" -> "Below zero"; "+" -> "Plus"; else -> k }
                     val source = remember { MutableInteractionSource() }
                     Box(
-                        Modifier.weight(1f).height(key).squish(source).gel(corner = 26.dp, bevel = 17.dp)
+                        Modifier.weight(1f).height(key).squish(source, 26.dp).gel(if (LocalPalette.current.classic) Gum.HOLLOW else Gum.MILD, corner = 26.dp, bevel = 17.dp)
                             .clickable(source, null, role = Role.Button) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 when (k) { "⌫" -> onErase(); corner -> onCorner(); else -> onDigit(k) }

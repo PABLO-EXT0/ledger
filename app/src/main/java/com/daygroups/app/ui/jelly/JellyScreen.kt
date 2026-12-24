@@ -114,6 +114,6 @@ private fun IconFigure() {
     )
     Image(
         painterResource(R.drawable.ic_launcher_gel), contentDescription = null,
-        modifier = Modifier.size(200.dp).graphicsLayer { scaleX = swell; scaleY = 2f - swell }
+        modifier = Modifier.size(200.dp).graphicsLayer { scaleX = swell; scaleY = swell }
     )
 }
