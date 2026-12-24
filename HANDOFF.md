@@ -1,4 +1,13 @@
-# Handoff: Ledger 3.0, the Jelly look (2026-12-24)
+# Handoff: Ledger 3.1 (2026-12-24)
+
+## 3.1
+- Gel numbers are no longer drawn taller than their design (they were stretched 1.16 to 1.35 times in the web pages and 1.22 to
+  1.28 times in the native pictures, which showed on tall narrow phones). Only the timer still stretches, while it is pulled.
+- Settings, Theme: Jelly (default) or Classic, the look of 2.0.2 on today's data and rules. The choice is in device-protected
+  storage (`ui/theme/Look.kt`), so ringing before the first unlock can read it. Classic uses no web view. The backup does not carry it.
+- New icon, Jelly clock: launcher (with a one-colour version for themed icons), notification and tile mark, start screen, `icon.svg`.
+- Not tried on any phone or emulator: checked with tests, Robolectric pictures and the pages in desktop Chromium.
+- On a real phone, check: the numbers, both themes (switching, ringing locked, after a reboot before unlock), the icon.
 
 ## 3.0 (2026-12-24)
 - New look: the numbers are soft gel that can be poked, pulled and swiped. The start screen and the four areas are web pages in
