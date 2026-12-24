@@ -203,10 +203,12 @@ fun TimerPage(clock: TimerClock, nav: NavController, openNew: Boolean, onOpenNew
                         onToggle = { clock.toggle(main) },
                         onRestart = { clock.change(main) { Repo.restartTimer(it) } },
                         onCancel = {
-                            val left = main.remaining(clock.now)
-                            Repo.cancelTimer(main.id)
-                            clock.refresh()
-                            undo.offer("Timer canceled", { Repo.restoreTimer(main, left); clock.refresh() })
+                            TapGuard.timerCancel.run {
+                                val left = main.remaining(clock.now)
+                                Repo.cancelTimer(main.id)
+                                clock.refresh()
+                                undo.offer("Timer canceled", { Repo.restoreTimer(main, left); clock.refresh() })
+                            }
                         }
                     )
                 }

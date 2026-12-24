@@ -272,7 +272,7 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
                 val text = "${Fmt.masked(Fmt.cur(r.amount), hidden)}, ${Budget.accountName(r.account, d.accounts)}, due $on$more"
                 DueCard(
                     r.name, text, Modifier.amountDesc(hidden, text),
-                    onSkip = { vm.skipDue(r.id, dueMonth) { a -> undo.offer("${r.name} skipped", { vm.unanswer(a) }) } },
+                    onSkip = { TapGuard.dueSkip.run { vm.skipDue(r.id, dueMonth) { a -> undo.offer("${r.name} skipped", { vm.unanswer(a) }) } } },
                     onLog = { logging = r to dueMonth }
                 )
             }
