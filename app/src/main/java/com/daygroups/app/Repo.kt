@@ -3,6 +3,7 @@ package com.daygroups.app
 import android.content.Context
 import android.content.SharedPreferences
 import android.text.format.DateFormat
+import android.util.Log
 import androidx.room.Room
 import com.daygroups.app.alarm.AlarmScheduler
 import com.daygroups.app.alarm.AlarmService
@@ -60,6 +61,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -355,8 +357,8 @@ object Repo {
     }
 
     /**
-     * In the context of a change that somebody is waiting for: what only follows from the change (arming, widgets,
-     * notices) then runs right after it in [followScope] instead of holding the answer back.
+     * In the context of a change that somebody is waiting for: what only follows from the change (widgets, notices)
+     * then runs right after it in [followScope] instead of holding the answer back. Alarms are armed before it.
      */
     internal object AnswerFirst : CoroutineContext.Element, CoroutineContext.Key<AnswerFirst> {
         override val key: CoroutineContext.Key<*> get() = this
@@ -394,10 +396,22 @@ object Repo {
     }
 
     /** Reschedule every alarm, refresh widget and Quick Settings tile. Call after any change. */
-    suspend fun afterChange(booted: Boolean = false, backup: Boolean = true) = followUp("change $booted $backup") { catchUp(booted, backup) }
+    suspend fun afterChange(booted: Boolean = false, backup: Boolean = true) {
+        // Not left to followUp when somebody is waiting: the process may die once it has the answer, and a saved alarm must be armed.
+        val armed = coroutineContext[AnswerFirst] != null && try {
+            AlarmScheduler.rescheduleAll(app, booted)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("Ledger", "arming", e) // the change is saved, so it is not refused; the follow-up tries again
+            false
+        }
+        followUp("change $booted $backup $armed") { catchUp(booted, backup, arm = !armed) }
+    }
 
-    private suspend fun catchUp(booted: Boolean, backup: Boolean) {
-        AlarmScheduler.rescheduleAll(app, booted)
+    private suspend fun catchUp(booted: Boolean, backup: Boolean, arm: Boolean) {
+        if (arm) AlarmScheduler.rescheduleAll(app, booted)
         DayGroupsWidget.update(app)
         TodayWidget.update(app)
         DayGroupsTile.refresh(app)

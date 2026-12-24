@@ -15,6 +15,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -410,11 +411,18 @@ class JellyActionsTest {
 
     private fun armed() = shadowOf(alarmManager).scheduledAlarms.map { it.triggerAtMs }
 
-    @Test fun alarmsAreArmedAfterTheAnswer() = io {
+    @Test fun alarmsAreArmedBeforeTheAnswer() = io {
         val g = group()
-        act("addAlarm", JSONObject().put("min", soon.hour * 60 + soon.minute).put("g", g))
         Repo.followedUp()
-        assertTrue(Schedule.epochSecond(soon) * 1000 in armed())
+        val gate = CompletableDeferred<Unit>()
+        // Holds back everything deferred, as if the process ended right after the answer.
+        withContext(Repo.AnswerFirst) { Repo.followUp("gate") { gate.await() } }
+        try {
+            act("addAlarm", JSONObject().put("min", soon.hour * 60 + soon.minute).put("g", g))
+            assertTrue(Schedule.epochSecond(soon) * 1000 in armed())
+        } finally {
+            gate.complete(Unit)
+        }
     }
 
     @Test fun movingAnAfterMidnightAlarm() = io {
