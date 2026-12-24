@@ -100,8 +100,10 @@ class JellyWindowTest {
         run(300)
         w.evaluateJavascript("none", null)
         // Somebody else changes something: the widget, a notification, a page of the app.
-        thread(isDaemon = true) { kotlinx.coroutines.runBlocking { Repo.saveDayAlarm(0, 6, 30, "Elsewhere") } }
+        val other = thread(isDaemon = true) { kotlinx.coroutines.runBlocking { Repo.saveDayAlarm(0, 6, 30, "Elsewhere") } }
         until("push") { "LedgerPush" in shadow.lastEvaluatedJavascript }
+        // Seen through to its end: left behind, it keeps the scheduler's lock and a later test class waits for ever.
+        until("saved") { !other.isAlive }
     }
 
     @Test fun `a page of the app opens over the web view and back returns to it`() {
