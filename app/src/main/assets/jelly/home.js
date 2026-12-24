@@ -97,13 +97,21 @@
           else if (q.moved && Math.abs(q.vx) > 520 && Math.abs(q.dx) > 36 && Math.abs(q.vx) > Math.abs(q.vy)) turn(q.dx < 0 ? 1 : -1);
         }
       });
-      // swipe up opens the front area from the words and buttons too: the number alone is out of a thumb's reach. A wide slop leaves a shaky tap its click
+      // the swipes work from the words and buttons too: the number alone is out of a thumb's reach. A wide slop leaves a shaky tap its click
       for (const el of [$('.words', r), $('.acts', r)]) {
-        let done = false; const open = () => { done = true; J.act('open:' + A.front); };
+        let done = false; const open = () => { done = true; J.act('open:' + A.front); }, side = dx => { done = true; turn(dx < 0 ? 1 : -1); };
         K.drag(el, {
           slop: 24, down() { done = false; },
-          move(q) { if (!done && q.dy < -60 && -q.dy > Math.abs(q.dx)) open(); },
-          up(q) { if (!done && !q.lost && q.moved && q.vy < -650 && q.dy < -30 && -q.vy > Math.abs(q.vx)) open(); }
+          move(q) {
+            if (done) return;
+            if (q.dy < -60 && -q.dy > Math.abs(q.dx)) open();
+            else if (Math.abs(q.dx) > 96 && Math.abs(q.dx) > Math.abs(q.dy) * 1.2) side(q.dx);
+          },
+          up(q) {
+            if (done || q.lost || !q.moved) return;
+            if (q.vy < -650 && q.dy < -30 && -q.vy > Math.abs(q.vx)) open();
+            else if (Math.abs(q.vx) > 520 && Math.abs(q.dx) > 36 && Math.abs(q.vx) > Math.abs(q.vy)) side(q.dx);
+          }
         });
       }
       $('.tray', r).addEventListener('click', e => { const n = e.target.closest('[data-swap]'); if (n) swap(n.dataset.swap, A.mid(n)); });
