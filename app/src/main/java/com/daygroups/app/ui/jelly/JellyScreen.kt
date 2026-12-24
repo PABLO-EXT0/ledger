@@ -100,14 +100,16 @@ fun JellyScreen(host: JellyHost, front: Boolean, modifier: Modifier = Modifier) 
                 }
             )
         }
-        // The page needs a moment to come up; until then the drop of the app's icon stands in for it.
-        AnimatedVisibility(!host.visible, Modifier.align(Alignment.Center), enter = EnterTransition.None, exit = fadeOut(tween(180))) { Drop() }
+        // The page needs a moment to come up; until then the figure of the app's icon stands in for it.
+        AnimatedVisibility(!host.visible, Modifier.fillMaxSize(), enter = EnterTransition.None, exit = fadeOut(tween(180))) {
+            Box(Modifier.background(Area.ALARMS.colors.card), Alignment.Center) { IconFigure() }
+        }
     }
 }
 
 @Composable
-private fun Drop() {
-    val swell by rememberInfiniteTransition(label = "drop").animateFloat(
+private fun IconFigure() {
+    val swell by rememberInfiniteTransition(label = "icon").animateFloat(
         0.94f, 1.04f, infiniteRepeatable(tween(620, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "swell"
     )
     Image(
