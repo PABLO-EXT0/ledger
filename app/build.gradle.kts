@@ -69,6 +69,8 @@ dependencies {
     // Installs the pre-compiled (baseline) profiles that Compose and AndroidX ship, for faster cold start.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
+    implementation("androidx.webkit:webkit:1.12.1") // serves the start screens from the app's own assets
+
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")

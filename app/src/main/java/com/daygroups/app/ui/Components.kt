@@ -75,6 +75,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -199,6 +200,9 @@ fun Say(text: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** The way out of a page that has none of its own because it can also be a part of the start. */
+val LocalPageBack = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 /**
  * One full screen: a header with the way out ([onClose], where there is one), a title and [actions], then the body.
  * [foot] stays put under a scrolling body, or beside it where the screen is too low for both.
@@ -210,14 +214,17 @@ fun Page(
     actions: @Composable RowScope.() -> Unit = {}, foot: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val out = onClose ?: LocalPageBack.current
     Column(modifier.fillMaxSize().imePadding()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 6.dp, end = 10.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            if (onClose != null) IconButton(onClick = onClose) { Icon(closeIcon, closeLabel) }
+            if (out != null) IconButton(onClick = out) {
+                if (onClose != null) Icon(closeIcon, closeLabel) else Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+            }
             Text(
-                title, Modifier.padding(start = if (onClose == null) 16.dp else 0.dp).weight(1f).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                title, Modifier.padding(start = if (out == null) 16.dp else 0.dp).weight(1f).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp)
             )
             actions()

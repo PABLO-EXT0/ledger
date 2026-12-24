@@ -39,7 +39,7 @@ import org.json.JSONObject
 /** The user is told [message]; nothing was changed. [open] is a page of the app that can do it. */
 class Refused(message: String, val open: String? = null) : Exception(message)
 
-enum class Part { ALARMS, ROUTINE, MONEY }
+enum class Section { ALARMS, ROUTINE, MONEY }
 
 /**
  * What an action did. [parts] are read again before [data] is worked out from how things stand afterwards; [undo] takes
@@ -47,7 +47,7 @@ enum class Part { ALARMS, ROUTINE, MONEY }
  */
 class Outcome(
     val label: String,
-    val parts: Set<Part>,
+    val parts: Set<Section>,
     val undo: (suspend () -> Unit)?,
     val data: (JellyData) -> JSONObject
 )
@@ -63,9 +63,9 @@ class JellyActions(private val is24: () -> Boolean) {
         const val LATE = "Too late to undo."
         val KEY = Regex("([zd]?)(\\d{1,18}):(\\d{1,18})")
         val STEP = Regex("(\\d{1,18}):([msn])")
-        val ALARMS = setOf(Part.ALARMS)
-        val ROUTINE = setOf(Part.ROUTINE)
-        val MONEY = setOf(Part.MONEY)
+        val ALARMS = setOf(Section.ALARMS)
+        val ROUTINE = setOf(Section.ROUTINE)
+        val MONEY = setOf(Section.MONEY)
     }
 
     private val dao get() = Repo.dao
@@ -328,7 +328,7 @@ class JellyActions(private val is24: () -> Boolean) {
         val category = if (Budget.HEALTH in names) Budget.HEALTH else names.firstOrNull() ?: Budget.HEALTH
         val b = RoutineRepo.bought(id, 1, p.price, account?.id, category) ?: throw Refused(GONE)
         val paid = if (b.entry != 0L) ", ${masked(p.price.toLong())} from ${account?.name}" else ""
-        return Outcome("${p.name} bought$paid", setOf(Part.ROUTINE, Part.MONEY), { RoutineRepo.unbuy(b) }) { d ->
+        return Outcome("${p.name} bought$paid", setOf(Section.ROUTINE, Section.MONEY), { RoutineRepo.unbuy(b) }) { d ->
             val left = JellySnapshot.routine(d).getJSONArray("stock").objects().find { it.getLong("id") == id }?.opt("left")
             JSONObject().put("id", id).put("name", p.name).put("left", left ?: JSONObject.NULL).put("paid", if (b.entry != 0L) p.price else 0)
         }
