@@ -101,7 +101,7 @@ fun JellyScreen(host: JellyHost, front: Boolean, modifier: Modifier = Modifier) 
             )
         }
         // The page needs a moment to come up; until then the drop of the app's icon stands in for it.
-        AnimatedVisibility(!host.ready, Modifier.align(Alignment.Center), enter = EnterTransition.None, exit = fadeOut(tween(180))) { Drop() }
+        AnimatedVisibility(!host.visible, Modifier.align(Alignment.Center), enter = EnterTransition.None, exit = fadeOut(tween(180))) { Drop() }
     }
 }
 

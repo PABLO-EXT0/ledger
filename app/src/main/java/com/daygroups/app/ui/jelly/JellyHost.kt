@@ -95,6 +95,9 @@ class JellyHost(app: Application) : AndroidViewModel(app) {
     /** The page has drawn its first frame. */
     var ready by mutableStateOf(false)
         private set
+    /** That frame, or the scene asked for from outside, has reached the screen. */
+    var visible by mutableStateOf(false)
+        private set
     /** The area of the scene that is open, for the colour of pages without one of their own. */
     var area by mutableStateOf(Area.ALARMS)
         private set
@@ -201,6 +204,7 @@ class JellyHost(app: Application) : AndroidViewModel(app) {
         val old = page ?: return
         page = null
         ready = false
+        visible = false
         (old.parent as? ViewGroup)?.removeView(old)
         old.destroy()
         if (failed) {
@@ -299,6 +303,14 @@ class JellyHost(app: Application) : AndroidViewModel(app) {
         @JavascriptInterface fun ready() = ui {
             ready = true
             going?.let { going = null; go(it) }
+            // After the page has gone where it was asked to, so that the start screen does not flash by.
+            view.evaluateJavascript("1") {
+                view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) { if (view === page) visible = true }
+                })
+            }
+            // Behind another page nothing is drawn, and the callback may wait for long.
+            main.postDelayed({ if (view === page) visible = true }, 1500)
         }
 
         @JavascriptInterface fun scene(name: String?, isDark: Boolean) = ui {
