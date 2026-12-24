@@ -34,6 +34,7 @@ import java.time.ZoneId
 import com.daygroups.app.data.MIGRATION_9_10
 import androidx.room.withTransaction
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import com.daygroups.app.data.VIB_OFF
@@ -364,6 +365,8 @@ object Repo {
     private val followScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val followTurn = Mutex()
     private val owed: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** How long the next one waits for one that does not come to an end; that one is left running. */
+    internal var followPatience = 15_000L
 
     /** Runs [block] now, or soon under [AnswerFirst]. One that has not begun yet stands for all of its [name]. */
     internal suspend fun followUp(name: String, block: suspend () -> Unit) {
@@ -371,7 +374,8 @@ object Repo {
         if (owed.add(name)) followScope.launch {
             followTurn.withLock {
                 owed.remove(name) // first, so that a change made from here on gets a run of its own
-                block()
+                val job = followScope.launch { block() }
+                withTimeoutOrNull(followPatience) { job.join() } // a stuck widget must not keep later alarms from being armed
             }
         }
     }
