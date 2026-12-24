@@ -76,9 +76,8 @@
     get currency() { return S.currency || ''; }, get is24() { return !!S.is24; }, get canUndo() { return S.canUndo || ''; }, get insets() { return S.insets; }, get problems() { return list(S.problems); }, get sound() { return S.sound === true; }, get fontScale() { const f = +S.fontScale; return f > 0 ? Math.max(0.85, Math.min(1.4, f)) : 1; }, get loaded() { return loaded; },
     /** How full the large timer is, and whether it runs. Asked for every frame, so it makes nothing new. */
     level() { let t = null; for (const x of list(S.timers.list)) if (x.id === front) { t = x; break; } if (!t) return null; level.go = running(t); level.part = t.total > 0 ? Math.max(0, Math.min(1, (level.go ? t.end - now() : t.left) / t.total)) : 1; return level; },
-    /** Minutes since midnight, the hour from 0 to 24, and the part of the day it falls in. */
+    /** Minutes since midnight, and the hour from 0 to 24. */
     get minute() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }, get hour() { return L.minute / 60; },
-    get part() { const h = L.hour; return h < 5 ? 'night' : h < 10 ? 'morning' : h < 17 ? 'day' : h < 20.5 ? 'evening' : 'night'; },
     get dateText() { return new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); },
 
     skip: key => act('skip', 'skip', [key]), unskip: key => act('unskip', 'unskip', [key]),
@@ -95,7 +94,7 @@
     undo: () => act('undo', 'undo', []),
 
     /** A page of the app itself. */
-    open: route => call('open', route), buzz: kind => call('buzz', kind), drawn: () => call('ready'), scene: (name, dark) => call('scene', name, dark),
+    open: route => call('open', route), buzz: kind => call('buzz', kind), drawn: () => call('ready'), scene: name => call('scene', name),
     /** Reads the first snapshot and keeps time from then on. */
     start(then) { L.start.then = then; if (going) return; if (!loaded) take(read(call('state'))); if (!loaded) { clearTimeout(waiting); waiting = setTimeout(() => L.start(then), 120); return; } clearTimeout(waiting); going = true; minuteNow = Math.floor(now() / 60000); then(); plan(); }
   };

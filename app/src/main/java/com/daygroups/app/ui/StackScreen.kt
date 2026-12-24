@@ -84,7 +84,6 @@ fun StackScreen(
     // In the Classic look this is the start of the app, on a wall of dots.
     val wall = if (LocalPalette.current.classic) rememberDotWall() else null
     BackHandler(enabled = open != null) { onOpen(null) }
-    BarIcons(!(open ?: Area.ALARMS).colors.dark)
     val minute = rememberMinute()
     val routineDay by remember { derivedStateOf { Routine.routineDay(minute.value) } }
     LaunchedEffect(routineDay) { routine.settle() }

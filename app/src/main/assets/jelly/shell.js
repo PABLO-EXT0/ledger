@@ -23,7 +23,7 @@
   /* ---- colours of what lies on another area's ground ---- */
   const mixed = {};
   /** The gel of one area lying on the ground of another: which is 'gel', 'strong', 'mild', or 'rest' for something that is not running. */
-  J.skinOn = (which, area, on = A.look.area) => { const part = L.part; return mixed[[which, area, on, part]] ||= (() => { const a = J.look(area, part), b = J.look(on, part), s = which === 'gel' ? a.gel : which === 'rest' ? J.blend(a.mild.gel, a.gel, 0.5) : a[which].gel; return area === on ? s : { ...s, ground: b.gel.ground, shade: b.gel.shade }; })(); };
+  J.skinOn = (which, area, on = A.look.area) => { return mixed[[which, area, on]] ||= (() => { const a = J.look(area), b = J.look(on), s = which === 'gel' ? a.gel : which === 'rest' ? J.blend(a.mild.gel, a.gel, 0.5) : a[which].gel; return area === on ? s : { ...s, ground: b.gel.ground, shade: b.gel.shade }; })(); };
   /** Gives a button its gel. kind: 'strong' or 'mild'; area: whose colour, or the scene's own. */
   J.gummy = (el, kind = 'mild', o = {}) => { el.classList.add('gummy', kind); const area = () => o.area || A.look.area; el._ink = () => { el.style.color = J.look(area())[kind].ink; }; el._ink(); return J.dress(el, { bevel: 21, r: 30, ...o, skin: () => J.skinOn(kind, area()) }); };
 
@@ -90,7 +90,7 @@
     if (was && was !== s) { was.leave?.(name); const r = was.root; r.classList.remove('on'); r.inert = true; if (!o.jump && !K.calm) { r.classList.add('off'); clearTimeout(r._t); r._t = setTimeout(() => r.classList.remove('off'), 200); } }
     A.scene = name; A.data = o.data; const area = typeof s.area === 'function' ? s.area() : s.area, look = J.look(area); paint(look); s.root.classList.remove('off'); s.root.classList.add('on'); s.root.inert = false;
     raise(s);
-    if (was !== s) s.enter?.(o); s.show?.(s.root, o.data, true); J.redressAll(s.root); A.place(o.jump); A.flood(look.ground, o.x ?? A.W / 2, o.y ?? A.H / 2, o.jump); A.dirty = true; J.seat(); L.scene(name, look.dark);
+    if (was !== s) s.enter?.(o); s.show?.(s.root, o.data, true); J.redressAll(s.root); A.place(o.jump); A.flood(look.ground, o.x ?? A.W / 2, o.y ?? A.H / 2, o.jump); A.dirty = true; J.seat(); L.scene(name);
     if (A.owed && s.notice !== 'later') { const n = A.owed; A.owed = null; J.note(n); }
     if (was && was !== s) s.root.focus({ preventScroll: true }); // a screen reader goes along
   };

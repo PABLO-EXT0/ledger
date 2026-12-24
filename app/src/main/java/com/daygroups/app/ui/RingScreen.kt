@@ -1,6 +1,5 @@
 package com.daygroups.app.ui
 
-import android.app.Activity
 import android.content.Intent
 import android.os.SystemClock
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -24,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -45,7 +43,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -56,7 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -69,7 +65,6 @@ import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.ui.theme.LocalPalette
 import com.daygroups.app.ui.theme.Look
-import com.daygroups.app.ui.theme.Part
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
@@ -156,8 +151,7 @@ private fun GelRingScreen(info: RingInfo) {
     val isTimer = info.alarmId >= Repo.TIMER_BASE
     val area = if (isTimer) Area.TIMER else Area.ALARMS
     // It can appear under a finger that was already on its way to something else.
-    // The app may have been asleep since another part of the day.
-    val shownAt = remember(info) { Part.refresh(); SystemClock.uptimeMillis() }
+    val shownAt = remember(info) { SystemClock.uptimeMillis() }
     val time = info.timeText.substringBefore(' ')
     val still = remember { motionOff(ctx) }
     // Fresh for every ring, so a finger still holding cannot stop the next one too.
@@ -171,8 +165,7 @@ private fun GelRingScreen(info: RingInfo) {
 
     CardTheme(area.colors) {
         val p = LocalPalette.current
-        BarIcons(!p.dark)
-        val beat = lerp(p.card, p.gel.body, if (p.gel.lamp) 0.2f else if (p.dark) 0.12f else 0.3f)
+        val beat = lerp(p.card, p.gel.body, 0.2f)
         BoxWithConstraints(Modifier.fillMaxSize().drawBehind {
             squeeze.frame
             drawRect(lerp(p.card, beat, squeeze.pulse * (1 - squeeze.hold * 0.8f)))
@@ -262,7 +255,7 @@ private fun HoldToStop(
 private fun RingTime(spoken: String, time: String, area: Area, squeeze: Squeeze, modifier: Modifier) {
     val res = LocalContext.current.resources
     val p = LocalPalette.current
-    val digits = remember(time, area, p.dark) { GelDigits.of(res, area, p.dark, time) }
+    val digits = remember(time, area) { GelDigits.of(res, area, time) }
     if (digits == null) {
         // Digits of another script, or a picture that would not load: the time has to be there all the same.
         Box(modifier.semantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
@@ -283,17 +276,4 @@ private fun RingTime(spoken: String, time: String, area: Area, squeeze: Squeeze,
             )
         }
     })
-}
-
-/** Dark icons in the system bars on a light ground, for the window this is in. */
-@Composable
-internal fun BarIcons(dark: Boolean) {
-    val view = LocalView.current
-    val window = (view.context as? Activity)?.window ?: return
-    SideEffect {
-        WindowCompat.getInsetsController(window, view).run {
-            isAppearanceLightStatusBars = dark
-            isAppearanceLightNavigationBars = dark
-        }
-    }
 }

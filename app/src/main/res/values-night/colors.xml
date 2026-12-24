@@ -1,8 +1,0 @@
-<resources>
-    <color name="background">#FF1C0A03</color>
-    <color name="text_secondary">#FFE0AE8E</color>
-    <color name="on_alarms">#FFFFE9D6</color>
-    <color name="on_routine">#FF380017</color>
-    <color name="on_money">#FF002215</color>
-    <color name="widget_title">#FFFFE9D6</color>
-</resources>

@@ -1,4 +1,11 @@
-# Handoff: Ledger 3.2 (2026-12-24)
+# Handoff: Ledger 3.3 (2026-12-24)
+
+## 3.3
+- Dark at all times (the owner's rule for every app: no light look anywhere). Jelly uses what were its night colours at every hour; the morning, day and
+  evening colours, `Part`, and their digit pictures are gone. Do not add a light look back.
+- Classic: the hold-to-stop button, picked choices, filled day marks and the undo bar are no longer white.
+- From Android 12 the start-up screen shows the gel figure on the dark ground, without the icon's light disc. The launcher icon is unchanged.
+- Alarm scheduling and ringing logic were not touched. Not tried on a phone or emulator.
 
 ## 3.2
 - Start screen: the left and right swipes also work on the words and buttons in the middle, at the same height as the swipe up
@@ -25,7 +32,7 @@
   pages of the four areas are behind All options. They also take over, with the native `StackScreen`, when the phone's WebView
   is missing, older than Chrome 80, or keeps failing.
 - To stop an alarm, hold the number until it melts. The button at the bottom snoozes.
-- The colours change with the hour: morning, day, evening, night. The font is Google Sans Flex (OFL, in `docs/licenses`).
+- The colours changed with the hour until 3.3; they are now always the night ones. The font is Google Sans Flex (OFL, in `docs/licenses`).
 - `design/jelly-dev/` runs the pages in a desktop browser with made-up data; `design/alive/` has the three mockups it was picked from.
 - Every push to `main` publishes a release (`.github/workflows/release.yml`), except README.md / icon.svg only changes.
 

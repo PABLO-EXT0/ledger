@@ -28,11 +28,9 @@ import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.ui.theme.Look
-import com.daygroups.app.ui.theme.Part
 import java.io.File
 import java.time.Duration
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.YearMonth
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -126,9 +124,7 @@ class LookTest {
         fun shoot(name: String, area: Area, tall: Boolean = true, held: Long = 0, content: @Composable (NavController) -> Unit) {
             if (only != null && only.none { name.startsWith(it) }) return
             RuntimeEnvironment.setQualifiers("+" + (if (tall) size else System.getenv("LOOK_SIZE") ?: "w390dp-h844dp") + "-xhdpi")
-            for (part in System.getenv("LOOK_PARTS")?.split(',')?.map { Part.valueOf(it) } ?: listOf(Part.MORNING, Part.NIGHT)) {
-                val at = LocalTime.of(when (part) { Part.MORNING -> 8; Part.DAY -> 13; Part.EVENING -> 18; Part.NIGHT -> 23 }, 0)
-                Part.refresh(at)
+            run {
                 val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
                 val a = c.get()
                 a.setContent {
@@ -138,10 +134,7 @@ class LookTest {
                         CardTheme(area.colors) { Box(Modifier.fillMaxSize().background(DgColors.Background)) { content(nav) } }
                     }
                 }
-                idle(300)
-                Part.refresh(at)
-                idle(700)
-                Part.refresh(at)
+                idle(1000)
                 // The dots of the ringing screen take their size from being drawn, which nothing does here by itself.
                 a.window.decorView.let { v -> v.draw(Canvas(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888))) }
                 idle(600)
@@ -162,7 +155,7 @@ class LookTest {
                     v.draw(canvas)
                     canvas.restore()
                 }
-                File(dir, "$name-${part.name.lowercase()}${if (Look.classic) "-classic" else ""}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                File(dir, "$name${if (Look.classic) "-classic" else ""}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 c.pause().stop().destroy()
                 idle(50)
             }
@@ -206,8 +199,8 @@ class LookTest {
     @Test fun widgetPieces() {
         val res = System.getenv("LOOK_PIECES")
         assumeTrue(res != null)
-        for (part in listOf(Part.MORNING, Part.NIGHT)) for (area in listOf(Area.ALARMS, Area.ROUTINE, Area.MONEY)) {
-            val p = area.at(part)
+        for (area in listOf(Area.ALARMS, Area.ROUTINE, Area.MONEY)) {
+            val p = area.colors
             val gel = if (area == Area.ALARMS) p.mild else p.strong
             val piece = GelLight.piece(200f, 48f, 24f, 14f, gel, false, 2f)
             // The outer part of the shadow is given up for room.
@@ -224,7 +217,7 @@ class LookTest {
             for (i in -1..1) { out.setPixel(w / 2 + 1 + i, 0, black); out.setPixel(0, h / 2 + 1 + i, black) }
             for (x in 20 until w - 20) out.setPixel(x + 1, h + 1, black)
             for (y in 10 until h - 10) out.setPixel(w + 1, y + 1, black)
-            val dir = File(res!!, if (part == Part.NIGHT) "drawable-night-xhdpi" else "drawable-xhdpi").apply { mkdirs() }
+            val dir = File(res!!, "drawable-xhdpi").apply { mkdirs() }
             File(dir, "widget_card_${area.name.lowercase()}.9.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
@@ -232,10 +225,10 @@ class LookTest {
     @Test fun widgets() {
         val dir = System.getenv("LOOK")
         assumeTrue(dir != null)
-        for (night in listOf("notnight", "night")) for ((name, layout, tall) in listOf(Triple("today", R.layout.widget_today, 190), Triple("groups", R.layout.widget_day_groups, 160),
+        for ((name, layout, tall) in listOf(Triple("today", R.layout.widget_today, 190), Triple("groups", R.layout.widget_day_groups, 160),
             Triple("today-classic", R.layout.widget_today_classic, 190), Triple("groups-classic", R.layout.widget_day_groups_classic, 160)
         )) {
-            RuntimeEnvironment.setQualifiers("+w390dp-h844dp-$night-xhdpi")
+            RuntimeEnvironment.setQualifiers("+w390dp-h844dp-xhdpi")
             val c = android.view.ContextThemeWrapper(RuntimeEnvironment.getApplication(), android.R.style.Theme_DeviceDefault)
             val v = android.view.LayoutInflater.from(c).inflate(layout, null)
             fun set(id: Int, s: String) { v.findViewById<android.widget.TextView>(id)?.text = s }
@@ -244,7 +237,7 @@ class LookTest {
             v.layout(0, 0, 600, tall * 2)
             val pic = Bitmap.createBitmap(600, tall * 2, Bitmap.Config.ARGB_8888)
             v.draw(Canvas(pic))
-            File(dir!!, "widget-$name-$night.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(dir!!, "widget-$name.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 

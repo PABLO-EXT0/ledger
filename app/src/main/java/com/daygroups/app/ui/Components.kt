@@ -125,8 +125,6 @@ import com.daygroups.app.data.GroupEntity
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.ui.theme.Inverted
 import com.daygroups.app.ui.theme.LocalPalette
-import com.daygroups.app.ui.theme.Part
-import com.daygroups.app.ui.theme.Picked
 import com.daygroups.app.ui.theme.Raised
 import com.daygroups.app.util.Fmt
 import java.time.LocalDate
@@ -325,7 +323,7 @@ fun Chip(
             ),
         propagateMinConstraints = true
     ) {
-        Picked(selected) {
+        Inverted(selected) {
             Box(Modifier.heightIn(min = minHeight).padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                 ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.Center)) { label() }
             }
@@ -333,10 +331,10 @@ fun Chip(
     }
 }
 
-/** What lies under one of several choices: strong gel when it is picked, or plain white in the Classic look. */
+/** What lies under one of several choices: strong gel when it is picked, or the plain accent colour in the Classic look. */
 @Composable
 private fun Modifier.choice(on: Boolean, corner: Dp, bevel: Dp): Modifier =
-    if (on && LocalPalette.current.classic) background(DgColors.Text, RoundedCornerShape(flatCorner(corner)))
+    if (on && LocalPalette.current.classic) background(DgColors.Accent, RoundedCornerShape(flatCorner(corner)))
     else gel(if (on) Gum.STRONG else Gum.MILD, corner, bevel)
 
 /** Two or three choices side by side, the same width. */
@@ -522,7 +520,7 @@ fun PrimaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     WideButton(onClick, Modifier.fillMaxWidth(), primary = true, enabled = enabled) { Text(text) }
 }
 
-/** Current time, which the colours follow too, refreshed once a minute while the screen is visible. Read it only where it is shown. */
+/** Current time, refreshed once a minute while the screen is visible. Read it only where it is shown. */
 @Composable
 fun rememberMinute(): State<LocalDateTime> {
     val state = remember { mutableStateOf(LocalDateTime.now()) }
@@ -532,7 +530,6 @@ fun rememberMinute(): State<LocalDateTime> {
             while (true) {
                 val n = LocalDateTime.now()
                 state.value = n
-                Part.refresh(n.toLocalTime())
                 delay(60_000L - (n.second * 1000L + n.nano / 1_000_000L))
             }
         }
@@ -661,7 +658,7 @@ fun LedgerSheet(
 private fun Modifier.dayMark(runs: Boolean, muted: Boolean): Modifier {
     if (!LocalPalette.current.classic) return gel(if (runs) Gum.STRONG else Gum.HOLLOW, corner = 13.dp, bevel = if (runs) 10.dp else 6.dp)
     val shape = RoundedCornerShape(9.dp)
-    return if (runs) background(DgColors.Text, shape) else border(2.dp, if (muted) DgColors.Error else DgColors.Soft, shape)
+    return if (runs) background(DgColors.Accent, shape) else border(2.dp, if (muted) DgColors.Error else DgColors.Soft, shape)
 }
 
 /** An answer at the foot of a dialog. */

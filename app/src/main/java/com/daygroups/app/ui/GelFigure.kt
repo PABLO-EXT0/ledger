@@ -59,52 +59,31 @@ internal object GelDigits {
 
     private fun chars(text: String) = text.map { if (it == '−') '-' else if (it == '•') 'o' else it }
 
-    private fun id(area: Area, dark: Boolean, c: Char): Int? = when (area) {
-        Area.ALARMS -> if (dark) when (c) {
+    private fun id(area: Area, c: Char): Int? = when (area) {
+        Area.ALARMS -> when (c) {
             '0' -> R.drawable.ring_alarms_night_0; '1' -> R.drawable.ring_alarms_night_1; '2' -> R.drawable.ring_alarms_night_2
             '3' -> R.drawable.ring_alarms_night_3; '4' -> R.drawable.ring_alarms_night_4; '5' -> R.drawable.ring_alarms_night_5
             '6' -> R.drawable.ring_alarms_night_6; '7' -> R.drawable.ring_alarms_night_7; '8' -> R.drawable.ring_alarms_night_8
             '9' -> R.drawable.ring_alarms_night_9; ':' -> R.drawable.ring_alarms_night_colon; else -> null
-        } else when (c) {
-            '0' -> R.drawable.ring_alarms_day_0; '1' -> R.drawable.ring_alarms_day_1; '2' -> R.drawable.ring_alarms_day_2
-            '3' -> R.drawable.ring_alarms_day_3; '4' -> R.drawable.ring_alarms_day_4; '5' -> R.drawable.ring_alarms_day_5
-            '6' -> R.drawable.ring_alarms_day_6; '7' -> R.drawable.ring_alarms_day_7; '8' -> R.drawable.ring_alarms_day_8
-            '9' -> R.drawable.ring_alarms_day_9; ':' -> R.drawable.ring_alarms_day_colon; else -> null
         }
-        Area.TIMER -> if (dark) when (c) {
+        Area.TIMER -> when (c) {
             '0' -> R.drawable.ring_timer_night_0; '1' -> R.drawable.ring_timer_night_1; '2' -> R.drawable.ring_timer_night_2
             '3' -> R.drawable.ring_timer_night_3; '4' -> R.drawable.ring_timer_night_4; '5' -> R.drawable.ring_timer_night_5
             '6' -> R.drawable.ring_timer_night_6; '7' -> R.drawable.ring_timer_night_7; '8' -> R.drawable.ring_timer_night_8
             '9' -> R.drawable.ring_timer_night_9; ':' -> R.drawable.ring_timer_night_colon; else -> null
-        } else when (c) {
-            '0' -> R.drawable.ring_timer_day_0; '1' -> R.drawable.ring_timer_day_1; '2' -> R.drawable.ring_timer_day_2
-            '3' -> R.drawable.ring_timer_day_3; '4' -> R.drawable.ring_timer_day_4; '5' -> R.drawable.ring_timer_day_5
-            '6' -> R.drawable.ring_timer_day_6; '7' -> R.drawable.ring_timer_day_7; '8' -> R.drawable.ring_timer_day_8
-            '9' -> R.drawable.ring_timer_day_9; ':' -> R.drawable.ring_timer_day_colon; else -> null
         }
-        Area.ROUTINE -> if (dark) when (c) {
+        Area.ROUTINE -> when (c) {
             '0' -> R.drawable.ring_routine_night_0; '1' -> R.drawable.ring_routine_night_1; '2' -> R.drawable.ring_routine_night_2
             '3' -> R.drawable.ring_routine_night_3; '4' -> R.drawable.ring_routine_night_4; '5' -> R.drawable.ring_routine_night_5
             '6' -> R.drawable.ring_routine_night_6; '7' -> R.drawable.ring_routine_night_7; '8' -> R.drawable.ring_routine_night_8
             '9' -> R.drawable.ring_routine_night_9; '/' -> R.drawable.ring_routine_night_slash; else -> null
-        } else when (c) {
-            '0' -> R.drawable.ring_routine_day_0; '1' -> R.drawable.ring_routine_day_1; '2' -> R.drawable.ring_routine_day_2
-            '3' -> R.drawable.ring_routine_day_3; '4' -> R.drawable.ring_routine_day_4; '5' -> R.drawable.ring_routine_day_5
-            '6' -> R.drawable.ring_routine_day_6; '7' -> R.drawable.ring_routine_day_7; '8' -> R.drawable.ring_routine_day_8
-            '9' -> R.drawable.ring_routine_day_9; '/' -> R.drawable.ring_routine_day_slash; else -> null
         }
-        Area.MONEY -> if (dark) when (c) {
+        Area.MONEY -> when (c) {
             '0' -> R.drawable.ring_money_night_0; '1' -> R.drawable.ring_money_night_1; '2' -> R.drawable.ring_money_night_2
             '3' -> R.drawable.ring_money_night_3; '4' -> R.drawable.ring_money_night_4; '5' -> R.drawable.ring_money_night_5
             '6' -> R.drawable.ring_money_night_6; '7' -> R.drawable.ring_money_night_7; '8' -> R.drawable.ring_money_night_8
             '9' -> R.drawable.ring_money_night_9; ',' -> R.drawable.ring_money_night_comma; '.' -> R.drawable.ring_money_night_dot
             '-' -> R.drawable.ring_money_night_minus; 'o' -> R.drawable.ring_money_night_hidden; else -> null
-        } else when (c) {
-            '0' -> R.drawable.ring_money_day_0; '1' -> R.drawable.ring_money_day_1; '2' -> R.drawable.ring_money_day_2
-            '3' -> R.drawable.ring_money_day_3; '4' -> R.drawable.ring_money_day_4; '5' -> R.drawable.ring_money_day_5
-            '6' -> R.drawable.ring_money_day_6; '7' -> R.drawable.ring_money_day_7; '8' -> R.drawable.ring_money_day_8
-            '9' -> R.drawable.ring_money_day_9; ',' -> R.drawable.ring_money_day_comma; '.' -> R.drawable.ring_money_day_dot
-            '-' -> R.drawable.ring_money_day_minus; 'o' -> R.drawable.ring_money_day_hidden; else -> null
         }
     }
 
@@ -112,11 +91,11 @@ internal object GelDigits {
         override fun sizeOf(key: Int, value: Digit) = value.picture.byteCount + value.shadow.byteCount
     }
 
-    fun can(area: Area, text: String) = text.isNotEmpty() && chars(text).all { id(area, false, it) != null }
+    fun can(area: Area, text: String) = text.isNotEmpty() && chars(text).all { id(area, it) != null }
 
     /** Null when there is a character that has no picture, or a picture cannot be read. */
-    fun of(res: Resources, area: Area, dark: Boolean, text: String): List<Digit>? = chars(text).map { c ->
-        val id = id(area, dark, c) ?: return null
+    fun of(res: Resources, area: Area, text: String): List<Digit>? = chars(text).map { c ->
+        val id = id(area, c) ?: return null
         kept.get(id) ?: load(res, id, area, c)?.also { kept.put(id, it) } ?: return null
     }.ifEmpty { null }
 
@@ -197,9 +176,7 @@ internal object GelDigits {
 }
 
 /** The area whose colours these are, however they are turned. */
-internal fun Palette.area(): Area? = Area.entries.firstOrNull { a -> a.colors.gel == gel } ?: Area.entries.firstOrNull { a ->
-    com.daygroups.app.ui.theme.Part.entries.any { a.at(it).gel == gel }
-}
+internal fun Palette.area(): Area? = Area.entries.firstOrNull { a -> a.colors.gel == gel }
 
 /**
  * A number in gel, at most [height] tall and as wide as there is room for. A digit that changes gives and springs back.
@@ -209,7 +186,7 @@ internal fun Palette.area(): Area? = Area.entries.firstOrNull { a -> a.colors.ge
 internal fun GelFigure(text: String, area: Area, height: Dp, modifier: Modifier = Modifier, center: Boolean = false, description: String = text) {
     val res = LocalContext.current.applicationContext.resources
     val p = LocalPalette.current
-    val digits = remember(text, area, p.dark) { GelDigits.of(res, area, p.dark, text) }
+    val digits = remember(text, area) { GelDigits.of(res, area, text) }
     // Any digits do for the size: a running clock must not make the number jump.
     val shape = text.map { if (it.isDigit()) '0' else it }.joinToString("")
     val kicks = remember { List(16) { Animatable(0f) } }
