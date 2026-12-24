@@ -657,8 +657,10 @@ object Repo {
         afterChange()
     }
 
-    fun dropSnooze(rowId: Long) {
-        val id = DayAlarms.pseudoId(rowId)
+    fun dropSnooze(rowId: Long) = callOffSnooze(DayAlarms.pseudoId(rowId))
+
+    /** The snoozed ring of [id] will not come; its regular ones still do. */
+    fun callOffSnooze(id: Long) {
         removeSnooze(id)
         AlarmScheduler.cancelSnooze(app, id)
         AlarmService.cancelSnoozeNotification(app, id)
