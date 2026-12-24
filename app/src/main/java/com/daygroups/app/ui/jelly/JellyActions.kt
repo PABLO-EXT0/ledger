@@ -462,8 +462,8 @@ class JellyActions(private val is24: () -> Boolean) {
 
     private suspend fun toggleTimer(id: Long): Outcome {
         val paused = main { timer(id).also { if (it.paused) Repo.resumeTimer(id) else Repo.pauseTimer(id) }.paused }
-        val back: suspend () -> Unit = { main { timer(id); if (paused) Repo.pauseTimer(id) else Repo.resumeTimer(id) } }
-        return Outcome(if (paused) "Timer running" else "Timer paused", emptySet(), back) { JSONObject().put("id", id).put("paused", !paused) }
+        // No way back is kept: the page says nothing of this press, so an Undo still in sight names something else.
+        return Outcome(if (paused) "Timer running" else "Timer paused", emptySet(), null) { JSONObject().put("id", id).put("paused", !paused) }
     }
 
     private suspend fun addMinute(id: Long, minutes: Long): Outcome {

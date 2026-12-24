@@ -361,7 +361,9 @@ class JellyActionsTest {
         val id = act("startTimer", 240, "Tea").data().getLong("id")
         assertEquals("Tea", Repo.timers().single().name)
         assertEquals("Timer paused", act("toggleTimer", id).getString("label"))
-        assertFalse(act("undo").part("timers").list("list").single().getBoolean("paused"))
+        // Nothing on the page offers to undo a pause, so none is kept.
+        assertEquals("Tea started", JSONObject(JellyCore.state()).getString("canUndo"))
+        assertFalse(act("toggleTimer", id).timer().getBoolean("paused"))
         assertTrue(act("toggleTimer", id).timer().getBoolean("paused"))
         assertEquals("Timer running", act("toggleTimer", id).getString("label"))
         val end = Repo.timers().single().end
@@ -424,6 +426,17 @@ class JellyActionsTest {
         // Back over midnight the other way it stays off: only the native editor turns it on.
         act("moveAlarm", id, 30)
         assertFalse(Repo.dao.alarm(id)!!.nextDay)
+    }
+
+    @Test fun anUndoInSightStillTakesBackWhatItNames() = io {
+        val id = act("startTimer", 240, "Tea").data().getLong("id")
+        act("spend", JSONObject().put("amount", 5))
+        val entry = budget.entries().single().id
+        act("deleteEntry", entry)
+        act("toggleTimer", id)
+        assertEquals("Entry deleted", act("undo").getString("label"))
+        assertEquals(1, budget.entries().size)
+        assertTrue(Repo.timers().single().paused)
     }
 
     @Test fun somethingStuckDoesNotKeepAlarmsFromBeingArmed() = io {
