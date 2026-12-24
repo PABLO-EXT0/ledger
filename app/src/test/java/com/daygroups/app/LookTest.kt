@@ -27,6 +27,7 @@ import com.daygroups.app.ui.*
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.ui.theme.Look
 import com.daygroups.app.ui.theme.Part
 import java.io.File
 import java.time.Duration
@@ -51,7 +52,7 @@ import org.robolectric.shadows.ShadowChoreographer
 
 /**
  * Pictures of the native pages, to look at. Only runs when LOOK names a folder for them; LOOK_ONLY picks pages by name, LOOK_PARTS parts of the day, and
- * LOOK_SIZE is a size such as w390dp-h844dp.
+ * LOOK_SIZE is a size such as w390dp-h844dp; LOOK_THEME=CLASSIC pictures the Classic look.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -114,6 +115,8 @@ class LookTest {
         val dir = File(out!!).apply { mkdirs() }
         val only = System.getenv("LOOK_ONLY")?.split(',')
         val size = System.getenv("LOOK_SIZE") ?: "w390dp-h1500dp"
+        val theme = Look.of(System.getenv("LOOK_THEME"))
+        Look.set(RuntimeEnvironment.getApplication(), theme)
         io { fill() }
         val group = io { Repo.dao.groups().first() }
         val alarm = io { Repo.dao.alarms().first { it.groupId == group.id } }
@@ -139,11 +142,13 @@ class LookTest {
                 Part.refresh(at)
                 idle(700)
                 Part.refresh(at)
-                idle(200)
+                // The dots of the ringing screen take their size from being drawn, which nothing does here by itself.
+                a.window.decorView.let { v -> v.draw(Canvas(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888))) }
+                idle(600)
                 val root = a.window.decorView
                 if (held > 0) {
                     val t = SystemClock.uptimeMillis()
-                    root.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, root.width / 2f, root.height * 0.3f, 0))
+                    root.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, root.width / 2f, root.height * (if (Look.classic) 0.94f else 0.3f), 0))
                     idle(held)
                 }
                 val pic = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
@@ -157,7 +162,7 @@ class LookTest {
                     v.draw(canvas)
                     canvas.restore()
                 }
-                File(dir, "$name-${part.name.lowercase()}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                File(dir, "$name-${part.name.lowercase()}${if (Look.classic) "-classic" else ""}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 c.pause().stop().destroy()
                 idle(50)
             }
@@ -168,6 +173,10 @@ class LookTest {
         shoot("money", Area.MONEY) { MoneyPage(viewModel(), viewModel(), it) }
         shoot("timer", Area.TIMER) { TimerPage(rememberTimers(), it, false) {} }
         shoot("stack", Area.ALARMS, tall = false) { StackScreen(null, {}, it, viewModel(), viewModel(), viewModel(), false) {} }
+        // The four areas as the Classic look shows them: on the wall of dots, with the bar under them.
+        for (it in Area.entries) shoot("open-${it.name.lowercase()}", it, tall = false) { nav ->
+            StackScreen(it, {}, nav, viewModel(), viewModel(), viewModel(), false) {}
+        }
         shoot("settings", Area.ALARMS) { SettingsScreen(viewModel(), viewModel(), it) }
         shoot("help", Area.ALARMS) { HelpScreen(it) }
         shoot("trash", Area.ALARMS) { TrashScreen(viewModel(), it) }
@@ -223,7 +232,9 @@ class LookTest {
     @Test fun widgets() {
         val dir = System.getenv("LOOK")
         assumeTrue(dir != null)
-        for (night in listOf("notnight", "night")) for ((name, layout, tall) in listOf(Triple("today", R.layout.widget_today, 190), Triple("groups", R.layout.widget_day_groups, 160))) {
+        for (night in listOf("notnight", "night")) for ((name, layout, tall) in listOf(Triple("today", R.layout.widget_today, 190), Triple("groups", R.layout.widget_day_groups, 160),
+            Triple("today-classic", R.layout.widget_today_classic, 190), Triple("groups-classic", R.layout.widget_day_groups_classic, 160)
+        )) {
             RuntimeEnvironment.setQualifiers("+w390dp-h844dp-$night-xhdpi")
             val c = android.view.ContextThemeWrapper(RuntimeEnvironment.getApplication(), android.R.style.Theme_DeviceDefault)
             val v = android.view.LayoutInflater.from(c).inflate(layout, null)
