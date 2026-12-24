@@ -1,0 +1,43 @@
+const { _android } = require('playwright'), { execSync } = require('child_process'), fs = require('fs');
+const [, , api, apk] = process.argv, OUT = '/tmp/dc/out', PKG = 'com.daygroups.app.dev'; fs.mkdirSync(OUT, { recursive: true });
+const sh = c => { try { return execSync(`adb ${c}`, { encoding: 'utf8', timeout: 60000 }); } catch (e) { return 'ERR ' + e.message; } };
+const wait = ms => new Promise(r => setTimeout(r, ms)); let n = 0; const lines = [], say = s => { console.log(s); lines.push(s); fs.writeFileSync(OUT + '/log.txt', lines.join('\n')); };
+const snap = name => { const f = `${OUT}/${String(++n).padStart(2, '0')}-${name}.png`; execSync(`adb exec-out screencap -p > ${f}`, { shell: '/bin/bash' }); };
+const step = async (name, fn) => { try { const r = await fn(); say(`ok   ${name} ${r === undefined ? '' : JSON.stringify(r).slice(0, 300)}`); } catch (e) { say(`FAIL ${name}: ${String(e.message).split('\n')[0].slice(0, 300)}`); try { snap('fail-' + name.replace(/\W+/g, '-')); } catch {} } };
+(async () => {
+  say(sh(`install -r -g ${apk}`).trim()); sh('logcat -c'); sh('shell settings put system screen_off_timeout 1800000');
+  const start = (extra = '') => sh(`shell am start -W -n ${PKG}/com.daygroups.app.ui.MainActivity ${extra}`);
+  say(start().replace(/\n/g, ' | ')); await wait(12000); snap('first');
+  say('webview: ' + (sh('shell dumpsys webviewupdate').match(/Current WebView package.*/) || [''])[0]);
+  const [d] = await _android.devices(); let page = null;
+  const attach = async () => { const w = await d.webView({ pkg: PKG }, { timeout: 25000 }); page = await w.page(); page.on('pageerror', e => say('PAGE ERROR ' + e.message)); page.on('console', m => m.type() === 'error' && say('CONSOLE ' + m.text())); };
+  await step('attach', attach);
+  const act = (name, ...a) => page.evaluate(([n, a]) => { const r = JSON.parse(LedgerApp.act(n, JSON.stringify(a))); return { ok: r.ok, label: r.label, error: r.error }; }, [name, a]);
+  const state = f => page.evaluate(f => new Function('s', 'return ' + f)(JSON.parse(LedgerApp.state())), f);
+  const box = async h => { const l = page.locator(`[data-do="${h}"]:visible`).first(); await l.waitFor({ timeout: 8000 }); await l.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => {}); return l.boundingBox(); };
+  const dpr = async () => page.evaluate(() => devicePixelRatio);
+  const press = async (h, ms = 60) => { const b = await box(h), k = await dpr(), x = Math.round((b.x + b.width / 2) * k), y = Math.round((b.y + b.height / 2) * k); sh(`shell input swipe ${x} ${y} ${x} ${y} ${ms}`); await wait(1300); };
+  if (page) {
+    await step('empty state', () => state('[s.money.total, s.alarms.groups.length, s.problems]'));
+    await step('seed', async () => { const now = new Date(), m = now.getHours() * 60 + now.getMinutes(); const r = []; r.push(await act('addMoney', { amount: 6500, tag: 'Salary', account: 0 }), await act('spend', { amount: 85, category: 'Food', note: 'Lunch', account: 0 }), await act('startTimer', 1500, 'Focus'), await act('addAlarm', { min: (m + 90) % 1440, title: 'Leave the house', g: 0 })); return r; });
+    await wait(1500); snap('home'); 
+    await step('spend by touch', async () => { const a = await state('s.money.total'); await press('spend'); snap('spend'); await press('key:4'); await press('key:5'); snap('spend-45'); await press('cat:Food'); await wait(1500); const b = await state('s.money.total'); snap('after-spend'); if (a - b !== 45) throw Error(`${a} -> ${b}`); return [a, b]; });
+    for (const a of ['alarms', 'routine', 'money', 'timer']) await step('area ' + a, async () => { await press('open:' + a); await wait(900); snap(a); sh('shell input keyevent 4'); await wait(1500); });
+    snap('home-again');
+    await step('new alarm', async () => { await press('open:alarms'); await press('new-alarm'); snap('new-alarm'); await press('save-alarm'); await wait(900); snap('alarm-saved'); sh('shell input keyevent 4'); await wait(1200); });
+    await step('settings and back', async () => { await page.evaluate(() => LedgerApp.open('settings')); await wait(2500); snap('settings'); sh('shell input keyevent 4'); await wait(1500); snap('back-from-settings'); });
+    for (const r of ['full/alarms', 'full/routine', 'full/money', 'full/timer', 'groupEdit/0', 'product/0', 'entry/0', 'accounts']) await step(r, async () => { await page.evaluate(r => LedgerApp.open(r), r); await wait(2200); snap(r.replace(/\W/g, '-')); sh('shell input keyevent 4'); await wait(1300); });
+    const ringSoon = async t => { const now = new Date(); const s = 60 - now.getSeconds(); if (s < 12) await wait((s + 1) * 1000); const m = new Date(); say(JSON.stringify(await act('addAlarm', { min: m.getHours() * 60 + m.getMinutes() + 1, title: t, g: 0 }))); await wait((61 - m.getSeconds() + 5) * 1000); };
+    const size = sh('shell wm size').match(/(\d+)x(\d+)/).slice(1).map(Number); const ringing = () => /AlarmService/.test(sh(`shell dumpsys activity services ${PKG}`));
+    await step('alarm rings, short press keeps it, hold stops', async () => { await ringSoon('Wake up'); snap('ringing'); const a = ringing(); sh(`shell input swipe ${size[0] / 2 | 0} ${size[1] * .4 | 0} ${size[0] / 2 | 0} ${size[1] * .4 | 0} 600`); await wait(600); const b = ringing(); execSync(`adb shell input swipe ${size[0] / 2 | 0} ${size[1] * .4 | 0} ${size[0] / 2 | 0} ${size[1] * .4 | 0} 1700 & sleep 1.1; adb exec-out screencap -p > ${OUT}/held.png; wait`, { shell: '/bin/bash' }); await wait(2500); snap('stopped'); const c = ringing(); if (!a || !b || c) throw Error(`${a} ${b} ${c}`); return [a, b, c]; });
+    await step('alarm rings on lock screen, tap snoozes', async () => { const p = ringSoon('Locked'); await wait(2500); sh('shell input keyevent 26'); await p; await wait(3000); snap('locked-ringing'); const a = ringing(); sh(`shell input tap ${size[0] / 2 | 0} ${size[1] * .4 | 0}`); await wait(2500); snap('snoozed'); const b = ringing(); sh('shell input keyevent 224'); sh('shell wm dismiss-keyguard'); await wait(2500); snap('unlocked'); return [a, b]; });
+    await step('shortcut', async () => { start('-a com.daygroups.app.ADD_EXPENSE'); await wait(3000); snap('shortcut-expense'); sh('shell input keyevent 4'); await wait(1200); });
+    await step('restart keeps data', async () => { const a = await state('s.money.total'); sh(`shell am force-stop ${PKG}`); say(start().match(/TotalTime.*/)?.[0]); await wait(2500); snap('cold-2s'); await wait(7000); await attach(); const b = await state('s.money.total'); snap('after-restart'); if (a !== b) throw Error(a + ' ' + b); return b; });
+    await step('page crash recovers', async () => { const c = await page.context().newCDPSession(page); c.send('Page.crash').catch(() => {}); await wait(9000); snap('after-crash'); await attach(); return state('s.money.total'); });
+    for (const [t, h] of [['dark', '02'], ['evening', '18'], ['morning', '07'], ['day', '13']]) await step('hour ' + t, async () => { sh('root'); await wait(2500); sh(`shell date 1224${h}152026.00`); await wait(2500); sh(`shell am force-stop ${PKG}`); start(); await wait(8000); snap('home-' + t); });
+    await step('landscape', async () => { sh('shell settings put system accelerometer_rotation 0'); sh('shell settings put system user_rotation 1'); await wait(3500); snap('landscape'); sh('shell settings put system user_rotation 0'); await wait(2500); snap('portrait-again'); });
+    say(sh(`shell dumpsys meminfo ${PKG}`).match(/TOTAL PSS.*/)?.[0] || '');
+  }
+  const log = sh('logcat -d -v brief'); fs.writeFileSync(OUT + '/logcat.txt', log.slice(-3000000)); say('crashes: ' + (log.match(/FATAL EXCEPTION[\s\S]{0,600}/g) || []).join('\n---\n')); say('anr: ' + (log.match(/ANR in.*/g) || []).join('; '));
+  process.exit(0);
+})();
