@@ -20,7 +20,7 @@
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:text="Ledger · Today"
-            android:textColor="@color/alarms"
+            android:textColor="@color/widget_title"
             android:textSize="13sp"
         android:paddingStart="6dp" />
 
@@ -28,32 +28,32 @@
             android:id="@+id/today_add_expense"
             android:contentDescription="Add expense"
             android:minWidth="48dp"
-            android:minHeight="48dp"
+            android:minHeight="54dp"
             android:gravity="center"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
-            android:paddingStart="14dp"
+            android:paddingStart="20dp"
             android:paddingTop="4dp"
             android:paddingBottom="4dp"
             android:text="+ Expense"
             android:textColor="@color/on_money"
             android:textSize="12sp"
         android:background="@drawable/widget_card_money"
-        android:paddingEnd="14dp" />
+        android:paddingEnd="20dp" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/today_alarm_row"
-        android:minHeight="48dp"
+        android:minHeight="58dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="0dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:background="@drawable/widget_card_alarms"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp" >
+        android:paddingStart="22dp"
+        android:paddingEnd="22dp" >
 
         <TextView
             android:id="@+id/today_alarm_time"
@@ -79,15 +79,15 @@
 
     <LinearLayout
         android:id="@+id/today_routine_row"
-        android:minHeight="48dp"
+        android:minHeight="58dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="-4dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:background="@drawable/widget_card_routine"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp" >
+        android:paddingStart="22dp"
+        android:paddingEnd="22dp" >
 
         <TextView
             android:layout_width="0dp"

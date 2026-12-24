@@ -193,6 +193,50 @@ class LookTest {
         shoot("date", Area.MONEY, tall = false) { DateDialog(today.toEpochDay(), {}) {} }
     }
 
+    /** The gummies of the widgets, as nine-patches: LOOK_PIECES is the res folder they go to. */
+    @Test fun widgetPieces() {
+        val res = System.getenv("LOOK_PIECES")
+        assumeTrue(res != null)
+        for (part in listOf(Part.MORNING, Part.NIGHT)) for (area in listOf(Area.ALARMS, Area.ROUTINE, Area.MONEY)) {
+            val p = area.at(part)
+            val gel = if (area == Area.ALARMS) p.mild else p.strong
+            val piece = GelLight.piece(200f, 48f, 24f, 14f, gel, false, 2f)
+            // The outer part of the shadow is given up for room.
+            val cut = (piece.pad - 10).coerceAtLeast(0)
+            val w = piece.bitmap.width - 2 * cut
+            val h = piece.bitmap.height - 2 * cut
+            val out = Bitmap.createBitmap(w + 2, h + 2, Bitmap.Config.ARGB_8888)
+            for (y in 0 until h) for (x in 0 until w) {
+                val c = piece.bitmap.getPixel(x + cut, y + cut)
+                val left = (minOf(x, y, w - 1 - x, h - 1 - y) / 9f).coerceAtMost(1f)
+                out.setPixel(x + 1, y + 1, (((c ushr 24) * left).toInt() shl 24) or (c and 0xFFFFFF))
+            }
+            val black = android.graphics.Color.BLACK
+            for (i in -1..1) { out.setPixel(w / 2 + 1 + i, 0, black); out.setPixel(0, h / 2 + 1 + i, black) }
+            for (x in 20 until w - 20) out.setPixel(x + 1, h + 1, black)
+            for (y in 10 until h - 10) out.setPixel(w + 1, y + 1, black)
+            val dir = File(res!!, if (part == Part.NIGHT) "drawable-night-xhdpi" else "drawable-xhdpi").apply { mkdirs() }
+            File(dir, "widget_card_${area.name.lowercase()}.9.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test fun widgets() {
+        val dir = System.getenv("LOOK")
+        assumeTrue(dir != null)
+        for (night in listOf("notnight", "night")) for ((name, layout, tall) in listOf(Triple("today", R.layout.widget_today, 190), Triple("groups", R.layout.widget_day_groups, 160))) {
+            RuntimeEnvironment.setQualifiers("+w390dp-h844dp-$night-xhdpi")
+            val c = android.view.ContextThemeWrapper(RuntimeEnvironment.getApplication(), android.R.style.Theme_DeviceDefault)
+            val v = android.view.LayoutInflater.from(c).inflate(layout, null)
+            fun set(id: Int, s: String) { v.findViewById<android.widget.TextView>(id)?.text = s }
+            set(R.id.today_alarm_time, "7:20 AM"); set(R.id.today_alarm_label, "Leave the house"); set(R.id.today_routine_progress, "2 of 5"); set(R.id.widget_active, "Weekday mornings")
+            v.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(tall * 2, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, 600, tall * 2)
+            val pic = Bitmap.createBitmap(600, tall * 2, Bitmap.Config.ARGB_8888)
+            v.draw(Canvas(pic))
+            File(dir!!, "widget-$name-$night.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun windows(): List<View> {
         val c = Class.forName("android.view.WindowManagerGlobal")

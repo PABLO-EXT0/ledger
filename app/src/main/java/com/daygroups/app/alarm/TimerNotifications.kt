@@ -42,7 +42,7 @@ object TimerNotifications {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(EXTRA_OPEN_TIMER, true)
         val b = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_timer)
+            .setSmallIcon(R.drawable.ic_timer).setColor(ctx.getColor(R.color.timer))
             .setContentTitle(t.name.ifEmpty { "Timer" })
             .setContentIntent(PendingIntent.getActivity(ctx, 0, open, FLAGS))
             .setOngoing(true)

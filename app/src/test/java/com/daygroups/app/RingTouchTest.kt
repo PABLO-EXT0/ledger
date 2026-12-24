@@ -1,0 +1,97 @@
+package com.daygroups.app
+
+import android.app.Application
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.daygroups.app.alarm.AlarmScheduler
+import com.daygroups.app.alarm.AlarmService
+import com.daygroups.app.alarm.RingInfo
+import com.daygroups.app.ui.RingScreen
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
+
+/** What a finger does to the ringing screen. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w390dp-h844dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class RingTouchTest {
+    private var info by mutableStateOf(RingInfo(1, "Wake up", "Mornings", "6:30 AM", null, false, 10))
+    private lateinit var activity: ComponentActivity
+    private var down = 0L
+
+    private fun run(ms: Long) = repeat((ms / 16).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) }
+
+    @Before fun show() {
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        ShadowChoreographer.setPaused(true)
+        activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent { RingScreen(info) }
+        run(200)
+    }
+
+    private fun touch(action: Int, y: Float = 0.3f) {
+        val now = SystemClock.uptimeMillis()
+        if (action == MotionEvent.ACTION_DOWN) down = now
+        val v = activity.window.decorView
+        v.dispatchTouchEvent(MotionEvent.obtain(down, now, action, v.width / 2f, v.height * y, 0))
+    }
+
+    private fun press(ms: Long, y: Float = 0.3f) {
+        touch(MotionEvent.ACTION_DOWN, y)
+        run(ms)
+        touch(MotionEvent.ACTION_UP, y)
+        run(100)
+    }
+
+    private fun sent() = generateSequence { shadowOf(RuntimeEnvironment.getApplication()).nextStartedService }
+        .map { it.action to it.getLongExtra(AlarmScheduler.EXTRA_ID, -1) }.toList()
+
+    /** One test for everything: Compose keeps its frame clock for the life of the process, and it stops with the first test. */
+    @Test fun `what a finger does`() {
+        // Not in the first moment.
+        press(60)
+        assertEquals(emptyList<Any>(), sent())
+        run(700)
+        press(60)
+        assertEquals(listOf(AlarmService.ACTION_SNOOZE to 1L), sent())
+        press(60, 0.94f)
+        assertEquals("the button", listOf(AlarmService.ACTION_SNOOZE to 1L), sent())
+
+        // Letting go early does nothing, holding stops once.
+        press(900)
+        assertEquals(emptyList<Any>(), sent())
+        run(600)
+        press(2500)
+        assertEquals(listOf(AlarmService.ACTION_DISMISS to 1L), sent())
+
+        // A finger still holding does not stop the next alarm.
+        run(600)
+        touch(MotionEvent.ACTION_DOWN)
+        run(1000)
+        info = info.copy(alarmId = 2)
+        run(2500)
+        assertEquals(emptyList<Any>(), sent())
+        touch(MotionEvent.ACTION_UP)
+        run(100)
+        assertEquals(emptyList<Any>(), sent())
+        press(1500)
+        assertEquals(listOf(AlarmService.ACTION_DISMISS to 2L), sent())
+    }
+}
