@@ -247,12 +247,13 @@ class JellyActions(private val is24: () -> Boolean) {
             return Outcome(label, ALARMS, { Repo.putBackDayAlarm(old) }, data)
         }
         val a = alarm(id)
+        val moved = Schedule.retime(a, min / 60, min % 60)
         val day = a.oneTimeEpochDay
         if (a.recurrence == REC_ONCE && day != null &&
-            Schedule.onceIsPast(day, min / 60, min % 60, a.nextDay, Instant.now(), ZoneId.systemDefault())
+            Schedule.onceIsPast(day, moved.hour, moved.minute, moved.nextDay, Instant.now(), ZoneId.systemDefault())
         ) throw Refused("That time has already passed, so it would never ring.")
-        Repo.saveAlarm(a.copy(hour = min / 60, minute = min % 60))
-        return Outcome(label, ALARMS, { dao.alarm(id)?.let { Repo.saveAlarm(it.copy(hour = a.hour, minute = a.minute)) } }, data)
+        Repo.saveAlarm(moved)
+        return Outcome(label, ALARMS, { dao.alarm(id)?.let { Repo.saveAlarm(it.copy(hour = a.hour, minute = a.minute, nextDay = a.nextDay)) } }, data)
     }
 
     private suspend fun deleteAlarm(id: Long): Outcome {

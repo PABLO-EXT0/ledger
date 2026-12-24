@@ -415,6 +415,17 @@ class JellyActionsTest {
         assertTrue(Schedule.epochSecond(soon) * 1000 in armed())
     }
 
+    @Test fun movingAnAfterMidnightAlarm() = io {
+        val g = group()
+        val id = Repo.dao.insertAlarm(AlarmEntity(groupId = g, hour = 0, minute = 30, label = "Bed", nextDay = true))
+        thereAndBack("moveAlarm", id, 23 * 60 + 30)
+        act("moveAlarm", id, 23 * 60 + 30)
+        assertFalse(Repo.dao.alarm(id)!!.nextDay)
+        // Back over midnight the other way it stays off: only the native editor turns it on.
+        act("moveAlarm", id, 30)
+        assertFalse(Repo.dao.alarm(id)!!.nextDay)
+    }
+
     @Test fun somethingStuckDoesNotKeepAlarmsFromBeingArmed() = io {
         val usual = Repo.followPatience
         Repo.followPatience = 200

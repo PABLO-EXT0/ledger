@@ -304,4 +304,17 @@ class ScheduleTest {
         val stale = LocalDate.of(2026, 11, 18) to 2L
         assertEquals(at(19, 8, 0), Schedule.upcoming(listOf(g1, g2), alarms, at(19, 7, 0), thu, stale)!!.trigger)
     }
+
+    @Test fun retimingKeepsAfterMidnightOnlyWhileItStaysPastMidnight() {
+        val bed = alarm(0, 30, nextDay = true)
+        fun flag(a: AlarmEntity, h: Int, m: Int) = Schedule.retime(a, h, m).nextDay
+        assertTrue(flag(bed, 0, 30))
+        assertTrue(flag(bed, 1, 15))
+        assertTrue(flag(bed, 0, 0))
+        assertFalse(flag(bed, 23, 30))
+        assertFalse(flag(bed, 18, 0))
+        assertTrue(flag(alarm(23, 30, nextDay = true), 0, 30))
+        assertFalse(flag(alarm(23, 30), 0, 30))
+        assertFalse(flag(alarm(20, 0), 7, 0))
+    }
 }

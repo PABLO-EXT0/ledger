@@ -112,6 +112,16 @@ object Schedule {
         return a.copy(hour = wrapped / 60, minute = wrapped % 60, nextDay = newNextDay, skipTrigger = null)
     }
 
+    /**
+     * [a] set to another clock time where "after midnight" has no switch of its own. As in [shiftAlarmPermanent], going
+     * back across midnight ends it; the way there is the short way round the clock. It is never turned on.
+     */
+    fun retime(a: AlarmEntity, hour: Int, minute: Int): AlarmEntity {
+        val old = a.hour * 60 + a.minute
+        val delta = Math.floorMod(hour * 60 + minute - old + 720, 1440) - 720
+        return a.copy(hour = hour, minute = minute, nextDay = a.nextDay && old + delta >= 0)
+    }
+
     /** Next moment strictly after [from] when [a] rings for group [g], or null if never. */
     fun nextTrigger(
         g: GroupEntity,
