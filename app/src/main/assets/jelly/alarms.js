@@ -6,7 +6,7 @@
   /* ---- the head every area shares: back, the number, one more button, a line of words ---- */
   J.head = (right = '') => `<header class="head"><button data-do="home" class="round" aria-label="Back to the start">${icon('down')}</button><div class="hold" role="img"></div>${right || '<i class="round"></i>'}<p class="cap"></p></header>`;
   J.dressHead = r => { for (const b of r.querySelectorAll('.head button.round')) J.gummy(b, 'mild', { r: 30, bevel: 19 }); };
-  J.cap = (r, bold, line, area) => { const c = $('.cap', r); if (!c.firstChild) c.append(make('<b></b>'), make('<span></span>')); const key = [bold, line, A.cut].join('|'); if (c._t !== key) { c._t = key; J.text(c.firstChild, bold); J.text(c.lastChild, line); J.fitText(c, 0.86); } $('.hold', r).setAttribute('aria-label', J.spoken(area)); };
+  J.cap = (r, bold, line, area) => { const c = $('.cap', r); if (!c.firstChild) c.append(make('<b></b>'), make('<span></span>')); const key = [bold, line, A.cut].join('|'); if (c._t !== key) { c._t = key; J.text(c.firstChild, bold); J.text(c.lastChild, line); c.classList.add('measure'); J.fitText(c, 0.8); c.classList.remove('measure'); } $('.hold', r).setAttribute('aria-label', J.spoken(area)); };
   /** The last row of an area: the page of the app that has everything. */
   J.rest = area => `<button data-do="page:full/${area}" class="allopt">All options</button>`;
   /** A headline with a way to the page where its things are set up. */

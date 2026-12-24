@@ -97,7 +97,7 @@
       J.list($('.cups', r), names, n => (add ? '+' : '') + n, n => {
         const b = make('<button class="cup soft plain"><span class="pan"><span class="fill"></span></span><b></b><small></small></button>'); b.dataset.do = `${add ? 'tag' : 'cat'}:${n}`; J.text($('b', b), n || 'No category'); J.dress(b, { mode: 'hollow', r: 24, bevel: 11, skin: hollow }); const f = $('.fill', b);
         J.dress(f, { r: 20, bevel: 15, seed: n.length, skin: () => { const l = A.look; return l._pour ||= { ...l.mild.gel, deep: J.blendHex(l.ground, l.hue, l.dark ? 0.5 : 0.5), body: J.blendHex(l.ground, l.hue, l.dark ? 0.62 : 0.34), glow: J.hex(K.mix(l.ground, l.dark ? l.hue : '#FFFFFF', l.dark ? 0.62 : 0.6)), lite: J.blendHex(l.ground, l.dark ? l.hue : '#FFFFFF', l.dark ? 0.8 : 0.7), wet: 0.1 }; } }); cups.set(n, { f, b, y: new Spring(0, 150, 7), t: new Spring(0, 90, 5) }); return b;
-      }, (b, n) => { const c = t.categories.find(x => x.name === n), p = add ? 0.12 : c?.limit ? clamp(c.part, 0.06, 1.02) : c?.spent ? 0.3 : 0.1, k = cups.get(n), size = [A.cut, names.length > 6].join(); if (b._fit !== size) { b._fit = size; J.fitText($('b', b), 0.82); } k.y.to = p; if (enter) { k.y.x = 0; k.y.v = 0; } $('small', b).textContent = add ? '' : c?.limit ? c.over ? `${m(-c.left)} over` : `${m(c.left)} left` : ''; });
+      }, (b, n) => { const c = t.categories.find(x => x.name === n), p = add ? 0.12 : c?.limit ? clamp(c.part, 0.06, 1.02) : c?.spent ? 0.3 : 0.1, k = cups.get(n), size = [A.cut, names.length > 6].join(); if (b._fit !== size) { b._fit = size; J.fitText($('b', b), 0.76); } k.y.to = p; if (enter) { k.y.x = 0; k.y.v = 0; } $('small', b).textContent = add ? '' : c?.limit ? c.over ? `${m(-c.left)} over` : `${m(c.left)} left` : ''; });
       chips(t); type(true);
     },
     leave() { leaving?.(); leaving = null; },
@@ -110,6 +110,7 @@
     const list = bare ? [{ k: 'none' }] : choosing ? t.accounts.map((a, i) => ({ k: 'a' + a.id, a, i })) : [...(add ? [] : t.quick.map(q => ({ k: `${q.amount}|${q.note}|${q.category}`, q }))), { k: 'more' }];
     J.list($('.quick', sroot), list, x => x.k, x => { const b = x.a ? make(`<button data-do="from:${x.i}"><span></span></button>`) : x.k === 'none' ? make('<button data-do="cat:"><span>No category</span></button>') : x.q ? make('<button data-do="quick"><span></span><b></b></button>') : make(`<button data-do="page:${add ? 'income' : 'entry/0'}"><span>More options</span></button>`); b._q = x.q; if (!x.a) J.gummy(b, 'mild', { r: 24, bevel: 17 }); return b; },
       (b, x) => { if (x.q) { J.text($('span', b), x.q.note || x.q.category || 'Expense'); $('b', b).textContent = m(x.q.amount); } else if (x.a) { J.text($('span', b), x.a.name); const on = x.i === acc; if (b._on !== on) { b._on = on; b.className = ''; J.gummy(b, on ? 'strong' : 'mild', { r: 24, bevel: 17 }); b.setAttribute('aria-pressed', on); } } });
+    J.redressAll($('.quick', sroot));
   }
   function account() { const l = L.money().accounts; if (acc >= l.length) acc = 0; const el = $('.acc', sroot); J.text($('span', el), l[acc] ? l[acc].name : ''); el.classList.toggle('nil', l.length < 2); el.disabled = l.length < 2; el.setAttribute('aria-label', `${add ? 'Into' : 'From'} ${l[acc] ? l[acc].name : ''}, change the account`); J.redress(el); }
   J.blendHex = (a, b, t) => J.hex(K.mix(a, b, t));
