@@ -193,7 +193,7 @@ private const val FIG_LINE = 1.08f
 @Composable
 fun Say(text: String, modifier: Modifier = Modifier) {
     val first = text.substringBefore('\n')
-    Column(modifier.padding(top = 6.dp, bottom = 14.dp).semantics(mergeDescendants = true) { }) {
+    Column(modifier.padding(top = 12.dp, bottom = 14.dp).semantics(mergeDescendants = true) { }) {
         Text(first, style = MaterialTheme.typography.headlineSmall)
         if (first != text) Text(text.substringAfter('\n'), color = DgColors.Secondary, style = MaterialTheme.typography.bodyLarge)
     }
@@ -264,11 +264,11 @@ fun GoButton(
 @Composable
 fun WideButton(
     onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true,
-    minHeight: Dp = 56.dp, content: @Composable RowScope.() -> Unit
+    minHeight: Dp = 56.dp, corner: Dp = 30.dp, content: @Composable RowScope.() -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
     Box(
-        modifier.squish(source).gel(if (primary) Gum.STRONG else Gum.MILD, alpha = if (enabled) 1f else 0.4f)
+        modifier.squish(source, corner).gel(if (primary) Gum.STRONG else Gum.MILD, corner, alpha = if (enabled) 1f else 0.4f)
             .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick),
         propagateMinConstraints = true
     ) {

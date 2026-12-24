@@ -173,7 +173,7 @@ fun GroupDetailScreen(vm: MainViewModel, nav: NavController, groupId: Long) {
                         )
                     }
                     if (hasTodayShift) TodayShiftBanner(group.shiftMinutes) { vm.shiftGroupToday(groupId, 0) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         WideButton({ showShift = true }, Modifier.weight(1.15f)) { Text("Shift times", maxLines = 1) }
                         WideButton({ nav.navigate("groupEdit/$groupId") }, Modifier.weight(0.75f)) { Text("Edit", maxLines = 1) }
                         WideButton({ nav.navigate("alarmEdit/$groupId/0") }, Modifier.weight(1.3f), primary = true) {
@@ -374,7 +374,7 @@ private fun AlarmRow(
                 if (skippedRing != null) DetailRow(
                     "Status", "${Fmt.dateTime(skippedRing, is24)} skipped", MaterialTheme.colorScheme.error
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (group.enabled && a.enabled) MiniButton(onClick = { onSkip(skippedRing == null) }) {
                         Text(if (skippedRing != null) "Undo skip" else "Skip next")
                     }

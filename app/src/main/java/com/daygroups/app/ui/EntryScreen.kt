@@ -262,7 +262,7 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val row = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-            Row(row, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(type == TX_PAY, { choose(account, TX_PAY) }) { Text("Spend") }
                 Chip(type == TX_ADD || type == TX_SALARY, { choose(account, TX_ADD) }) { Text("Add") }
                 if (others.isNotEmpty()) Chip(type == TX_TRANSFER, { choose(account, TX_TRANSFER) }) { Text("Move") }
@@ -282,7 +282,7 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
                     note = text
                     prefilled = true
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (last != null) Chip(false, pick = false, onClick = { fill(last.account, last.amount, last.category, last.note) }) { Text("Repeat last") }
                     frequent.forEach { q ->
                         Chip(false, pick = false, onClick = { fill(q.account, q.amount, q.category, q.note) }) {
@@ -352,12 +352,12 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
 @Composable
 private fun SaveKeys(tags: List<String>, was: String?, enabled: Boolean, onSave: (String) -> Unit) {
     Column(
-        Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)
+        Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Large text needs wider keys, or names like "Transport" are cut off.
         val columns = if (LocalDensity.current.fontScale > 1.15f) 2 else 3
         tags.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { tag ->
                     WideButton(
                         { onSave(tag) }, Modifier.weight(1f).semantics { contentDescription = "Save as ${tag.ifEmpty { "Uncategorized" }}" },

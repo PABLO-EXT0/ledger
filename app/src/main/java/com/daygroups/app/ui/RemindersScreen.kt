@@ -245,7 +245,7 @@ private fun ReminderSheet(
 
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Account", style = MaterialTheme.typography.bodySmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 accountOptions.forEach { acc ->
                     Chip(acc.id == account, { account = acc.id }) { Text(acc.name) }
                 }
@@ -257,7 +257,7 @@ private fun ReminderSheet(
             val all = if (category.isEmpty() || category in ordered) ordered else ordered + category
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Category", style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     all.forEach { cat ->
                         Chip(cat == category, { category = cat }) { Text(cat) }
                     }
