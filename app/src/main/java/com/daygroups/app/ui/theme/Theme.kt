@@ -85,7 +85,7 @@ data class Palette(
         val back = strong.body
         val front = onAccent
         return copy(
-            card = back, text = front, tint = lerp(back, front, 0.1f), soft = lerp(back, front, 0.1f), accent = front, onAccent = back,
+            card = back, text = front, tint = lerp(back, front, 0.08f), soft = lerp(back, front, 0.08f), accent = front, onAccent = back,
             warn = front, error = front, good = front, secondary = front, muted = front, raised = back
         )
     }

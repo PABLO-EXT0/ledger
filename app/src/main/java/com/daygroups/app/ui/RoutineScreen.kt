@@ -268,7 +268,7 @@ fun RoutinePage(vm: RoutineViewModel, nav: NavController) {
                 item(key = "all") {
                     Column {
                         SectionTitle("All products", if (listed.size == effective.size) "${effective.size}" else "${listed.size} of ${effective.size}")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Menu("Sort", ProductSort.entries, sort, { it.label }) { sort = it; Repo.productSort = it.name }
                             Menu("Category", listOf<String?>(null) + categories, picked, { it ?: "All" }, active = picked != null) {
                                 category = it; Repo.productCategory = it
@@ -344,7 +344,7 @@ private fun ProductTile(
                     if (skipped) stateDescription = "Skipped today"
                 }
         ) {
-            Row(Modifier.padding(start = 18.dp, end = 14.dp, top = 15.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.padding(start = 18.dp, end = 14.dp, top = 15.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     p.name, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)

@@ -57,7 +57,7 @@ object AlarmNotices {
         post(
             ctx, MISSED_TAG, e.id.toInt(),
             NotificationCompat.Builder(ctx, MISSED_CHANNEL)
-                .setSmallIcon(R.drawable.ic_clock)
+                .setSmallIcon(R.drawable.ic_clock).setColor(ctx.getColor(R.color.alarms))
                 .setContentTitle("Missed alarm")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -87,7 +87,7 @@ object AlarmNotices {
             FLAGS
         )
         val n = NotificationCompat.Builder(ctx, FALLBACK_CHANNEL)
-            .setSmallIcon(R.drawable.ic_clock)
+            .setSmallIcon(R.drawable.ic_clock).setColor(ctx.getColor(R.color.alarms))
             .setContentTitle(e.label)
             .setContentText(e.group)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -122,7 +122,7 @@ object AlarmNotices {
         post(
             ctx, HEALTH_TAG, 0,
             NotificationCompat.Builder(ctx, HEALTH_CHANNEL)
-                .setSmallIcon(R.drawable.ic_clock)
+                .setSmallIcon(R.drawable.ic_clock).setColor(ctx.getColor(R.color.alarms))
                 .setContentTitle("Exact alarms are off")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))

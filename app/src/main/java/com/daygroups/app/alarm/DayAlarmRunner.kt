@@ -162,7 +162,7 @@ object DayAlarmRunner {
         nm.notify(
             TAG, a.id.toInt(),
             NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.ic_clock)
+                .setSmallIcon(R.drawable.ic_clock).setColor(ctx.getColor(R.color.alarms))
                 .setContentTitle("Missed alarm")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))

@@ -143,15 +143,19 @@ internal object GelDigits {
     private const val DOWN = 8
     private val mesh = FloatArray((ACROSS + 1) * (DOWN + 1) * 2)
 
-    private fun shadows(canvas: Canvas, text: List<Digit>, x: Float, y: Float, em: Float, color: Int, alpha: Float, dx: Float, dy: Float) {
+    private fun shadows(canvas: Canvas, text: List<Digit>, x: Float, y: Float, em: Float, color: Int, alpha: Float, dx: Float, dy: Float, give: (Int) -> Float) {
         under.colorFilter = null
         under.color = color
         under.alpha = (alpha * 255).toInt()
         var left = x
-        for (d in text) {
-            val l = left + (d.shadowAt[0] - PAD + dx) * em
-            val t = y + (d.shadowAt[1] - PAD + dy) * em
-            box.set(l, t, l + d.shadow.width / 40f * em, t + d.shadow.height / 40f * em)
+        text.forEachIndexed { i, d ->
+            // Squeezed along with its digit.
+            val g = give(i)
+            val mid = left + (d.wide / 2 - PAD + dx) * em
+            val foot = y + (TALL + dy) * em
+            val wide = d.shadow.width / 40f * em * (1f - 0.5f * g)
+            val t = foot + (d.shadowAt[1] - PAD - TALL) * em * (1f + g)
+            box.set(mid - wide / 2, t, mid + wide / 2, t + d.shadow.height / 40f * em * (1f + g))
             canvas.drawBitmap(d.shadow, null, box, under)
             left += d.step * em
         }
@@ -162,10 +166,10 @@ internal object GelDigits {
      * far each one is out of shape: above 0 taller and thinner, below 0 flatter. Main thread only.
      */
     fun draw(canvas: Canvas, text: List<Digit>, gel: Gel, x: Float, y: Float, em: Float, time: Float = 0f, boil: Float = 0f, give: (Int) -> Float = { 0f }) {
-        if (gel.lamp) shadows(canvas, text, x, y, em, gel.spot.toArgb(), 0.95f, 0f, 0f)
+        if (gel.lamp) shadows(canvas, text, x, y, em, gel.spot.toArgb(), 0.95f, 0f, 0f, give)
         else {
-            shadows(canvas, text, x, y, em, gel.shade.toArgb(), 0.5f, 0.045f, 0.075f)
-            shadows(canvas, text, x, y, em, gel.spot.toArgb(), 0.6f, 0.02f, 0.035f)
+            shadows(canvas, text, x, y, em, gel.shade.toArgb(), 0.5f, 0.045f, 0.075f, give)
+            shadows(canvas, text, x, y, em, gel.spot.toArgb(), 0.6f, 0.02f, 0.035f, give)
         }
         var left = x
         text.forEachIndexed { i, d ->

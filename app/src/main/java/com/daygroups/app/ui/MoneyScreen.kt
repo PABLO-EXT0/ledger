@@ -362,7 +362,7 @@ fun MoneyPage(vm: BudgetViewModel, routine: RoutineViewModel, nav: NavController
                     SearchField(searchQuery, "Note, category or account", { searchQuery = it })
                     FlowRow(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Chip(filterDay != null, { if (filterDay == null) pickingDay = true else filterDay = null }) {
                             Text(filterDay?.let { "${Fmt.dayHeader(it, today)} ✕" } ?: "Pick a day")

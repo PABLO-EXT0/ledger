@@ -105,7 +105,7 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
                     "Only the label changes. Amounts are not converted.",
                     style = MaterialTheme.typography.bodySmall, color = DgColors.Secondary
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Fmt.CURRENCIES.forEach { c ->
                         Chip(
                             selected = c == currency,

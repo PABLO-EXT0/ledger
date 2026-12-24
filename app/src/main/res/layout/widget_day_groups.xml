@@ -15,12 +15,14 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Ledger (open)"
-        android:textColor="@color/alarms"
+        android:textColor="@color/widget_title"
         android:textSize="13sp"
         android:fontFamily="sans-serif-medium"
         android:paddingStart="6dp" />
     <TextView
         android:id="@+id/widget_active"
+        android:gravity="center_vertical"
+        android:minHeight="58dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
@@ -29,10 +31,10 @@
         android:textSize="20sp"
         android:fontFamily="sans-serif-medium"
         android:background="@drawable/widget_card_alarms"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp" />
+        android:paddingStart="22dp"
+        android:paddingEnd="22dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="12dp" />
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

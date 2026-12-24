@@ -187,7 +187,7 @@ private fun ProductForm(
             if (name.isBlank()) Text("Enter a name.", color = DgColors.Error)
             LedgerField(category, "Category", { category = it })
             if (existingCategories.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     existingCategories.forEach { cat ->
                         Chip(
                             selected = category.trim().equals(cat, ignoreCase = true),
@@ -219,7 +219,7 @@ private fun ProductForm(
             Text("Night", style = MaterialTheme.typography.titleSmall)
             CompactDayRow(night) { night = it }
             Text("Contact timer", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CONTACT_TIMERS.forEach { (sec, label) ->
                     Chip(
                         selected = timerSeconds == sec,
@@ -370,14 +370,14 @@ internal fun PurchaseSheet(product: ProductEntity, vm: RoutineViewModel, onDismi
             }
         }
         Text("Paid from", style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             (listOf(-1 to "Don't log") + activeAccounts.map { it.id to it.name }).forEach { (v, l) ->
                 Chip(selected = paid == v, onClick = { paid = v }, label = { Text(l) })
             }
         }
         if (paid >= 0) {
             Text("Budget category", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 budgetCategories.forEach { cat ->
                     Chip(selected = budgetCategory == cat, onClick = { budgetCategory = cat }, label = { Text(cat) })
                 }

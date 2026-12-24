@@ -139,7 +139,7 @@ fun AlarmsAction(vm: MainViewModel, tight: Boolean) {
     val skipOne: @Composable (Upcoming) -> Unit = { GoButton("Skip", { skip(it) }, description = "Skip ${labelOf(it.alarm)} once") }
     when {
         u == null -> once("Once")
-        tight -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        tight -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             once("")
             skipOne(u)
         }
@@ -276,7 +276,7 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController) {
                     if (on) requestNotif()
                     scope.launch { ids.forEach { Repo.setGroupEnabled(it, on) } }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WideButton({ enable(true) }, Modifier.weight(1f)) { Text("On") }
                     WideButton({ enable(false) }, Modifier.weight(1f)) { Text("Off") }
                     WideButton({
@@ -406,7 +406,7 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController) {
 private fun SetupCard(missing: List<String>, onFix: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 8.dp).gel(corner = 28.dp, bevel = 14.dp)
-            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 21.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Column(Modifier.weight(1f)) {
@@ -514,7 +514,7 @@ private fun OnlyToday(groups: List<GroupUi>, todayBit: Int, overrideId: Long?, o
             "Only one group today", if (overrideId != null) "Reset" else null,
             onTrailing = if (overrideId != null) { { tap(onReset) } } else null
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (u in groups) {
                 val on = if (overrideId != null) u.group.id == overrideId else u.group.enabled && (u.silencedMask and todayBit) == 0
                 Chip(on, { tap { onPick(u.group.id) } }) { Text(u.group.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -558,7 +558,7 @@ private fun GroupSlab(
                     if (selecting) this.selected = selected
                     else { role = Role.Switch; toggleableState = ToggleableState(g.enabled) }
                 }
-                .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 21.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {

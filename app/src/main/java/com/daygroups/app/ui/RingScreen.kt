@@ -184,7 +184,7 @@ fun RingScreen(info: RingInfo) {
                     HoldToStop(info, time, area, squeeze, low, Modifier.weight(1f).fillMaxWidth(), snooze) { send(AlarmService.ACTION_DISMISS) }
                 }
                 Spacer(Modifier.height(if (low) 6.dp else 18.dp))
-                WideButton(snooze, Modifier.fillMaxWidth().padding(horizontal = 6.dp), minHeight = if (low) 58.dp else 84.dp) {
+                WideButton(snooze, Modifier.fillMaxWidth().padding(horizontal = 6.dp), minHeight = if (low) 58.dp else 84.dp, corner = 42.dp) {
                     Text(
                         if (isTimer) "Tap for one more minute" else "Tap to snooze ${info.snoozeMinutes} min",
                         style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, textAlign = TextAlign.Center)
