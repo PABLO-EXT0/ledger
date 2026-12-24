@@ -39,3 +39,9 @@ Everything is stored on the phone in the app's local database. Nothing is upload
 ## Building
 
 Pushing to `main` runs `.github/workflows/release.yml`: tests, release build, signing with the maintainer's key (kept in repo secrets), and a new GitHub release with `Ledger-android.apk`, `SHA256SUMS` and `latest.json`. Local `gradle assembleRelease` without the key falls back to the debug key.
+
+## License
+
+GPL-3.0-only, see [LICENSE](LICENSE).
+
+Font licenses are in [docs/licenses](docs/licenses).
