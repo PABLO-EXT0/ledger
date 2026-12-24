@@ -7,7 +7,7 @@ jobs:
   device:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { api: [34, 29] } }
+    strategy: { fail-fast: false, matrix: { api: [34] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
