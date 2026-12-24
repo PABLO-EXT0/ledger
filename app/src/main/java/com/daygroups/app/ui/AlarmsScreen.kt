@@ -406,7 +406,7 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController) {
 private fun SetupCard(missing: List<String>, onFix: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 8.dp).gel(corner = 28.dp, bevel = 14.dp)
-            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 21.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Column(Modifier.weight(1f)) {
@@ -558,7 +558,7 @@ private fun GroupSlab(
                     if (selecting) this.selected = selected
                     else { role = Role.Switch; toggleableState = ToggleableState(g.enabled) }
                 }
-                .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 21.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {

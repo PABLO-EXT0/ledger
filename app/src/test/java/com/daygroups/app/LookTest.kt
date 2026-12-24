@@ -4,6 +4,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -118,7 +120,7 @@ class LookTest {
         val entry = io { Repo.database.budget().entries().first() }
         val product = io { Repo.database.routine().products().first() }
 
-        fun shoot(name: String, area: Area, tall: Boolean = true, content: @Composable (NavController) -> Unit) {
+        fun shoot(name: String, area: Area, tall: Boolean = true, held: Long = 0, content: @Composable (NavController) -> Unit) {
             if (only != null && only.none { name.startsWith(it) }) return
             RuntimeEnvironment.setQualifiers("+" + (if (tall) size else System.getenv("LOOK_SIZE") ?: "w390dp-h844dp") + "-xhdpi")
             for (part in listOf(Part.MORNING, Part.NIGHT)) {
@@ -139,6 +141,11 @@ class LookTest {
                 Part.refresh(at)
                 idle(200)
                 val root = a.window.decorView
+                if (held > 0) {
+                    val t = SystemClock.uptimeMillis()
+                    root.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, root.width / 2f, root.height * 0.3f, 0))
+                    idle(held)
+                }
                 val pic = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(pic)
                 windows().forEach { v ->
@@ -178,6 +185,7 @@ class LookTest {
         shoot("editgroup", Area.ALARMS) { GroupEditScreen(viewModel(), it, group.id) }
         shoot("editalarm", Area.ALARMS, tall = false) { AlarmEditScreen(viewModel(), it, group.id, alarm.id) }
         shoot("ring", Area.ALARMS, tall = false) { RingScreen(RingInfo(1, "Leave the house", "Weekday mornings", "7:20 AM", null, false, 10)) }
+        shoot("held", Area.ALARMS, tall = false, held = 900) { RingScreen(RingInfo(1, "Leave the house", "Weekday mornings", "07:20", null, false, 10)) }
         shoot("bell", Area.TIMER, tall = false) { RingScreen(RingInfo(Repo.TIMER_BASE + 1, "Laundry", "Time is up", "12:48", null, false, 1)) }
         shoot("sheettime", Area.ALARMS, tall = false) { TimeSheet("New alarm", 440, {}) {} }
         shoot("sheetshift", Area.ALARMS, tall = false) { ShiftGroupSheet(group, {}, {}, {}) {} }
