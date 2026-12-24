@@ -68,7 +68,7 @@ fun JellyScreen(host: JellyHost, front: Boolean, modifier: Modifier = Modifier) 
     }
     LaunchedEffect(front, awake, host.ready, host.generation) {
         if (front && awake && !host.ready) {
-            delay(JellyHost.PATIENCE_MS)
+            delay(JellyHost.patienceMs)
             host.late()
         }
     }

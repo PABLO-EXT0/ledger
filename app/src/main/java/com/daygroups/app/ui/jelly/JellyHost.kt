@@ -53,7 +53,7 @@ class JellyHost(app: Application) : AndroidViewModel(app) {
         private const val MAX_FAILURES = 3
         private const val FAILURE_SPAN_MS = 5 * 60_000L
         /** A page that has not drawn anything after this long is not going to. */
-        const val PATIENCE_MS = 12_000L
+        internal var patienceMs = 12_000L
         /** Only what is in the app: no network, no frames, no code from anywhere else. */
         private const val POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
             "font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
