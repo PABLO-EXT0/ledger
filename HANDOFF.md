@@ -1,4 +1,12 @@
-# Handoff: Ledger 3.4 (2026-12-24)
+# Handoff: Ledger 3.5 (2026-12-25)
+
+## 3.5
+- The alarms page starts with this week (Monday first). Today sits in a ring of jelly (`alarms.js`, `week`); in Classic and on
+  the native pages in an outlined ring (`WeekStrip` in `AlarmsScreen.kt`). The day of the next alarm, when it is another day of
+  this week, has a thin ring.
+- Every notification now has the Jelly clock as its status bar icon; money, timer and backup notices had their own marks.
+- Alarm scheduling and ringing logic were not touched. Checked with tests, lint, Robolectric pictures and the page in desktop
+  Chromium at 412x915 and 360x640. Not tried on a phone.
 
 ## 3.4
 - A Transfer button on the money screens (Jelly `money.js`, and `MoneyScreen.kt` for Classic and the native fallback). It opens the entry page

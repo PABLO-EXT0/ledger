@@ -27,7 +27,37 @@
 
   /* ---- alarms ---- */
   let root, picked = null; const beads = new Map();
+  const dayOf = f => f ? new Date(f.ms) : null;
   const front = () => { const a = L.alarms(), p = picked && a.today.find(r => r.key === picked && !r.past && !r.skipped); if (!p) picked = null; return p || a.next; };
+
+  /* ---- the week, at the very top: today sits in a ring of jelly ---- */
+  /** shown: the day of the alarm the large number speaks of, marked thinly when it is another day of this week. */
+  function week(shown) {
+    const box = $('.week', root), now = new Date(), mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7);
+    const days = Array.from({ length: 7 }, (_, i) => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i));
+    J.list(box, days, d => d.getDay(), () => make('<span><small></small><b></b></span>'), (el, d) => {
+      J.text($('small', el), d.toLocaleDateString('en-GB', { weekday: 'short' })); J.text($('b', el), String(d.getDate()));
+      const today = d.toDateString() === now.toDateString(); el.classList.toggle('today', today); el.classList.toggle('shown', !today && !!shown && d.toDateString() === shown.toDateString());
+    });
+    box.setAttribute('aria-label', `Today is ${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`);
+    ring(box, $('.today', box));
+  }
+  /** One strand of gel closed round today's cell. It wobbles when the page opens. */
+  function ring(box, cell) {
+    if (!cell.offsetWidth) return; const w = cell.offsetWidth + 4, h = cell.offsetHeight + 2, key = [w, h, cell.offsetLeft].join();
+    let holder = box._ring; if (!holder) { holder = box._ring = make('<i aria-hidden="true"></i>'); box.append(holder); }
+    holder.style.cssText = `left:${cell.offsetLeft - 2}px;top:${cell.offsetTop - 1}px;width:${w}px;height:${h}px`;
+    if (box._key !== key) { box._key = key; holder.textContent = ''; box._goo = new J.Goo(holder, { w, h, R: 4.5, pad: 14, k: 280, d: 14, skin: () => J.skinOn('gel', 'alarms') }); box._goo.aim(loop(w, h, 4.5), true); }
+    box._goo.wake();
+  }
+  /** Where the masses of the ring lie: evenly round a rounded rectangle just inside w by h. */
+  function loop(w, h, R) {
+    const n = J.N, r = Math.min(w, h) / 2 - 3, a = w - 4 - 2 * r, b = h - 4 - 2 * r, arc = Math.PI / 2 * r, length = 2 * a + 2 * b + 4 * arc, weight = J.strand(length * n / (n - 1), n, R);
+    const sides = [[a, t => [2 + r + t, 2]], [arc, t => turn(w - 2 - r, 2 + r, -Math.PI / 2, t)], [b, t => [w - 2, 2 + r + t]], [arc, t => turn(w - 2 - r, h - 2 - r, 0, t)],
+      [a, t => [w - 2 - r - t, h - 2]], [arc, t => turn(2 + r, h - 2 - r, Math.PI / 2, t)], [b, t => [2, h - 2 - r - t]], [arc, t => turn(2 + r, 2 + r, Math.PI, t)]];
+    function turn(x, y, from, t) { const q = from + t / r; return [x + r * Math.cos(q), y + r * Math.sin(q)]; }
+    return i => { let t = length * i / n, k = 0; while (k < 7 && t > sides[k][0]) t -= sides[k++][0]; return [...sides[k][1](t), weight]; };
+  }
 
   J.scene('alarms', {
     area: 'alarms', notice: 'bottom', say: 'Alarms', text: () => front()?.time.h || '--:--',
@@ -37,12 +67,12 @@
         <div class="two up" style="--i:2"><button data-do="skip"></button><button data-do="new-alarm">${icon('plus')}<span>New alarm</span></button></div>
         ${J.title('One day only', '', '', 'once-h')}<div class="once"></div>${J.title('Groups', 'groupEdit/0', 'New group', 'groups-h')}<div class="none groups-none"><b>No groups yet</b><p>A group is a set of alarms for certain days, like work days.</p><button data-do="page:groupEdit/0">${icon('plus')}<span>Make a group</span></button></div><div class="groups up" style="--i:4"></div>${J.rest('alarms')}</div>`;
       J.dress($('.none', r), { mode: 'hollow', r: 34, bevel: 13, skin: J.hollow }); J.gummy($('.none button', r), 'strong', { r: 28, bevel: 21, seed: 3 }); J.gummy($('.allopt', r), 'mild', { r: 28, bevel: 21, seed: 8 });
-      J.dressHead(r); const [s, n] = r.querySelectorAll('.two button'); J.gummy(s, 'mild', { r: 28, bevel: 22, seed: 2 }); J.gummy(n, 'strong', { r: 28, bevel: 22, seed: 5 });
+      $('.head', r).prepend(make('<div class="week" role="img"></div>')); J.dressHead(r); const [s, n] = r.querySelectorAll('.two button'); J.gummy(s, 'mild', { r: 28, bevel: 22, seed: 2 }); J.gummy(n, 'strong', { r: 28, bevel: 22, seed: 5 });
       J.holdable($('.hold', r), { run: () => A.runs.alarms, down: acts.home });
     },
     enter() { picked = null; },
     show(r, d, enter) {
-      const a = L.alarms(), f = front(); J.cap(r, f ? f.title : 'No alarm set', f ? `${f.until}, ${J.whenText(f)}` : 'nothing will ring', 'alarms'); A.runs.alarms.set(f ? f.time.h : '--:--'); J.fixes($('.fixes', r), L.problems);
+      const a = L.alarms(), f = front(); J.cap(r, f ? f.title : 'No alarm set', f ? `${f.until}, ${J.whenText(f)}` : 'nothing will ring', 'alarms'); A.runs.alarms.set(f ? f.time.h : '--:--'); J.fixes($('.fixes', r), L.problems); week(dayOf(f));
       const s = $('[data-do^="skip"]', r); s.hidden = !a.next; if (!$('span', s)) s.append(make('<span></span>')); $('span', s).textContent = a.next && a.next.day !== 'Today' ? 'Skip the next' : 'Skip once';
       string(a, enter); groups(a.groups);
       const one = a.oneDay.filter(x => !x.skipped); $('.once-h', r).hidden = !one.length; $('.groups-none', r).hidden = !!a.groups.length; $('.groups-h', r).hidden = !a.groups.length;
@@ -51,7 +81,7 @@
     place() { return { alarms: J.headBox(root) }; },
     tick: dt => swing(dt)
   });
-  acts.pick = key => { picked = key; const r = A.runs.alarms; r.set(front()?.time.h || '--:--'); r.knock(2.5); J.sound?.plop(0.8); const f = front(); if (f) J.cap(root, f.title, `${f.until}, ${J.whenText(f)}`, 'alarms'); string(L.alarms()); };
+  acts.pick = key => { picked = key; const r = A.runs.alarms; r.set(front()?.time.h || '--:--'); r.knock(2.5); J.sound?.plop(0.8); const f = front(); if (f) J.cap(root, f.title, `${f.until}, ${J.whenText(f)}`, 'alarms'); week(dayOf(f)); string(L.alarms()); };
 
   /* ---- today on a string ---- */
   let line = { w: 0, list: [] };

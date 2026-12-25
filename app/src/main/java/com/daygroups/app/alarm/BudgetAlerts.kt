@@ -59,7 +59,7 @@ object BudgetAlerts {
             nm.notify(
                 TAG, a.name.hashCode(),
                 NotificationCompat.Builder(ctx, CHANNEL)
-                    .setSmallIcon(R.drawable.ic_budget).setColor(ctx.getColor(R.color.money))
+                    .setSmallIcon(R.drawable.ic_clock).setColor(ctx.getColor(R.color.money))
                     .setContentTitle(if (a.level >= 2) "$name: limit reached" else "$name: 80% of limit used")
                     .setContentText(
                         "${Fmt.masked(Fmt.money(a.spent), Repo.budgetHidden)} of ${Fmt.masked(Fmt.cur(a.limit), Repo.budgetHidden)} this month"

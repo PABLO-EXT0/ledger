@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -58,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -81,15 +86,16 @@ import com.daygroups.app.domain.Selection
 import com.daygroups.app.domain.Upcoming
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.DgColors
+import com.daygroups.app.ui.theme.LocalPalette
 import com.daygroups.app.util.Fmt
 import com.daygroups.app.util.Perms
 import com.daygroups.app.util.Search
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 /** The next alarm, for the start of the app. */
 @Composable
@@ -201,6 +207,32 @@ private fun whenText(trigger: LocalDateTime, now: LocalDateTime): String {
     return name + untilText(trigger, now)
 }
 
+/** This week from Monday, today in a ring. [shown], the day of the next alarm, is marked thinly when it is another one. */
+@Composable
+fun WeekStrip(today: LocalDate, shown: LocalDate?, modifier: Modifier = Modifier) {
+    val look = LocalPalette.current
+    val monday = today.minusDays(today.dayOfWeek.value - 1L)
+    val said = "Today is ${today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.UK)} ${today.dayOfMonth} " +
+        today.month.getDisplayName(TextStyle.FULL, Locale.UK)
+    val corner = RoundedCornerShape(18.dp)
+    Row(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(7) { i ->
+            val day = monday.plusDays(i.toLong())
+            val ring = when (day) {
+                today -> Modifier.background(look.accent.copy(alpha = 0.14f), corner)
+                    .border(3.5.dp, Brush.verticalGradient(listOf(look.gel.glow, look.gel.body)), corner)
+                shown -> Modifier.border(1.5.dp, LocalContentColor.current.copy(alpha = 0.45f), corner)
+                else -> Modifier
+            }
+            val ink = LocalContentColor.current.copy(alpha = if (day == today || day == shown) 1f else 0.7f)
+            Column(Modifier.weight(1f).then(ring).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(Fmt.DAY_NAMES[i], color = ink, fontSize = 12.sp, maxLines = 1)
+                Text("${day.dayOfMonth}", color = ink, fontSize = 17.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
 @Composable
 fun AlarmsPage(vm: MainViewModel, nav: NavController) {
     val home by vm.home.collectAsStateWithLifecycle()
@@ -305,6 +337,9 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController) {
             }
         }
     ) {
+        // Above the list, so the day stays in sight however far it is scrolled.
+        val coming by vm.upcoming.collectAsStateWithLifecycle()
+        WeekStrip(todayDate, coming?.trigger?.toLocalDate(), Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
         if (searching) SearchField(query, "Group or alarm label", { query = it }, Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
