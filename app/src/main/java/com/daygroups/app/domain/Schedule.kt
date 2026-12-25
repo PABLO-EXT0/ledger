@@ -10,6 +10,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
 
 data class Upcoming(val alarm: AlarmEntity, val group: GroupEntity, val trigger: LocalDateTime)
 
@@ -30,6 +32,21 @@ object Schedule {
         if (e != null && day > e) return false
         return true
     }
+
+    /**
+     * How many days from [today] (0 to 6) until the day [g] next runs, for listing groups today first. A group whose
+     * dates keep it from running this week goes by its weekdays. [NO_DAY] for a group with no weekday.
+     */
+    fun daysAway(g: GroupEntity, today: LocalDate): Int =
+        (0..6).firstOrNull { isGroupActiveOn(g, today.plusDays(it.toLong())) }
+            ?: (0..6).firstOrNull { (g.daysMask and bit(today.plusDays(it.toLong()).dayOfWeek)) != 0 }
+            ?: NO_DAY
+
+    const val NO_DAY = 7
+
+    /** The headline over the groups that are [daysAway] days from [today]. */
+    fun dayHeading(daysAway: Int, today: LocalDate): String = if (daysAway == NO_DAY) "No days" else
+        today.plusDays(daysAway.toLong()).dayOfWeek.getDisplayName(TextStyle.FULL, Locale.UK) + if (daysAway == 0) ", today" else ""
 
     /**
      * THE exclusive-day rule, used by scheduling, "Next up" and "Today". On every day set in [exclusiveDays]

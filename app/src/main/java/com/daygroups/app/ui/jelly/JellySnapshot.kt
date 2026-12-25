@@ -208,7 +208,9 @@ object JellySnapshot {
             "groups" to array(groups) { g ->
                 val list = alarms.filter { it.groupId == g.id }.sortedWith(compareBy({ it.sortKey }, { it.id })).map { alarm(d, it) }
                 val runs = Schedule.isGroupActiveOn(g, d.today)
+                val away = Schedule.daysAway(g, d.today)
                 obj(
+                    "wait" to away, "head" to Schedule.dayHeading(away, d.today),
                     "id" to g.id, "name" to g.name, "on" to g.enabled, "days" to array((0..6).filter { g.daysMask and (1 shl it) != 0 }) { it },
                     "daysText" to Fmt.days(g.daysMask), "runsToday" to runs, "only" to (only?.second == g.id),
                     "quiet" to (g.enabled && runs && Schedule.isSuppressedOnDate(g, d.today, sup[g.id] ?: 0, only)),
