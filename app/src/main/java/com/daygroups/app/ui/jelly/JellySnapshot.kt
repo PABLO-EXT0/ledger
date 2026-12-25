@@ -305,7 +305,7 @@ object JellySnapshot {
         TX_WITHDRAW to "withdraw", TX_ADD to "add"
     )
     private val TITLES = mapOf(
-        TX_PAY to "Expense", TX_INVEST to "Invested", TX_SALARY to "Salary", TX_TRANSFER to "Moved", TX_CORRECT to "Balance corrected",
+        TX_PAY to "Expense", TX_INVEST to "Invested", TX_SALARY to "Salary", TX_TRANSFER to "Transfer", TX_CORRECT to "Balance corrected",
         TX_WITHDRAW to "Withdrawn", TX_ADD to "Added"
     )
 

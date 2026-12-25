@@ -158,7 +158,7 @@ class JellyWindowTest {
     }
 
     @Test fun `only known pages can be asked for`() {
-        for (ok in listOf("settings", "entry/12", "alarmEdit/3/0", "permission/exact", "full/money")) assertEquals(ok, JellyHost.route(ok))
+        for (ok in listOf("settings", "transfer", "entry/12", "alarmEdit/3/0", "permission/exact", "full/money")) assertEquals(ok, JellyHost.route(ok))
         assertEquals("full/alarms", JellyHost.route("alarmEdit/0/1000000000005"))
         for (bad in listOf("", "home", "entry/", "entry/-1", "entry/1/2", "full/x", "settings/../x", "https://example.com", "entry/${"9".repeat(40)}")) assertNull(bad, JellyHost.route(bad))
     }

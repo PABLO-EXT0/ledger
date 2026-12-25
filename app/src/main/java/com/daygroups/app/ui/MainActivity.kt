@@ -586,6 +586,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                     page("prices", Area.ROUTINE) { PricesScreen(routine, nav) }
                     page("entry/{id}", Area.MONEY, "id") { EntryScreen(budget, nav, it.getLong("id")) }
                     page("income", Area.MONEY) { EntryScreen(budget, nav, 0L, income = true) }
+                    page("transfer", Area.MONEY) { EntryScreen(budget, nav, 0L, transfer = true) }
                     page("categories", Area.MONEY) { CategoriesScreen(budget, nav) }
                     page("reminders", Area.MONEY) { RemindersScreen(budget, nav) }
                     page("accounts", Area.MONEY) { AccountsScreen(budget, nav) }

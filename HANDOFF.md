@@ -1,4 +1,11 @@
-# Handoff: Ledger 3.3 (2026-12-24)
+# Handoff: Ledger 3.4 (2026-12-24)
+
+## 3.4
+- A Transfer button on the money screens (Jelly `money.js`, and `MoneyScreen.kt` for Classic and the native fallback). It opens the entry page
+  as a transfer (route `transfer`), with From and To filled in and changeable. With one account it says a second is needed and opens Accounts.
+- "Move" is now called "Transfer" everywhere on screen.
+- Checked with tests, lint, Robolectric pictures and the page in desktop Chromium. Not tried on a phone.
+- `JellyActionsTest.groupsAndTheirAlarmsSwitch` fails when run close to midnight (it failed at 23:4x UTC and passed with TZ=Asia/Tokyo).
 
 ## 3.3
 - Dark at all times (the owner's rule for every app: no light look anywhere). Jelly uses what were its night colours at every hour; the morning, day and

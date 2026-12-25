@@ -79,15 +79,15 @@ import kotlin.math.abs
 
 private enum class AccountPickerTarget { PRIMARY, TRANSFER_TO }
 
-/** Add (id 0) or edit one budget entry; a new one opens on the number pad as an expense, or as money in when [income]. */
+/** Add (id 0) or edit one budget entry; a new one opens on the number pad as an expense, as money in when [income], or as a [transfer]. */
 @Composable
-fun EntryScreen(vm: BudgetViewModel, nav: NavController, entryId: Long, income: Boolean = false) {
+fun EntryScreen(vm: BudgetViewModel, nav: NavController, entryId: Long, income: Boolean = false, transfer: Boolean = false) {
     val data by vm.data.collectAsStateWithLifecycle()
-    data?.let { EntryForm(vm, nav, entryId, income, it) }
+    data?.let { EntryForm(vm, nav, entryId, income, transfer, it) }
 }
 
 @Composable
-private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, income: Boolean, d: BudgetData) {
+private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, income: Boolean, transfer: Boolean, d: BudgetData) {
     // Read once: after a delete the row is gone while this screen is still animating out.
     val existing = remember { d.entries.firstOrNull { it.id == entryId } }
     if (entryId != 0L && existing == null) {
@@ -107,7 +107,7 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
     }
 
     var account by rememberSaveable { mutableIntStateOf(defaultAccount) }
-    var type by rememberSaveable { mutableIntStateOf(existing?.type ?: if (income) TX_ADD else TX_PAY) }
+    var type by rememberSaveable { mutableIntStateOf(existing?.type ?: if (transfer) TX_TRANSFER else if (income) TX_ADD else TX_PAY) }
     var incomeTag by rememberSaveable {
         mutableStateOf(
             when (existing?.type) {
@@ -217,7 +217,7 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
     }
 
     Page(
-        if (existing == null) "New entry" else "Edit entry", { nav.popBackStack() },
+        if (existing != null) "Edit entry" else if (transfer) "Transfer" else "New entry", { nav.popBackStack() },
         closeIcon = Icons.Default.Close, closeLabel = "Close",
         actions = {
             if (existing != null) MiniButton(onClick = {
@@ -261,7 +261,7 @@ private fun EntryForm(vm: BudgetViewModel, nav: NavController, entryId: Long, in
             Row(row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(type == TX_PAY, { choose(account, TX_PAY) }) { Text("Spend") }
                 Chip(type == TX_ADD || type == TX_SALARY, { choose(account, TX_ADD) }) { Text("Add") }
-                if (others.isNotEmpty()) Chip(type == TX_TRANSFER, { choose(account, TX_TRANSFER) }) { Text("Move") }
+                if (others.isNotEmpty()) Chip(type == TX_TRANSFER, { choose(account, TX_TRANSFER) }) { Text("Transfer") }
                 if (TX_INVEST in allowedTypes) {
                     Chip(type == TX_INVEST, { choose(account, TX_INVEST) }) { Text("Invest") }
                     Chip(type == TX_WITHDRAW, { choose(account, TX_WITHDRAW) }) { Text("Withdraw") }

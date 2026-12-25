@@ -74,7 +74,7 @@ class JellyHost(app: Application) : AndroidViewModel(app) {
         }
 
         private val ROUTES = listOf(
-            Regex("settings|help|trash|income|accounts|categories|reminders|shopping|history|prices"),
+            Regex("settings|help|trash|income|transfer|accounts|categories|reminders|shopping|history|prices"),
             Regex("(entry|product|group|groupEdit)/\\d{1,18}"), Regex("alarmEdit/\\d{1,18}/\\d{1,18}"),
             Regex("full/(alarms|routine|money|timer)"), Regex("permission/(notifications|exact|fullscreen|battery)")
         )
