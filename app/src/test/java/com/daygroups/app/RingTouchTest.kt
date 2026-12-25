@@ -34,6 +34,11 @@ import org.robolectric.shadows.ShadowChoreographer
 @Config(sdk = [34], application = Application::class, qualifiers = "w390dp-h844dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RingTouchTest {
+    /** Where things are, as shares of the height. */
+    private val SNOOZE = 0.06f
+    private val MIDDLE = 0.4f
+    private val STOP = 0.91f
+
     private var info by mutableStateOf(RingInfo(1, "Wake up", "Mornings", "6:30 AM", null, false, 10))
     private lateinit var controller: ActivityController<ComponentActivity>
     private val activity get() = controller.get()
@@ -49,14 +54,14 @@ class RingTouchTest {
         run(200)
     }
 
-    private fun touch(action: Int, y: Float = 0.3f) {
+    private fun touch(action: Int, y: Float) {
         val now = SystemClock.uptimeMillis()
         if (action == MotionEvent.ACTION_DOWN) down = now
         val v = activity.window.decorView
         v.dispatchTouchEvent(MotionEvent.obtain(down, now, action, v.width / 2f, v.height * y, 0))
     }
 
-    private fun press(ms: Long, y: Float = 0.3f) {
+    private fun press(ms: Long, y: Float) {
         touch(MotionEvent.ACTION_DOWN, y)
         run(ms)
         touch(MotionEvent.ACTION_UP, y)
@@ -69,45 +74,50 @@ class RingTouchTest {
     /** One test for everything: Compose keeps its frame clock for the life of the process, and it stops with the first test. */
     @Test fun `what a finger does`() {
         // Not in the first moment.
-        press(60)
+        press(60, SNOOZE)
         assertEquals(emptyList<Any>(), sent())
         run(700)
-        press(60)
+        press(60, SNOOZE)
         assertEquals(listOf(AlarmService.ACTION_SNOOZE to 1L), sent())
-        press(60, 0.94f)
-        assertEquals("the button", listOf(AlarmService.ACTION_SNOOZE to 1L), sent())
+
+        // The number in the middle does nothing, tapped or held, and neither does a tap on the stop button.
+        press(60, MIDDLE)
+        press(2000, MIDDLE)
+        press(60, STOP)
+        assertEquals(emptyList<Any>(), sent())
 
         // Letting go early does nothing, holding stops once.
-        press(900)
+        press(900, STOP)
         assertEquals(emptyList<Any>(), sent())
         run(600)
-        press(2500)
+        press(2500, STOP)
         assertEquals(listOf(AlarmService.ACTION_DISMISS to 1L), sent())
 
         // A finger still holding does not stop the next alarm.
         run(600)
-        touch(MotionEvent.ACTION_DOWN)
+        touch(MotionEvent.ACTION_DOWN, STOP)
         run(1000)
         info = info.copy(alarmId = 2)
         run(2500)
         assertEquals(emptyList<Any>(), sent())
-        touch(MotionEvent.ACTION_UP)
+        touch(MotionEvent.ACTION_UP, STOP)
         run(100)
         assertEquals(emptyList<Any>(), sent())
-        press(1500)
+        press(1500, STOP)
         assertEquals(listOf(AlarmService.ACTION_DISMISS to 2L), sent())
 
-        // The Classic look rings too: a tap anywhere snoozes, and only the button held down stops.
+        // The Classic look has the same order.
         try {
             Look.set(RuntimeEnvironment.getApplication(), Look.CLASSIC)
             info = info.copy(alarmId = 3)
             run(900)
-            press(60)
+            press(60, SNOOZE)
             assertEquals(listOf(AlarmService.ACTION_SNOOZE to 3L), sent())
-            press(900, 0.94f)
-            assertEquals("let go early", emptyList<Any>(), sent())
+            press(60, MIDDLE)
+            press(900, STOP)
+            assertEquals("the middle, and let go early", emptyList<Any>(), sent())
             run(600)
-            press(2000, 0.94f)
+            press(2000, STOP)
             assertEquals(listOf(AlarmService.ACTION_DISMISS to 3L), sent())
         } finally {
             Look.set(RuntimeEnvironment.getApplication(), Look.JELLY)

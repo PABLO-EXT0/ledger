@@ -131,7 +131,7 @@ private val TOPICS = listOf(
         "Do not force-stop the app: Android cancels its alarms until you open it again. Alarms use the alarm volume, so " +
             "check that it is not at zero. Do Not Disturb can silence alarms on some phones, so allow alarms in its settings. " +
             "While an alarm rings, opening Ledger always shows the screen that snoozes or stops it, even if its notification " +
-            "was swiped away. Hold \"Hold to stop\" to stop it, or tap the big area to snooze. " +
+            "was swiped away. Hold the button at the bottom to stop it, or tap the one at the top to snooze. " +
             "A snoozed alarm is forgotten if the phone restarts before it rings."
     )
 )

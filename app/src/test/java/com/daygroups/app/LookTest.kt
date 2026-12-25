@@ -141,7 +141,7 @@ class LookTest {
                 val root = a.window.decorView
                 if (held > 0) {
                     val t = SystemClock.uptimeMillis()
-                    root.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, root.width / 2f, root.height * (if (Look.classic) 0.94f else 0.3f), 0))
+                    root.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, root.width / 2f, root.height * 0.91f, 0))
                     idle(held)
                 }
                 val pic = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
