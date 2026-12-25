@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
@@ -74,10 +77,7 @@ import kotlin.math.sin
 private const val HOLD_S = 1.2f
 private const val SETTLE_MS = 700L
 
-/** A finger that leaves sooner than this meant to tap. */
-private const val TAP_MS = 350L
-
-/** How a finger on the number stands: how far it is squeezed, and the springs that follow it. */
+/** How a finger on the stop button shows on the number: how far it is squeezed, and the springs that follow it. */
 @Stable
 private class Squeeze(private val still: Boolean) {
     var time = 0f
@@ -135,7 +135,7 @@ private class Squeeze(private val still: Boolean) {
 
 /**
  * What a ringing alarm or timer shows, over the lock screen and inside the app: the time in boiling gel on a ground that
- * beats. A tap snoozes. Holding squeezes the number flat, and once it gives up, the ringing stops.
+ * beats. The button at the top snoozes. Holding the one at the bottom squeezes the number flat, and once it gives up, the ringing stops.
  */
 @Composable
 fun RingScreen(info: RingInfo) {
@@ -176,33 +176,52 @@ private fun GelRingScreen(info: RingInfo) {
             val side = maxOf(safe.calculateLeftPadding(LayoutDirection.Ltr), safe.calculateRightPadding(LayoutDirection.Ltr))
             Column(
                 Modifier.fillMaxSize()
-                    .padding(top = safe.calculateTopPadding(), bottom = safe.calculateBottomPadding() + if (low) 12.dp else 22.dp)
+                    .padding(top = safe.calculateTopPadding() + if (low) 8.dp else 14.dp, bottom = safe.calculateBottomPadding() + if (low) 12.dp else 22.dp)
                     .padding(horizontal = side + 14.dp)
             ) {
-                key(info.alarmId) {
-                    HoldToStop(info, time, area, squeeze, low, Modifier.weight(1f).fillMaxWidth(), snooze) { send(AlarmService.ACTION_DISMISS) }
-                }
+                SnoozeButton(info, isTimer, low, snooze)
+                RingFace(info, time, area, squeeze, low, Modifier.weight(1f).fillMaxWidth())
                 Spacer(Modifier.height(if (low) 6.dp else 18.dp))
-                WideButton(snooze, Modifier.fillMaxWidth().padding(horizontal = 6.dp), minHeight = if (low) 58.dp else 84.dp, corner = 42.dp) {
-                    Text(
-                        if (isTimer) "Tap for one more minute" else "Tap to snooze ${info.snoozeMinutes} min",
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, textAlign = TextAlign.Center)
-                    )
+                key(info.alarmId) {
+                    GelHoldButton(squeeze, Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(if (low) 72.dp else 112.dp)) { send(AlarmService.ACTION_DISMISS) }
                 }
             }
         }
     }
 }
 
-/** The number with its words: squeezed flat while held, a tap snoozes; screen readers get it as a plain button that stops. */
+/** The top of the ringing screen in both looks: the only thing on it that snoozes. */
 @Composable
-private fun HoldToStop(
-    info: RingInfo, time: String, area: Area, squeeze: Squeeze, low: Boolean, modifier: Modifier, onTap: () -> Unit, onStop: () -> Unit
-) {
+internal fun SnoozeButton(info: RingInfo, isTimer: Boolean, low: Boolean, onSnooze: () -> Unit, modifier: Modifier = Modifier) {
+    WideButton(onSnooze, modifier.fillMaxWidth().padding(horizontal = 6.dp), minHeight = if (low) 52.dp else 76.dp, corner = 38.dp) {
+        Text(
+            if (isTimer) "One more minute" else "Snooze ${info.snoozeMinutes} min",
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, textAlign = TextAlign.Center)
+        )
+    }
+}
+
+/** The number with its words. Touching it does nothing, so a stray finger cannot snooze or stop. */
+@Composable
+private fun RingFace(info: RingInfo, time: String, area: Area, squeeze: Squeeze, low: Boolean, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        RingTime(info.timeText, time, area, squeeze, Modifier.weight(1f).fillMaxWidth())
+        Text(
+            info.label, maxLines = if (low) 1 else 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 32.sp, lineHeight = 36.sp)
+        )
+        val unit = info.timeText.substringAfter(' ', "")
+        val under = listOf(if (unit.isEmpty()) "" else info.timeText, info.groupName).filter { it.isNotBlank() }.joinToString(", ")
+        if (under.isNotEmpty()) Text(under, color = DgColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** Fills from the left while held, and the number is squeezed with it; screen readers get it as a plain button. */
+@Composable
+private fun GelHoldButton(squeeze: Squeeze, modifier: Modifier, onStop: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     var holding by remember { mutableStateOf(false) }
     val stop by rememberUpdatedState(onStop)
-    val tap by rememberUpdatedState(onTap)
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(squeeze) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -218,36 +237,31 @@ private fun HoldToStop(
         }
     }
 
-    Column(
+    val corner = 42.dp
+    val fill = LocalPalette.current.gel.body.copy(alpha = 0.55f)
+    Box(
         modifier
+            .gel(Gum.MILD, corner)
+            .clip(RoundedCornerShape(corner))
+            .drawBehind {
+                squeeze.frame
+                drawRect(fill, size = Size(size.width * squeeze.hold, size.height))
+            }
             .pointerInput(squeeze) {
                 awaitEachGesture {
                     awaitFirstDown()
-                    val from = SystemClock.uptimeMillis()
                     squeeze.held = true
                     holding = true
-                    val up = try { waitForUpOrCancellation() } finally { squeeze.held = false; holding = false }
-                    if (up != null && SystemClock.uptimeMillis() - from < TAP_MS) tap()
+                    try { waitForUpOrCancellation() } finally { squeeze.held = false; holding = false }
                 }
             }
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 onClick(label = "Stop") { stop(); true }
             },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
+        contentAlignment = Alignment.Center
     ) {
-        RingTime(info.timeText, time, area, squeeze, Modifier.weight(1f).fillMaxWidth())
-        Text(
-            info.label, maxLines = if (low) 1 else 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 32.sp, lineHeight = 36.sp)
-        )
-        val unit = info.timeText.substringAfter(' ', "")
-        val under = listOf(if (unit.isEmpty()) "" else info.timeText, info.groupName).filter { it.isNotBlank() }.joinToString(", ")
-        if (under.isNotEmpty()) Text(under, color = DgColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-        Text(
-            if (holding) "Keep holding" else "Hold to stop", Modifier.padding(top = if (low) 2.dp else 18.dp),
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp)
-        )
+        Text(if (holding) "Keep holding" else "Hold to stop", style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp))
     }
 }
 

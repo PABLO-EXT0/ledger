@@ -8,13 +8,11 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
@@ -68,12 +66,13 @@ import kotlin.math.roundToInt
 private const val HOLD_MS = 1200f
 private const val CLASSIC_SETTLE_MS = 700L
 
-/** Where the middle of the time is, as a share of the height. */
+/** Where the middle of the time is, as a share of the height: upright, and on a low screen, where it has to clear the snooze button. */
 private const val TIME_AT = 0.3f
+private const val TIME_AT_LOW = 0.36f
 
 /**
- * The ringing screen of the Classic look. What a ringing alarm or timer shows, over the lock screen and inside the app: rings of light around the time. A tap
- * anywhere snoozes, and the button at the bottom has to be held to stop, which puts the lights out from the top.
+ * The ringing screen of the Classic look. What a ringing alarm or timer shows, over the lock screen and inside the app: rings of light around the time. The
+ * button at the top snoozes, and the one at the bottom has to be held to stop, which puts the lights out from the top.
  */
 @Composable
 internal fun ClassicRingScreen(info: RingInfo) {
@@ -94,7 +93,7 @@ internal fun ClassicRingScreen(info: RingInfo) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Ink)) {
             val low = maxHeight < 480.dp
             val timeHeight = minOf(76.dp, maxHeight * 0.13f)
-            DotRinging(time, area, if (low) 0.2f else TIME_AT, { held.value }, Modifier.fillMaxSize())
+            DotRinging(time, area, if (low) TIME_AT_LOW else TIME_AT, { held.value }, Modifier.fillMaxSize())
             // The same room on both sides, so that the text stays in the middle under the time with a bar or camera on one side.
             val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
             val side = maxOf(safe.calculateLeftPadding(LayoutDirection.Ltr), safe.calculateRightPadding(LayoutDirection.Ltr))
@@ -105,11 +104,8 @@ internal fun ClassicRingScreen(info: RingInfo) {
             ) {
                 Column(
                     Modifier.weight(1f).fillMaxWidth()
-                        .clickable(interactionSource = null, indication = null, role = Role.Button) {
-                            if (SystemClock.uptimeMillis() - shownAt > CLASSIC_SETTLE_MS) send(AlarmService.ACTION_SNOOZE)
-                        }
                         .semantics { contentDescription = info.timeText }
-                        .padding(top = this@BoxWithConstraints.maxHeight * (if (low) 0.2f else TIME_AT) + timeHeight),
+                        .padding(top = this@BoxWithConstraints.maxHeight * (if (low) TIME_AT_LOW else TIME_AT) + timeHeight),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val back = Modifier.clip(MaterialTheme.shapes.small).background(Ink).padding(horizontal = 14.dp, vertical = 3.dp)
@@ -121,17 +117,18 @@ internal fun ClassicRingScreen(info: RingInfo) {
                     if (info.groupName.isNotBlank()) Text(
                         info.groupName, back, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge
                     )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        if (isTimer) "Tap for one more minute" else "Tap to snooze ${info.snoozeMinutes} min", back,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(Modifier.height(10.dp))
                 }
                 key(info.alarmId) {
                     HoldButton(held, Modifier.fillMaxWidth().height(if (low) 72.dp else 104.dp)) { send(AlarmService.ACTION_DISMISS) }
                 }
             }
+            SnoozeButton(
+                info, isTimer, low,
+                { if (SystemClock.uptimeMillis() - shownAt > CLASSIC_SETTLE_MS) send(AlarmService.ACTION_SNOOZE) },
+                Modifier.align(Alignment.TopCenter)
+                    .padding(top = safe.calculateTopPadding() + if (low) 8.dp else 14.dp)
+                    .padding(horizontal = side + 14.dp)
+            )
         }
     }
 }

@@ -1,4 +1,9 @@
-# Handoff: Ledger 3.6 (2026-12-25)
+# Handoff: Ledger 3.7 (2026-12-25)
+
+## 3.7
+- Ringing screen, both looks: the snooze button is at the top, "Hold to stop" at the bottom (owner's ask, after snoozing by mistake).
+  The number and words in between do nothing when touched. Alarm logic is unchanged.
+- Checked with `RingTouchTest` and Robolectric pictures, upright and sideways. Not tried on a phone.
 
 ## 3.6
 - The alarm groups are listed by the day each runs next, today first, under day headlines (`Schedule.daysAway`). A group for several
