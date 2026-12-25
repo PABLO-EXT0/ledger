@@ -113,8 +113,12 @@
   }
 
   /* ---- groups ---- */
+  /** By the day each runs next, today first; within a day, in the order they were put in. */
   function groups(list) {
-    J.list($('.groups', root), list, g => g.id, g => make(`<div class="row"><button class="name plain" data-do="open-group:${g.id}"><b><span></span>${icon('right')}</b><small><span></span><span></span></small></button><button data-do="group:${g.id}"></button></div>`), (el, g) => {
+    const items = []; let at = null;
+    for (const g of [...list].sort((a, b) => a.wait - b.wait)) { if (g.wait !== at) items.push({ day: at = g.wait, head: g.head }); items.push(g); }
+    J.list($('.groups', root), items, g => g.id ?? 'day' + g.day, g => g.id === undefined ? make('<h3 class="dayh"></h3>') : make(`<div class="row"><button class="name plain" data-do="open-group:${g.id}"><b><span></span>${icon('right')}</b><small><span></span><span></span></small></button><button data-do="group:${g.id}"></button></div>`), (el, g) => {
+      if (g.id === undefined) { el.classList.toggle('first', !g.day); return J.text(el, g.head); }
       const t = g.count ? `${g.first.time.text} to ${g.last.time.text}` : 'No times yet'; const [d1, d2] = $('small', el).children; J.text($('b span', el), g.name); d1.textContent = g.quiet ? `${g.daysText}, quiet today` : g.only ? `${g.daysText}, only this today` : g.daysText; d2.textContent = g.shift ? `${t}, ${Math.abs(g.shift)} min ${g.shift > 0 ? 'later' : 'earlier'} today` : t; $('[data-do^="group:"]', el).setAttribute('aria-label', g.name); el.classList.toggle('dim', !g.on || !!g.quiet); J.toggle($('[data-do^="group:"]', el), g.on, { area: 'alarms', seed: g.id });
     });
   }

@@ -44,6 +44,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -262,7 +263,9 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController) {
     val selection = sel.within(visible.map { it.group.id })
     BackHandler(enabled = selection.active) { sel = Selection() }
 
-    val todayDate = remember(tick) { LocalDate.now() }
+    // Follows the clock, so the list moves on when midnight passes with the page open.
+    val clock = rememberMinute()
+    val todayDate by remember { derivedStateOf { clock.value.toLocalDate() } }
     val today = todayDate.dayOfWeek.value - 1 // Mon = 0
 
     val slab: @Composable (GroupUi, Int, Int, Modifier) -> Unit = { g, day, index, mod ->
@@ -394,18 +397,20 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController) {
             } else if (visible.isEmpty() && oneDayShown.isEmpty()) item(key = "noResults") {
                 EmptyState(Icons.Default.Search, "No results", "No group or alarm label matches \"${query.trim()}\".")
             }
-            if (!byDay) {
+            if (!byDay && reordering) {
+                // The order the groups were put in, which is also their order within a day.
                 itemsIndexed(visible, key = { _, g -> g.group.id }) { i, g -> slab(g, -1, i, Modifier.animateItem()) }
+            } else if (!byDay) {
+                // Each group once, under the day it runs next, today first.
+                visible.groupBy { Schedule.daysAway(it.group, todayDate) }.toSortedMap().forEach { (away, rows) ->
+                    item(key = "head$away") { DayHeading(Schedule.dayHeading(away, todayDate), Modifier.animateItem()) }
+                    items(rows, key = { it.group.id }) { g -> slab(g, -1, -1, Modifier.animateItem()) }
+                }
             } else for (k in 0..6) {
                 val d = (today + k) % 7
                 val rows = visible.filter { (it.group.daysMask and (1 shl d)) != 0 }
                 if (rows.isEmpty()) continue
-                item(key = "day$d") {
-                    Text(
-                        Fmt.DAY_FULL[d] + if (k == 0) ", today" else "", style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.animateItem().padding(top = 14.dp, bottom = 6.dp).semantics { heading() }
-                    )
-                }
+                item(key = "day$d") { DayHeading(Fmt.DAY_FULL[d] + if (k == 0) ", today" else "", Modifier.animateItem()) }
                 items(rows, key = { "d${d}_${it.group.id}" }) { g -> slab(g, d, -1, Modifier.animateItem()) }
             }
             item(key = "newGroup") {
@@ -435,6 +440,11 @@ fun AlarmsPage(vm: MainViewModel, nav: NavController) {
             }
         }
     }
+}
+
+@Composable
+private fun DayHeading(text: String, modifier: Modifier) {
+    Text(text, style = MaterialTheme.typography.titleMedium, modifier = modifier.padding(top = 14.dp, bottom = 6.dp).semantics { heading() })
 }
 
 @Composable

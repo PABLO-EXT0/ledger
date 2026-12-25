@@ -1,4 +1,10 @@
-# Handoff: Ledger 3.5 (2026-12-25)
+# Handoff: Ledger 3.6 (2026-12-25)
+
+## 3.6
+- The alarm groups are listed by the day each runs next, today first, under day headlines (`Schedule.daysAway`). A group for several
+  days appears once. Within a day the saved order holds; Classic's Reorder shows that flat order, and its "By day" is unchanged.
+- Display only: nothing saved or scheduled changes. Checked with tests, lint, Robolectric (Classic) and the page in desktop
+  Chromium (Jelly) at 412x915 and 360x800. Not tried on a phone.
 
 ## 3.5
 - The alarms page starts with this week (Monday first). Today sits in a ring of jelly (`alarms.js`, `week`); in Classic and on

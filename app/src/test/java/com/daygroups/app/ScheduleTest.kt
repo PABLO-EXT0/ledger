@@ -317,4 +317,19 @@ class ScheduleTest {
         assertFalse(flag(alarm(23, 30), 0, 30))
         assertFalse(flag(alarm(20, 0), 7, 0))
     }
+
+    @Test fun groupsAreCountedFromTodayRoundTheWeek() {
+        val friday = java.time.LocalDate.of(2026, 12, 25)
+        fun group(vararg days: java.time.DayOfWeek) =
+            com.daygroups.app.data.GroupEntity(id = 1, name = "g", daysMask = days.fold(0) { m, d -> m or Schedule.bit(d) })
+        assertEquals(0, Schedule.daysAway(group(java.time.DayOfWeek.FRIDAY), friday))
+        assertEquals(1, Schedule.daysAway(group(java.time.DayOfWeek.SATURDAY), friday))
+        assertEquals(3, Schedule.daysAway(group(java.time.DayOfWeek.MONDAY), friday))
+        assertEquals(6, Schedule.daysAway(group(java.time.DayOfWeek.THURSDAY), friday))
+        assertEquals(0, Schedule.daysAway(group(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.FRIDAY), friday))
+        assertEquals(Schedule.NO_DAY, Schedule.daysAway(group(), friday))
+        assertEquals("Friday, today", Schedule.dayHeading(0, friday))
+        assertEquals("Monday", Schedule.dayHeading(3, friday))
+        assertEquals("No days", Schedule.dayHeading(Schedule.NO_DAY, friday))
+    }
 }

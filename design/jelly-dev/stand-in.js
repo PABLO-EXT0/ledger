@@ -36,13 +36,14 @@
   /* ---- from the engine's shapes to the contract's ---- */
   const keys = new Map(), t24 = min => { const t = ((min % DAY) + DAY) % DAY, p = n => String(n).padStart(2, '0'); return { h: `${p(Math.floor(t / 60))}:${p(t % 60)}`, ap: '', text: `${p(Math.floor(t / 60))}:${p(t % 60)}` }; }, clock = min => opt.is24 ? t24(min) : E.fmt.time(min);
   const ring = r => { if (!r) return null; const key = `${r.snoozed ? 'z' : r.oneDay ? 'd' : ''}${r.id}:${ms(r.min)}`; keys.set(key, r.key); return { key, id: r.id, gid: r.gid, title: r.title, group: r.group, oneDay: r.oneDay, snooze: r.snooze, ms: ms(r.min), time: clock(r.min), skipped: r.skipped, snoozed: r.snoozed }; };
+  const dayOf = g => { const t = (new Date().getDay() + 6) % 7, at = [0, 1, 2, 3, 4, 5, 6].find(k => g.days.includes((t + k) % 7)), wait = at ?? 7; return { wait, head: wait === 7 ? 'No days' : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][(t + wait) % 7] + (wait ? '' : ', today') }; };
   const alarm = a => a && { ...a, time: clock(a.min) };
   function state() {
     const a = E.alarms(), r = E.routine(), m = E.money(), T = E.T(), hid = m.hidden;
     if (opt.fresh && !s().products.length) { r.history = r.history.map(d => ({ ...d, due: 0, done: 0, mark: 'missed' })); r.streak = 0; }
     const out = {
       at: Date.now(), is24: opt.is24, fontScale: opt.fontScale, currency: 'EGP', hidden: hid, canUndo: E.canUndo, insets: opt.insets, problems: opt.problems,
-      alarms: { next: ring(a.next), today: a.today.map(ring), later: a.later.map(ring), skipped: a.skipped.map(ring), oneDay: a.oneDay.map(ring), only: a.only, groups: a.groups.map(g => ({ ...g, first: alarm(g.first), last: alarm(g.last), alarms: g.alarms.map(alarm) })) },
+      alarms: { next: ring(a.next), today: a.today.map(ring), later: a.later.map(ring), skipped: a.skipped.map(ring), oneDay: a.oneDay.map(ring), only: a.only, groups: a.groups.map(g => ({ ...g, ...dayOf(g), first: alarm(g.first), last: alarm(g.last), alarms: g.alarms.map(alarm) })) },
       routine: r, money: { ...m, log: m.log.map(d => ({ ...d, items: d.items.map(i => ({ ...i, time: '' })) })) },
       timers: { list: s().timers.map(t => ({ id: t.id, name: t.name, end: t.paused == null ? Math.round(day0() + t.end * 60000) : 0, left: t.paused == null ? 0 : Math.round(t.paused * 1000), total: t.total * 1000 })), saved: s().saved.map(p => ({ name: p.name, sec: p.sec })), main: null }
     };
