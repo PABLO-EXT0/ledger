@@ -46,7 +46,7 @@ object MoneyDue {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(BudgetAlerts.EXTRA_OPEN_BUDGET, true)
         return NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_budget).setColor(ctx.getColor(R.color.money))
+            .setSmallIcon(R.drawable.ic_clock).setColor(ctx.getColor(R.color.money))
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
