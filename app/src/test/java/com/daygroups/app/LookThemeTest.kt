@@ -16,7 +16,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** The choice of look: what is kept, and what follows it. */
+/** Which look the app starts in, and what follows it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class LookThemeTest {
@@ -29,28 +29,18 @@ class LookThemeTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    @Test fun `an update starts in Jelly`() {
+    @Test fun `a new phone starts in Classic`() {
         stored().edit().clear().commit()
         Look.load(app)
-        assertEquals(Look.JELLY, Look.now)
+        assertEquals(Look.CLASSIC, Look.now)
     }
 
-    @Test fun `the choice is kept where it can be read before the first unlock`() {
-        Look.set(app, Look.CLASSIC)
-        assertEquals("CLASSIC", stored().getString("theme", null))
+    @Test fun `a phone that had Jelly chosen starts in Classic`() {
         Look.set(app, Look.JELLY)
-        stored().edit().putString("theme", "CLASSIC").commit()
         Look.load(app)
-        assertTrue(Look.classic)
-    }
-
-    @Test fun `a value that cannot be read gives Jelly`() {
-        stored().edit().putString("theme", "PLASMA").commit()
-        Look.load(app)
-        assertEquals(Look.JELLY, Look.now)
-        stored().edit().putInt("theme", 4).commit()
-        Look.load(app)
-        assertEquals(Look.JELLY, Look.now)
+        assertEquals(Look.CLASSIC, Look.now)
+        // The stored choice is left as it was, for when Jelly is offered again.
+        assertEquals("JELLY", stored().getString("theme", null))
     }
 
     @Test fun `the colours follow the look`() {

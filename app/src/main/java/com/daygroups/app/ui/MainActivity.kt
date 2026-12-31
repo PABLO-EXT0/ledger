@@ -270,15 +270,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The look, chosen in settings; the widgets on the home screen change with it. */
-    fun setLook(look: Look) {
-        Look.set(getApplication(), look)
-        viewModelScope.launch(Dispatchers.IO) {
-            DayGroupsWidget.update(getApplication())
-            TodayWidget.update(getApplication())
-        }
-    }
-
     fun setGroupByDay(v: Boolean) { Repo.groupByDay = v; _byDay.value = v }
 
     fun setExclusiveDays(mask: Int) {

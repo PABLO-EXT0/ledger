@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import com.daygroups.app.ui.MainActivity
 import com.daygroups.app.ui.jelly.JellyHost
+import com.daygroups.app.ui.theme.Look
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import org.json.JSONObject
@@ -57,6 +58,8 @@ class JellyWindowTest {
         ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         ShadowChoreographer.setPaused(true)
         ShadowWebView.setCurrentWebViewPackage(chrome?.let { PackageInfo().apply { packageName = "com.google.android.webview"; versionName = it } })
+        // Jelly is put away, so no setting leads here; the test keeps its code working.
+        Look.set(RuntimeEnvironment.getApplication(), Look.JELLY)
         val c = if (intent == null) Robolectric.buildActivity(MainActivity::class.java) else Robolectric.buildActivity(MainActivity::class.java, intent)
         opened = c
         return c.setup().get().also { run(600) }
