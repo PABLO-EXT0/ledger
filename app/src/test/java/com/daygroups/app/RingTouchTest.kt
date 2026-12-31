@@ -50,6 +50,8 @@ class RingTouchTest {
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         ShadowChoreographer.setPaused(true)
         controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        // The first half of the test is the Jelly screen, which no setting leads to for now.
+        Look.set(RuntimeEnvironment.getApplication(), Look.JELLY)
         activity.setContent { RingScreen(info) }
         run(200)
     }

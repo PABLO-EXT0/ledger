@@ -1,5 +1,8 @@
 package com.daygroups.app.ui
 
+import com.daygroups.app.Repo
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -131,6 +134,8 @@ private fun Home(
     vm: MainViewModel, routine: RoutineViewModel, budget: BudgetViewModel, timers: TimerClock
 ) {
     val now by rememberMinute()
+    // The same stored choice as the eye on the money page.
+    var hidden by remember { mutableStateOf(Repo.budgetHidden) }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().height(52.dp).background(DgColors.Background).padding(start = 22.dp, end = 10.dp),
@@ -151,7 +156,7 @@ private fun Home(
                 when (area) {
                     Area.ALARMS -> AreaRow(area, alarmsFace(vm), show, modifier) { AlarmsAction(vm, tight) }
                     Area.ROUTINE -> AreaRow(area, routineFace(routine), show, modifier) { RoutineAction(routine) }
-                    Area.MONEY -> AreaRow(area, moneyFace(budget), show, modifier) { MoneyAction(nav) }
+                    Area.MONEY -> AreaRow(area, moneyFace(budget, hidden), show, modifier) { MoneyAction(nav, tight, hidden) { hidden = !hidden; Repo.budgetHidden = hidden } }
                     Area.TIMER -> AreaRow(area, timerFace(timers), show, modifier) { TimerAction(timers) }
                 }
             }

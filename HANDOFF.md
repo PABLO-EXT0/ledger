@@ -1,4 +1,14 @@
-# Handoff: Ledger 3.7 (2026-12-25)
+# Handoff: Ledger 3.8 (2026-12-31)
+
+## 3.8
+- Jelly is put away for now (owner's ask; it comes back later to be improved). The app always starts in Classic, also where
+  Jelly was chosen; Settings has no Theme picker; splash screen and widget defaults are Classic. The icon is unchanged.
+- The Jelly code is all still here and its tests run. To bring it back: read the stored choice again in `Look.load`, and
+  restore the picker (`SettingsScreen`, `setLook`), the manifest theme and the two widget `initialLayout`s. The last
+  release with Jelly is tag `v3.7.122`.
+- The start screen has the eye next to Spend: it hides or shows the amounts, the same remembered choice as on the money page.
+- Gone with Jelly: the start screen swipes, the gel you can poke and pull, its sounds, and hold the number to melt it (Classic has
+  "Hold to stop"). Snooze stays on top, hold to stop at the bottom. Not tried on a phone.
 
 ## 3.7
 - Ringing screen, both looks: the snooze button is at the top, "Hold to stop" at the bottom (owner's ask, after snoozing by mistake).

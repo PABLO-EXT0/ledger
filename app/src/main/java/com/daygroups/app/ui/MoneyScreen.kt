@@ -111,12 +111,11 @@ private fun Money?.orZero() = this ?: Money(0L, 0L)
 
 /** What there is, and what is left per day, for the start of the app. */
 @Composable
-fun moneyFace(vm: BudgetViewModel): Face {
+fun moneyFace(vm: BudgetViewModel, hidden: Boolean): Face {
     val data by vm.data.collectAsStateWithLifecycle()
     val now by rememberMinute()
     val today = now.toLocalDate()
     val d = data ?: return Face.Empty
-    val hidden = Repo.budgetHidden
     val total = remember(d) { Budget.accountMap(d.entries, d.accounts).values.sumOf { it.balance } }
     val spent = remember(d, today) { Budget.spent(d.entries, YearMonth.from(today)) }
     val limit = d.categories.firstOrNull { it.name == Budget.TOTAL }?.monthLimit ?: 0
@@ -138,8 +137,18 @@ private fun spendingOf(d: BudgetData, today: LocalDate, hidden: Boolean): Strip?
 }
 
 @Composable
-fun MoneyAction(nav: NavController) {
-    GoButton("Spend", { nav.navigate("entry/0") }, icon = R.drawable.ic_add, description = "Add expense")
+fun MoneyAction(nav: NavController, tight: Boolean, hidden: Boolean, onToggleHidden: () -> Unit) {
+    val eye: @Composable () -> Unit = {
+        GoButton(
+            "", onToggleHidden, icon = if (hidden) R.drawable.ic_eye_off else R.drawable.ic_eye,
+            description = if (hidden) "Show amounts" else "Hide amounts", main = false
+        )
+    }
+    val spend: @Composable () -> Unit = {
+        GoButton("Spend", { nav.navigate("entry/0") }, icon = R.drawable.ic_add, description = "Add expense")
+    }
+    // Under Spend where the row is tall enough, so the total keeps its width; beside it where it is not.
+    if (tight) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { eye(); spend() } else { spend(); eye() }
 }
 
 @Composable
