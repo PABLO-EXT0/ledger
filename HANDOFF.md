@@ -6,6 +6,7 @@
 - The Jelly code is all still here and its tests run. To bring it back: read the stored choice again in `Look.load`, and
   restore the picker (`SettingsScreen`, `setLook`), the manifest theme and the two widget `initialLayout`s. The last
   release with Jelly is tag `v3.7.122`.
+- The start screen has the eye next to Spend: it hides or shows the amounts, the same remembered choice as on the money page.
 - Gone with Jelly: the start screen swipes, the gel you can poke and pull, its sounds, and hold the number to melt it (Classic has
   "Hold to stop"). Snooze stays on top, hold to stop at the bottom. Not tried on a phone.
 
