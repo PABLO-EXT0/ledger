@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -38,7 +39,7 @@ fun SandHourglass(left: Float, runs: Boolean, modifier: Modifier = Modifier) {
             }
         }
     }
-    Canvas(modifier) {
+    Canvas(modifier.graphicsLayer()) {
         val w = minOf(size.width, size.height * 0.68f)
         val x = (size.width - w) / 2
         val h = size.height

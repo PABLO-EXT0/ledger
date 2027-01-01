@@ -10,17 +10,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,7 +121,7 @@ private class Grains(private val still: Boolean, private val face: Typeface) {
     private val batch = ToneBatch()
     var grain = 3f
         private set
-    var moving = false
+    var moving by mutableStateOf(false)
         private set
     private var fingerX = 0f
     private var fingerY = 0f
@@ -285,14 +291,23 @@ fun SandNumber(text: String, modifier: Modifier = Modifier, centred: Boolean = f
                 }
             }
         }
+        // Room around the box, so that the layer the resting grains are kept in does not cut any off.
+        val bleed = with(density) { 8.dp.roundToPx() }
         androidx.compose.foundation.Canvas(
-            Modifier.fillMaxSize().pointerInput(grains) {
+            Modifier.fillMaxSize().layout { measurable, c ->
+                val p = measurable.measure(Constraints.fixed(c.maxWidth + bleed * 2, c.maxHeight + bleed * 2))
+                layout(c.maxWidth, c.maxHeight) { p.place(-bleed, -bleed) }
+            }
+            // Resting grains are drawn once and kept as a picture; tens of thousands of them are too many to draw
+            // again every time something else on the screen moves. Moving ones are drawn straight, as they leave the box.
+            .graphicsLayer { compositingStrategy = if (grains.moving) CompositingStrategy.Auto else CompositingStrategy.Offscreen }
+            .pointerInput(grains) {
                 // Only watches: the tap still goes to whatever the number is part of.
                 awaitPointerEventScope {
                     while (true) {
                         val p = awaitPointerEvent(PointerEventPass.Initial).changes.first()
                         val was = grains.moving
-                        grains.touch(p.position.x, p.position.y, p.pressed)
+                        grains.touch(p.position.x - bleed, p.position.y - bleed, p.pressed)
                         if (!was && grains.moving) wake++
                     }
                 }
@@ -300,7 +315,9 @@ fun SandNumber(text: String, modifier: Modifier = Modifier, centred: Boolean = f
         ) {
             frame
             paint.strokeWidth = grains.grain
-            drawIntoCanvas { grains.draw(it.nativeCanvas, ramp, paint) }
+            translate(bleed.toFloat(), bleed.toFloat()) {
+                drawIntoCanvas { grains.draw(it.nativeCanvas, ramp, paint) }
+            }
         }
     }
 }

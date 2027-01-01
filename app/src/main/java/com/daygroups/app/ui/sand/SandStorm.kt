@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -84,7 +85,7 @@ fun SandStorm(area: Area, centre: Float, held: () -> Float, modifier: Modifier =
         }
     }
     val before = remember { longArrayOf(0L) }
-    Canvas(modifier) {
+    Canvas(modifier.graphicsLayer()) {
         val t = frame
         val dt = if (before[0] == 0L || still) 0f else ((t - before[0]) / 1e9f).coerceIn(0f, 0.1f)
         before[0] = t

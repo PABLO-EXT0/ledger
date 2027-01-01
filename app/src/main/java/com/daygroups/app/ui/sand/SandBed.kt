@@ -18,6 +18,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -61,6 +62,9 @@ class Bed {
     private val fv = FloatArray(FLYING)
     private val fa = ByteArray(FLYING)
     private var flying = 0
+    private val spray = Array(SandColors.size) { ToneBatch(64) }
+    // How much the day is shrunk so that all of it fits in the bed.
+    private var fit = 1f
 
     // Deeper sand is darker.
     private val ramps = floatArrayOf(1.12f, 0.96f, 0.86f, 0.78f, 0.7f, 0.62f).map { k ->
@@ -69,6 +73,9 @@ class Bed {
 
     /** Whether anything is still falling or sliding. */
     val active get() = live > 0 || flying > 0
+
+    /** How much sand there is, in the bed and in the air. */
+    val grains get() = grid.count { it.toInt() != 0 } + flying
 
     fun size(cols: Int, rows: Int) {
         if (cols == w && rows == h || cols <= 0 || rows <= 0) return
@@ -87,28 +94,36 @@ class Bed {
         return y
     }
 
+    /** Lays a grain on column [x], or on the nearest one with room. No other grain is ever moved or lost for it. */
     private fun lay(x: Int, area: Int, r: Random) {
-        val t = top(x)
-        if (t <= 2) {
-            // Full: the oldest sand at the bottom makes room.
-            grid.copyInto(grid, w, 0, (h - 1) * w)
-            grid.fill(0, 0, w)
-            lay(x, area, r)
-            return
+        for (d in 0 until w) {
+            for (side in 0..1) {
+                val nx = if (side == 0) x - d else x + d
+                if (nx < 0 || nx >= w || grid[2 * w + nx].toInt() != 0) continue
+                val t = top(nx)
+                grid[(t - 1) * w + nx] = (1 + area * 16 + 4 + r.nextInt(8)).toByte()
+                return
+            }
         }
-        grid[(t - 1) * w + x] = (1 + area * 16 + 4 + r.nextInt(8)).toByte()
+    }
+
+    /** At most 1, so that the day fills the bed without running out over its top. */
+    private fun fitFor(layers: IntArray): Float {
+        val tall = layers.sumOf { if (it > 0) it * 1.2 + 1 else 0.0 }.toFloat()
+        return if (tall <= 0f) 1f else min(1f, h * 0.9f / tall)
     }
 
     private fun build(layers: IntArray) {
         grid.fill(0)
         val r = Random(11)
+        fit = fitFor(layers)
         var z = 2f
         layers.forEachIndexed { area, tall ->
             if (tall <= 0) return@forEachIndexed
             z += 1.7f
             for (x in 0 until w) {
                 val u = x / w.toFloat()
-                val n = tall * (1f + 0.22f * sin(u * 5 + z * 2.1f) + 0.1f * sin(u * 13 + z)) + r.nextFloat()
+                val n = tall * fit * (1f + 0.22f * sin(u * 5 + z * 2.1f) + 0.1f * sin(u * 13 + z)) + r.nextFloat()
                 repeat(n.roundToInt().coerceAtLeast(0)) { lay(x, area, r) }
             }
         }
@@ -121,13 +136,14 @@ class Bed {
         if (w == 0 || layers.contentEquals(shown)) return
         val old = shown
         shown = layers.copyOf()
-        if (still || old.size != layers.size || layers.indices.any { layers[it] < old[it] }) {
+        // Built anew too when the day has outgrown the bed and has to be drawn smaller.
+        if (still || old.size != layers.size || layers.indices.any { layers[it] < old[it] } || fitFor(layers) < fit * 0.9f) {
             build(layers)
             flying = 0
             return
         }
         for (area in layers.indices) {
-            var n = (layers[area] - old[area]) * w
+            var n = ((layers[area] - old[area]) * w * fit).roundToInt()
             while (n-- > 0) {
                 if (flying == FLYING) {
                     build(layers)
@@ -222,9 +238,11 @@ class Bed {
                 lay(col, fa[i].toInt(), Random)
                 live = 30
             } else {
+                // Off a wall of the bed a grain bounces back, or swiped sand would all stack up at the edges.
+                val wall = x < 0f || x > w - 1
                 fx[kept] = x.coerceIn(0f, (w - 1).toFloat())
                 fy[kept] = y
-                fu[kept] = fu[i]
+                fu[kept] = if (wall) -fu[i] * 0.5f else fu[i]
                 fv[kept] = fv[i]
                 fa[kept] = fa[i]
                 kept++
@@ -257,10 +275,10 @@ class Bed {
         }
         val top = height - h * cell
         canvas.drawBitmap(bitmap, Rect(0, 0, w, h), android.graphics.RectF(0f, top, w * cell, height), paint)
-        for (i in 0 until flying) {
-            grain.color = ramps[0][fa[i].toInt()][4 + i % 9]
-            canvas.drawPoint(fx[i] * cell, top + fy[i] * cell, grain)
-        }
+        // Gathered by color: thousands of grains one at a time are too slow.
+        spray.forEach { it.clear() }
+        for (i in 0 until flying) spray[fa[i].toInt()].add(4 + i % 9, fx[i] * cell, top + fy[i] * cell)
+        spray.forEachIndexed { area, batch -> batch.draw(canvas, ramps[0][area], grain) }
     }
 }
 
@@ -279,6 +297,8 @@ fun SandBed(bed: Bed, layers: IntArray?, celebrate: Int, description: String, mo
     val grain = remember(cell) { grainPaint(cell * 1.3f) }
     var wake by remember { mutableIntStateOf(0) }
     var frame by remember { mutableIntStateOf(0) }
+    // Whether frames are already being asked for, so that a moving finger does not start them over each time.
+    val running = remember { booleanArrayOf(false) }
     val owner = LocalLifecycleOwner.current
     val tap by rememberUpdatedState(onTap)
     LaunchedEffect(celebrate) {
@@ -296,9 +316,14 @@ fun SandBed(bed: Bed, layers: IntArray?, celebrate: Int, description: String, mo
             bed.pour(layers, still)
             frame++
             var left = 600
-            while (bed.active && left-- > 0) withFrameNanos {
-                bed.step()
-                frame++
+            running[0] = true
+            try {
+                while (bed.active && left-- > 0) withFrameNanos {
+                    bed.step()
+                    frame++
+                }
+            } finally {
+                running[0] = false
             }
         }
     }
@@ -327,13 +352,15 @@ fun SandBed(bed: Bed, layers: IntArray?, celebrate: Int, description: String, mo
                         if (moved && !still) {
                             val top = size.height - (size.height / cell).toInt() * cell
                             bed.dig((p.position.x / cell).toInt(), ((p.position.y - top) / cell).toInt(), (p.position.x - last.x) / cell, (p.position.y - last.y) / cell)
-                            wake++
+                            if (!running[0]) wake++
                         }
                         last = p.position
                         p.consume()
                     }
                 }
             }
+            // A layer of its own: falling sand must not make the rest of the screen draw again.
+            .graphicsLayer()
     ) {
         frame
         drawIntoCanvas { bed.draw(it.nativeCanvas, cell, size.height, paint, grain) }
