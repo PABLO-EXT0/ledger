@@ -1,4 +1,8 @@
-# Handoff: Ledger 3.8 (2026-12-31)
+# Handoff: Ledger 3.9 (2027-01-01)
+
+## 3.9
+- Start screen: a running or paused timer has Cancel next to Pause/Resume (an X where the screen is short), with Undo, as on
+  the timer page. The same 0.6 s guard keeps a double tap on it from starting or canceling another timer. Not tried on a phone.
 
 ## 3.8
 - Jelly is put away for now (owner's ask; it comes back later to be improved). The app always starts in Classic, also where

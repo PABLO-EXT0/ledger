@@ -106,6 +106,14 @@ class TimerClock(picked: MutableLongState) {
     }
 
     fun toggle(t: Timer) = change(t) { if (t.paused) Repo.resumeTimer(it) else Repo.pauseTimer(it) }
+
+    fun cancel(t: Timer, undo: Undo) = TapGuard.timerCancel.run {
+        refresh()
+        val left = t.remaining(now)
+        Repo.cancelTimer(t.id)
+        refresh()
+        undo.offer("Timer canceled", { Repo.restoreTimer(t, left); refresh() })
+    }
 }
 
 @Composable
@@ -141,15 +149,25 @@ private fun endText(t: Timer, is24: Boolean): String {
 
 private fun nameOf(t: Timer) = t.name.ifEmpty { if (t.total > 0) lengthText((t.total / 1000).toInt()) else "Timer" }
 
+/** The timer's buttons at the start of the app; [tight] puts them side by side where the row is low. */
 @Composable
-fun TimerAction(clock: TimerClock) {
+fun TimerAction(clock: TimerClock, tight: Boolean) {
     val requestNotif = rememberNotifRequester()
+    val undo = LocalUndo.current
     val t = clock.main
-    if (t != null) GoButton(
-        if (t.paused) "Resume" else "Pause", { clock.toggle(t) }
-    ) else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (t != null) {
+        val pause: @Composable () -> Unit = { GoButton(if (t.paused) "Resume" else "Pause", { clock.toggle(t) }) }
+        val cancel: @Composable () -> Unit = {
+            GoButton(
+                if (tight) "" else "Cancel", { clock.cancel(t, undo) }, icon = if (tight) R.drawable.ic_close else null,
+                description = "Cancel timer", main = false
+            )
+        }
+        if (tight) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { cancel(); pause() } else { pause(); cancel() }
+    } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(5, 10, 25).forEach { m ->
-            GoButton("$m", { requestNotif(); clock.start(m * 60) }, description = "Start $m minutes")
+            // These take Cancel's place, so a double tap on it must not start a timer.
+            GoButton("$m", { TapGuard.timerCancel.run { requestNotif(); clock.start(m * 60) } }, description = "Start $m minutes")
         }
     }
 }
@@ -202,14 +220,7 @@ fun TimerPage(clock: TimerClock, nav: NavController, openNew: Boolean, onOpenNew
                         onAdd = { clock.change(main) { Repo.addMinute(it) } },
                         onToggle = { clock.toggle(main) },
                         onRestart = { clock.change(main) { Repo.restartTimer(it) } },
-                        onCancel = {
-                            TapGuard.timerCancel.run {
-                                val left = main.remaining(clock.now)
-                                Repo.cancelTimer(main.id)
-                                clock.refresh()
-                                undo.offer("Timer canceled", { Repo.restoreTimer(main, left); clock.refresh() })
-                            }
-                        }
+                        onCancel = { clock.cancel(main, undo) }
                     )
                 }
             }
