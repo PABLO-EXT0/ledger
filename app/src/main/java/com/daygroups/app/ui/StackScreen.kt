@@ -157,7 +157,7 @@ private fun Home(
                     Area.ALARMS -> AreaRow(area, alarmsFace(vm), show, modifier) { AlarmsAction(vm, tight) }
                     Area.ROUTINE -> AreaRow(area, routineFace(routine), show, modifier) { RoutineAction(routine) }
                     Area.MONEY -> AreaRow(area, moneyFace(budget, hidden), show, modifier) { MoneyAction(nav, tight, hidden) { hidden = !hidden; Repo.budgetHidden = hidden } }
-                    Area.TIMER -> AreaRow(area, timerFace(timers), show, modifier) { TimerAction(timers) }
+                    Area.TIMER -> AreaRow(area, timerFace(timers), show, modifier) { TimerAction(timers, tight) }
                 }
             }
         }
