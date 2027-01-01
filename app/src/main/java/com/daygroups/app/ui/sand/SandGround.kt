@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import com.daygroups.app.ui.theme.LocalPalette
@@ -66,15 +69,27 @@ fun Modifier.sandGround(): Modifier = composed {
                 close()
             }
         }
-        onDrawBehind {
+        // The ground is painted into a picture and that is shown, so the big shapes are not worked out on every frame.
+        val layer = obtainGraphicsLayer()
+        layer.compositingStrategy = CompositingStrategy.Offscreen
+        var painted = Float.NaN
+        fun DrawScope.paintGround() {
             drawRect(p.card)
             drawRect(wash)
             dunes.forEachIndexed { i, path ->
-                translate(left = (1f - drift.value) * size.width * 0.12f * if (i % 2 == 0) 1 else -1) {
+                translate(left = (1f - painted) * size.width * 0.12f * if (i % 2 == 0) 1 else -1) {
                     drawPath(path, Brush.verticalGradient(0f to Color(0x12E8B87A), 0.18f to Color(0x04E8B87A), startY = size.height * (0.38f + i * 0.2f), endY = size.height))
                 }
             }
             drawRect(grain)
+        }
+        onDrawBehind {
+            val now = drift.value
+            if (now != painted) {
+                painted = now
+                layer.record { paintGround() }
+            }
+            drawLayer(layer)
         }
     }
 }

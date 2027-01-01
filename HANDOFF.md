@@ -1,5 +1,11 @@
 # Handoff: Ledger 4.0 (2027-01-01)
 
+## 4.1: Sand lags less
+- Every moving piece of sand has a layer of its own, and resting numbers are kept as pictures (`CompositingStrategy.Offscreen`),
+  so one thing moving no longer draws every grain on the screen again. Keep that when adding sand drawing.
+- The bed never shifts sand out of its floor any more: a day is shrunk to fit, and a full column spills sideways. Swiping loses nothing.
+- Measured on a cloud emulator without a GPU only (median frame 3.9 s before, 1.5 s after); not on a phone.
+
 ## 4.0: Sand
 - A third look, Sand, and the one the app now starts in (a new stored key, `look`). Settings, Look: Sand or Classic. Jelly stays put away.
 - Sand is Classic's native pages with its own drawing on top, so every function is the same code. It is in `ui/sand/`:
