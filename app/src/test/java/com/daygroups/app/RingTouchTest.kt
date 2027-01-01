@@ -108,19 +108,22 @@ class RingTouchTest {
         press(1500, STOP)
         assertEquals(listOf(AlarmService.ACTION_DISMISS to 2L), sent())
 
-        // The Classic look has the same order.
+        // Classic and Sand have the same order.
         try {
-            Look.set(RuntimeEnvironment.getApplication(), Look.CLASSIC)
-            info = info.copy(alarmId = 3)
-            run(900)
-            press(60, SNOOZE)
-            assertEquals(listOf(AlarmService.ACTION_SNOOZE to 3L), sent())
-            press(60, MIDDLE)
-            press(900, STOP)
-            assertEquals("the middle, and let go early", emptyList<Any>(), sent())
-            run(600)
-            press(2000, STOP)
-            assertEquals(listOf(AlarmService.ACTION_DISMISS to 3L), sent())
+            listOf(Look.CLASSIC to 3L, Look.SAND to 4L).forEach { (look, id) ->
+                Look.set(RuntimeEnvironment.getApplication(), look)
+                info = info.copy(alarmId = id)
+                run(900)
+                press(60, SNOOZE)
+                assertEquals(look.name, listOf(AlarmService.ACTION_SNOOZE to id), sent())
+                press(60, MIDDLE)
+                press(2000, MIDDLE)
+                press(900, STOP)
+                assertEquals("$look: the middle, and let go early", emptyList<Any>(), sent())
+                run(600)
+                press(2000, STOP)
+                assertEquals(look.name, listOf(AlarmService.ACTION_DISMISS to id), sent())
+            }
         } finally {
             Look.set(RuntimeEnvironment.getApplication(), Look.JELLY)
             // Nothing may be left waiting: the clock that Compose keeps would stay stopped for the next class.

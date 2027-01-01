@@ -55,12 +55,14 @@ data class Palette(
     val raised: Color,
     /** The numbers, the main buttons, the other buttons, and hollows pressed into the ground. */
     val gel: Gel, val strong: Gel, val mild: Gel, val hollow: Gel,
-    /** Belongs to the Classic look. */
-    val classic: Boolean = false
+    /** Flat controls: the Classic look, and Sand which is built on it. */
+    val classic: Boolean = false,
+    /** Belongs to the Sand look. */
+    val sand: Boolean = false
 ) {
     /** On a gummy of the main colour: what a main button, a picked choice or a finished item looks like. */
     fun inverse(): Palette {
-        if (classic) return classicOn(accent, onAccent)
+        if (classic) return classicOn(accent, onAccent).copy(sand = sand)
         val back = strong.body
         val front = onAccent
         return copy(
@@ -97,6 +99,13 @@ private fun classicArea(accent: Long, onAccent: Long) = classic(
     warn = Color(0xFFFFC46B), error = Color(0xFFFF9C8A), good = Color(0xFF7BE3AE),
     secondary = Color(0xFFA8A8B4), muted = Color(0xFFA8A8B4), raised = Color(0xFF101013)
 )
+
+private fun sandArea(accent: Long, onAccent: Long) = classic(
+    card = Color(0xFF14100D), text = Color(0xFFF8F1E6), tint = Color(0xFF342C25), soft = Color(0xFF282119),
+    accent = Color(accent), onAccent = Color(onAccent),
+    warn = Color(0xFFFFC46B), error = Color(0xFFFF9C8A), good = Color(0xFF86DC8B),
+    secondary = Color(0xFFBDB2A2), muted = Color(0xFFBDB2A2), raised = Color(0xFF1D1813)
+).copy(sand = true)
 
 /** [this], moved toward [ink] until it reads on all of [grounds]. */
 private fun Color.readableOn(grounds: List<Color>, ink: Color, least: Float = 4.6f): Color {
@@ -141,18 +150,18 @@ private fun palette(black: Long, row: LongArray): Palette {
 }
 
 /** The four parts of the app, each a dark ground and a gel of its own. */
-enum class Area(val title: String, private val jelly: Palette, private val dots: Palette) {
+enum class Area(val title: String, private val jelly: Palette, private val dots: Palette, private val grains: Palette, val sandColor: Color) {
     ALARMS("Alarms", palette(0x330C00,
-        longArrayOf(0x1C0A03, 0xFFE9D6, 0xE0AE8E, 0xB32200, 0xFF5A10, 0xFFB53C, 0xFFF3D6, 0x000000, 0xB23405)), classicArea(0xFFFF7A3D, 0xFF2E0F00)),
+        longArrayOf(0x1C0A03, 0xFFE9D6, 0xE0AE8E, 0xB32200, 0xFF5A10, 0xFFB53C, 0xFFF3D6, 0x000000, 0xB23405)), classicArea(0xFFFF7A3D, 0xFF2E0F00), sandArea(0xFFFF9A52, 0xFF2E1200), Color(0xFFFF9A52)),
     ROUTINE("Routine", palette(0x380017,
-        longArrayOf(0x1E040E, 0xFFE3ED, 0xE3A0BB, 0xA00343, 0xFA2074, 0xFF8CA6, 0xFFEDF0, 0x000000, 0xA00A45)), classicArea(0xFFFF6EA9, 0xFF3D0420)),
+        longArrayOf(0x1E040E, 0xFFE3ED, 0xE3A0BB, 0xA00343, 0xFA2074, 0xFF8CA6, 0xFFEDF0, 0x000000, 0xA00A45)), classicArea(0xFFFF6EA9, 0xFF3D0420), sandArea(0xFFB78DFB, 0xFF1E0A40), Color(0xFFB78DFB)),
     MONEY("Money", palette(0x002215,
-        longArrayOf(0x031A0F, 0xE2FBE4, 0x96CDA5, 0x00642F, 0x10B45E, 0xBDF556, 0xF6FFE0, 0x000000, 0x08763D)), classicArea(0xFF46E296, 0xFF00301A)),
+        longArrayOf(0x031A0F, 0xE2FBE4, 0x96CDA5, 0x00642F, 0x10B45E, 0xBDF556, 0xF6FFE0, 0x000000, 0x08763D)), classicArea(0xFF46E296, 0xFF00301A), sandArea(0xFF86DC8B, 0xFF04270C), Color(0xFF86DC8B)),
     TIMER("Timer", palette(0x03133D,
-        longArrayOf(0x050F28, 0xE2F0FF, 0x9CBCEB, 0x0A34B8, 0x2673FF, 0x66DEFF, 0xECFCFF, 0x000000, 0x1649C0)), classicArea(0xFF6FB4FF, 0xFF001C42));
+        longArrayOf(0x050F28, 0xE2F0FF, 0x9CBCEB, 0x0A34B8, 0x2673FF, 0x66DEFF, 0xECFCFF, 0x000000, 0x1649C0)), classicArea(0xFF6FB4FF, 0xFF001C42), sandArea(0xFF62C9EE, 0xFF002331), Color(0xFF62C9EE));
 
     /** Its colours in the look in use. */
-    val colors: Palette get() = if (Look.classic) dots else jelly
+    val colors: Palette get() = when (Look.now) { Look.SAND -> grains; Look.CLASSIC -> dots; Look.JELLY -> jelly }
 }
 
 val LocalPalette = staticCompositionLocalOf { Area.ALARMS.colors }

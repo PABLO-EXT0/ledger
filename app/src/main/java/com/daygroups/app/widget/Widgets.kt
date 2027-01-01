@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
 /** A widget may be drawn in a process that has not read the look yet. */
 private fun classic(ctx: Context): Boolean {
     Look.load(ctx)
-    return Look.classic
+    return !Look.jelly
 }
 
 /** Home screen widget: shows the active group(s); tap to switch to the next group. */

@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -60,6 +61,8 @@ import com.daygroups.app.Repo
 import com.daygroups.app.domain.Preset
 import com.daygroups.app.domain.Timer
 import com.daygroups.app.domain.Timers
+import com.daygroups.app.ui.sand.SandHourglass
+import com.daygroups.app.ui.theme.LocalPalette
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.util.Fmt
@@ -215,6 +218,9 @@ fun TimerPage(clock: TimerClock, nav: NavController, openNew: Boolean, onOpenNew
                     val figure = if (main == null) "Go" else Timers.clock(main.remaining(clock.now))
                     Hero(Area.TIMER, figure, if (main == null) Strip.Level(0f, false) else levelOf(main, clock.now), figure)
                     Say(if (main == null) "Tap the minutes\nand it starts" else "${nameOf(main)}\n${state(main)}")
+                    if (main != null && LocalPalette.current.sand && LocalConfiguration.current.screenHeightDp >= 700) SandHourglass(
+                        main.fraction(clock.now), !main.paused, Modifier.fillMaxWidth().height(150.dp).padding(bottom = 10.dp)
+                    )
                     if (main != null) MainButtons(
                         main,
                         onAdd = { clock.change(main) { Repo.addMinute(it) } },

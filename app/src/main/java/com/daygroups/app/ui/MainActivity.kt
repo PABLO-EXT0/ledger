@@ -92,6 +92,8 @@ import com.daygroups.app.domain.Upcoming
 import com.daygroups.app.ui.jelly.JellyCore
 import com.daygroups.app.ui.jelly.JellyHost
 import com.daygroups.app.ui.jelly.JellyScreen
+import com.daygroups.app.ui.sand.JarsScreen
+import com.daygroups.app.ui.sand.sandGround
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
@@ -490,7 +492,7 @@ class MainActivity : ComponentActivity() {
         )
         // Under the first frame, instead of a flash of the window's own colour.
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Area.ALARMS.colors.card.toArgb()))
-        if (!Look.classic) lifecycleScope.launch(Dispatchers.Default) { JellyCore.warm() }
+        if (Look.jelly) lifecycleScope.launch(Dispatchers.Default) { JellyCore.warm() }
         if (savedInstanceState == null) request = requested(intent)
         setContent { AppRoot(request) { request = null } }
     }
@@ -519,7 +521,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     val onStack = nav.currentBackStackEntryAsState().value?.destination?.route.let { it == null || it == "home" }
 
     // Classic is the app's own start screens; so is Jelly where the web view does not work.
-    val web = !Look.classic && jelly.usable
+    val web = Look.jelly && jelly.usable
     val from = if (web) jelly.area else open ?: Area.ALARMS
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
 
@@ -527,7 +529,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     LaunchedEffect(Look.now) {
         val a = activity ?: return@LaunchedEffect
         a.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Area.ALARMS.colors.card.toArgb()))
-        if (Build.VERSION.SDK_INT >= 33) a.splashScreen.setSplashScreenTheme(if (Look.classic) R.style.Theme_DayGroups_Classic else R.style.Theme_DayGroups)
+        if (Build.VERSION.SDK_INT >= 33) a.splashScreen.setSplashScreenTheme(if (Look.jelly) R.style.Theme_DayGroups else R.style.Theme_DayGroups_Classic)
     }
 
     SideEffect {
@@ -550,7 +552,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                     composable("home") {
                         // Empty over the web view, which is not part of the navigation so that it stays as it is.
                         if (web) BackHandler { jelly.back { activity?.let { if (!it.moveTaskToBack(true)) it.finish() } } }
-                        else Box(Modifier.fillMaxSize().background(DgColors.Background).windowInsetsPadding(bars)) {
+                        else Box(Modifier.fillMaxSize().sandGround().windowInsetsPadding(bars)) {
                             StackScreen(open, { open = it }, nav, vm, routine, budget, openNewTimer) { openNewTimer = false }
                         }
                     }
@@ -558,7 +560,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                     fun page(route: String, area: Area?, vararg ids: String, content: @Composable (Bundle) -> Unit) =
                         composable(route, ids.map { navArgument(it) { type = NavType.LongType } }) {
                             CardTheme((area ?: from).colors) {
-                                Box(Modifier.fillMaxSize().background(DgColors.Background).windowInsetsPadding(bars)) {
+                                Box(Modifier.fillMaxSize().sandGround().windowInsetsPadding(bars)) {
                                     content(it.arguments ?: Bundle.EMPTY)
                                 }
                             }
@@ -571,6 +573,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                     full(Area.ROUTINE) { RoutinePage(routine, nav) }
                     full(Area.MONEY) { MoneyPage(budget, routine, nav) }
                     full(Area.TIMER) { TimerPage(rememberTimers(), nav, false) {} }
+                    page("jars", null) { JarsScreen(routine, budget, nav) }
                     page("product/{id}", Area.ROUTINE, "id") { ProductScreen(routine, nav, it.getLong("id")) }
                     page("shopping", Area.ROUTINE) { ShoppingScreen(routine, nav) }
                     page("history", Area.ROUTINE) { HistoryScreen(routine, nav) }
@@ -604,7 +607,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
     LaunchedEffect(request) {
         if (request != null) {
             nav.popBackStack("home", inclusive = false)
-            if (!Look.classic && jelly.usable) {
+            if (Look.jelly && jelly.usable) {
                 when (request) {
                     "settings" -> nav.navigate("settings")
                     "expense" -> jelly.go("spend")

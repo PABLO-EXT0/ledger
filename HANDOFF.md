@@ -1,4 +1,19 @@
-# Handoff: Ledger 3.9 (2027-01-01)
+# Handoff: Ledger 4.0 (2027-01-01)
+
+## 4.0: Sand
+- A third look, Sand, and the one the app now starts in (a new stored key, `look`). Settings, Look: Sand or Classic. Jelly stays put away.
+- Sand is Classic's native pages with its own drawing on top, so every function is the same code. It is in `ui/sand/`:
+  numbers of grains (`SandNumber`), the bed on the start screen (`SandBed`), the ground (`SandGround`), jars (`JarsScreen`),
+  ringing storm (`SandStorm`), hourglass, little pictures (`SandShapes`).
+- The routine streak (`Routine.streak`, from the stored history) is on the start screen and with the jars.
+- Jars: routine and spending come from the database; alarm rings and finished timers are counted from 4.0 on in their own
+  preferences (`alarm/RangLog.kt`, in backups as `rang`). No database change.
+- Alarm scheduling, sound, snooze and stop are unchanged; the ringing screen is Classic's with other pictures behind it.
+- Animations rest when nothing moves; with animations off or battery saver on everything appears in place.
+- Not done from the mockup: hourglass drag and tap gestures, grains flying from keys, wind, the bed's own rim digging on other pages.
+- Widgets, app icon and notification icon are unchanged.
+- Checked: tests, lint, Robolectric pictures upright and sideways, and an Android 11 software emulator (update from 3.9 kept
+  the data; a real alarm). Not tried on a phone: smoothness and battery are not measured.
 
 ## 3.9
 - Start screen: a running or paused timer has Cancel next to Pause/Resume (an X where the screen is short), with Undo, as on

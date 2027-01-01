@@ -139,7 +139,7 @@ private class Squeeze(private val still: Boolean) {
  */
 @Composable
 fun RingScreen(info: RingInfo) {
-    if (Look.classic) ClassicRingScreen(info) else GelRingScreen(info)
+    if (Look.jelly) GelRingScreen(info) else ClassicRingScreen(info)
 }
 
 @Composable

@@ -54,6 +54,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavController
 import com.daygroups.app.R
 import com.daygroups.app.domain.Routine
+import com.daygroups.app.ui.sand.SandHome
+import com.daygroups.app.ui.sand.SandNumber
+import com.daygroups.app.ui.sand.SandRim
+import com.daygroups.app.ui.sand.SandStrip
+import com.daygroups.app.ui.sand.sandGround
+import com.daygroups.app.ui.theme.Look
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
@@ -85,7 +91,7 @@ fun StackScreen(
     newTimer: Boolean, onNewTimerHandled: () -> Unit
 ) {
     // In the Classic look this is the start of the app, on a wall of dots.
-    val wall = if (LocalPalette.current.classic) rememberDotWall() else null
+    val wall = if (LocalPalette.current.classic && !LocalPalette.current.sand) rememberDotWall() else null
     BackHandler(enabled = open != null) { onOpen(null) }
     val minute = rememberMinute()
     val routineDay by remember { derivedStateOf { Routine.routineDay(minute.value) } }
@@ -100,9 +106,9 @@ fun StackScreen(
                 val shown = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { shown.animateTo(1f, tween(280)) }
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }) {
-                    if (open == null) Home(onOpen, nav, vm, routine, budget, timers)
+                    if (open == null) { if (Look.sand) SandHome(onOpen, nav, vm, routine, budget, timers) else Home(onOpen, nav, vm, routine, budget, timers) }
                     else CardTheme(open.colors) {
-                        Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().then(if (Look.sand) Modifier.sandGround() else Modifier)) {
                             Box(Modifier.weight(1f).consumeWindowInsets(PaddingValues(bottom = DOCK_HEIGHT))) {
                                 pages.SaveableStateProvider(open.name) {
                                     when (open) {
@@ -129,7 +135,7 @@ private fun Backdrop(wall: DotWall?, open: Area?, content: @Composable () -> Uni
 }
 
 @Composable
-private fun Home(
+internal fun Home(
     onOpen: (Area?) -> Unit, nav: NavController,
     vm: MainViewModel, routine: RoutineViewModel, budget: BudgetViewModel, timers: TimerClock
 ) {
@@ -169,8 +175,9 @@ private fun Home(
 
 /** One area at the start of the app; tapping it anywhere but on its buttons opens it. */
 @Composable
-private fun AreaRow(area: Area, face: Face, onOpen: () -> Unit, modifier: Modifier, actions: @Composable () -> Unit) {
+internal fun AreaRow(area: Area, face: Face, onOpen: () -> Unit, modifier: Modifier, actions: @Composable () -> Unit) {
     val classic = LocalPalette.current.classic
+    val sand = LocalPalette.current.sand
     Column(
         // The wall shows through in Classic.
         modifier.then(if (classic) Modifier else Modifier.background(DgColors.Background)).clickable(interactionSource = null, indication = null, onClickLabel = "Open ${area.title}", onClick = onOpen)
@@ -178,7 +185,7 @@ private fun AreaRow(area: Area, face: Face, onOpen: () -> Unit, modifier: Modifi
             .padding(start = 22.dp, end = 18.dp, bottom = 6.dp)
     ) {
         Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
-            val back = Modifier.background(DgColors.Background)
+            val back = if (sand) Modifier else Modifier.background(DgColors.Background)
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     face.title, back.weight(1f, fill = false).padding(end = 7.dp),
@@ -203,19 +210,20 @@ private fun AreaRow(area: Area, face: Face, onOpen: () -> Unit, modifier: Modifi
                 color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1
             )
             Text(
-                face.note, Modifier.background(DgColors.Background), color = DgColors.Secondary,
+                face.note, if (sand) Modifier else Modifier.background(DgColors.Background), color = DgColors.Secondary,
                 style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
         Row(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (classic) DotNumber(area, face.figure, 15, Modifier.weight(1f).fillMaxHeight())
+            if (sand) SandNumber(face.figure, Modifier.weight(1f).fillMaxHeight())
+            else if (classic) DotNumber(area, face.figure, 15, Modifier.weight(1f).fillMaxHeight())
             else Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { HeroFigure(area, face.figure, 96.dp) }
             Column(
                 Modifier.fillMaxHeight(), horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
             ) { actions() }
         }
-        if (classic) DotStrip(area, face.strip) else StripPicture(face.strip)
+        if (sand) SandStrip(face.strip) else if (classic) DotStrip(area, face.strip) else StripPicture(face.strip)
     }
 }
 
@@ -223,7 +231,7 @@ private fun AreaRow(area: Area, face: Face, onOpen: () -> Unit, modifier: Modifi
 @Composable
 private fun Dock(open: Area, onOpen: (Area?) -> Unit) {
     Column(Modifier.fillMaxWidth().background(DgColors.Background)) {
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(DgColors.Tint))
+        if (LocalPalette.current.sand) SandRim() else Spacer(Modifier.fillMaxWidth().height(1.dp).background(DgColors.Tint))
         Row(Modifier.fillMaxWidth().height(DOCK_HEIGHT - 1.dp).padding(horizontal = 6.dp)) {
             DockItem("All", R.drawable.ic_all, "Show all four", false, Modifier.weight(1f)) { onOpen(null) }
             Area.entries.forEach { a ->

@@ -57,6 +57,10 @@ import com.daygroups.app.Repo
 import com.daygroups.app.alarm.AlarmScheduler
 import com.daygroups.app.alarm.AlarmService
 import com.daygroups.app.alarm.RingInfo
+import com.daygroups.app.ui.sand.SandNumber
+import com.daygroups.app.ui.sand.SandStorm
+import com.daygroups.app.ui.sand.sandGround
+import com.daygroups.app.ui.theme.LocalPalette
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
@@ -90,10 +94,19 @@ internal fun ClassicRingScreen(info: RingInfo) {
     val held = remember(info.alarmId) { Animatable(0f) }
 
     CardTheme(area.colors) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Ink)) {
+        BoxWithConstraints(Modifier.fillMaxSize().sandGround()) {
             val low = maxHeight < 480.dp
             val timeHeight = minOf(76.dp, maxHeight * 0.13f)
-            DotRinging(time, area, if (low) TIME_AT_LOW else TIME_AT, { held.value }, Modifier.fillMaxSize())
+            val at = if (low) TIME_AT_LOW else TIME_AT
+            if (LocalPalette.current.sand) {
+                SandStorm(area, at, { held.value }, Modifier.fillMaxSize())
+                SandNumber(
+                    time,
+                    Modifier.padding(top = (maxHeight * at - timeHeight * 0.8f).coerceAtLeast(0.dp)).fillMaxWidth().height(timeHeight * 1.6f)
+                        .padding(horizontal = 24.dp),
+                    centred = true
+                )
+            } else DotRinging(time, area, at, { held.value }, Modifier.fillMaxSize())
             // The same room on both sides, so that the text stays in the middle under the time with a bar or camera on one side.
             val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
             val side = maxOf(safe.calculateLeftPadding(LayoutDirection.Ltr), safe.calculateRightPadding(LayoutDirection.Ltr))
