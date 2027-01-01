@@ -21,6 +21,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.daygroups.app.ui.sand.SandNumber
+import com.daygroups.app.ui.sand.SandStrip
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.ui.theme.LocalPalette
@@ -41,6 +43,17 @@ sealed interface Strip {
 /** The number at the top of a page, in gel, with its picture under it. */
 @Composable
 fun Hero(area: Area, text: String, strip: Strip?, description: String, modifier: Modifier = Modifier) {
+    if (LocalPalette.current.sand) {
+        val tall = if (LocalConfiguration.current.screenHeightDp < 520) 70.dp else 112.dp
+        Column(
+            modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics { contentDescription = description },
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SandNumber(text, Modifier.fillMaxWidth().height(tall))
+            SandStrip(strip)
+        }
+        return
+    }
     if (LocalPalette.current.classic) {
         // On the wall of dots where the page lies over one; on its own dots where it does not.
         if (LocalWall.current != null) DotHero(area, text, strip, description, modifier)

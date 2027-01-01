@@ -2,6 +2,8 @@
 
 package com.daygroups.app.ui
 
+import com.daygroups.app.ui.theme.Look
+import androidx.compose.ui.semantics.selected
 import android.net.Uri
 import android.provider.Settings
 import android.text.format.DateFormat
@@ -90,6 +92,16 @@ fun SettingsScreen(vm: MainViewModel, routine: RoutineViewModel, nav: NavControl
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            SettingsSection("Look") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(Look.SAND, Look.CLASSIC).forEach { look ->
+                        WideButton(
+                            { Look.set(ctx, look) },
+                            Modifier.weight(1f).semantics { selected = Look.now == look }, primary = Look.now == look
+                        ) { Text(look.title) }
+                    }
+                }
+            }
             SettingsSection("Exclusive days") {
                 Text(
                     "On the days you pick, only one group rings: the one you switched on last. Any other group " +

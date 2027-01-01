@@ -779,6 +779,7 @@ object Repo {
             .put("settings", settingsJson())
         RoutineRepo.exportInto(root)
         BudgetRepo.exportInto(root)
+        root.put("rang", com.daygroups.app.alarm.RangLog.export(context))
         root.toString(2)
     }
 
@@ -882,6 +883,7 @@ object Repo {
         if (exclusiveDays == 0 && root.has("exclusiveDays")) {
             prefs.edit().putInt("exclusive_days", root.getInt("exclusiveDays") and Schedule.ALL_DAYS).apply()
         }
+        com.daygroups.app.alarm.RangLog.import(context, root.optJSONObject("rang"))
         val settings = root.optJSONObject("settings")
         // The other settings too; on a phone in use only the currency follows a replaced budget.
         if (settings != null && wasEmpty) applySettings(settings)

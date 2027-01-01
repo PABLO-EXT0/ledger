@@ -24,6 +24,7 @@ import com.daygroups.app.alarm.RingInfo
 import com.daygroups.app.data.*
 import com.daygroups.app.domain.Due
 import com.daygroups.app.ui.*
+import com.daygroups.app.ui.sand.sandGround
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.CardTheme
 import com.daygroups.app.ui.theme.DgColors
@@ -50,7 +51,7 @@ import org.robolectric.shadows.ShadowChoreographer
 
 /**
  * Pictures of the native pages, to look at. Only runs when LOOK names a folder for them; LOOK_ONLY picks pages by name, LOOK_PARTS parts of the day, and
- * LOOK_SIZE is a size such as w390dp-h844dp; LOOK_THEME=CLASSIC pictures the Classic look.
+ * LOOK_SIZE is a size such as w390dp-h844dp; LOOK_THEME is SAND (the usual), CLASSIC or JELLY.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -113,7 +114,7 @@ class LookTest {
         val dir = File(out!!).apply { mkdirs() }
         val only = System.getenv("LOOK_ONLY")?.split(',')
         val size = System.getenv("LOOK_SIZE") ?: "w390dp-h1500dp"
-        val theme = Look.of(System.getenv("LOOK_THEME"))
+        val theme = System.getenv("LOOK_THEME")?.let { Look.valueOf(it) } ?: Look.SAND
         Look.set(RuntimeEnvironment.getApplication(), theme)
         io { fill() }
         val group = io { Repo.dao.groups().first() }
@@ -131,7 +132,7 @@ class LookTest {
                     val scope = rememberCoroutineScope()
                     val nav = rememberNavController()
                     CompositionLocalProvider(LocalUndo provides remember { Undo(scope) }) {
-                        CardTheme(area.colors) { Box(Modifier.fillMaxSize().background(DgColors.Background)) { content(nav) } }
+                        CardTheme(area.colors) { Box(Modifier.fillMaxSize().sandGround()) { content(nav) } }
                     }
                 }
                 idle(1000)
@@ -155,7 +156,7 @@ class LookTest {
                     v.draw(canvas)
                     canvas.restore()
                 }
-                File(dir, "$name${if (Look.classic) "-classic" else ""}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                File(dir, "$name-${Look.now.name.lowercase()}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 c.pause().stop().destroy()
                 idle(50)
             }
@@ -170,6 +171,7 @@ class LookTest {
         for (it in Area.entries) shoot("open-${it.name.lowercase()}", it, tall = false) { nav ->
             StackScreen(it, {}, nav, viewModel(), viewModel(), viewModel(), false) {}
         }
+        shoot("jars", Area.ALARMS, tall = false) { com.daygroups.app.ui.sand.JarsScreen(viewModel(), viewModel(), it) }
         shoot("settings", Area.ALARMS) { SettingsScreen(viewModel(), viewModel(), it) }
         shoot("help", Area.ALARMS) { HelpScreen(it) }
         shoot("trash", Area.ALARMS) { TrashScreen(viewModel(), it) }

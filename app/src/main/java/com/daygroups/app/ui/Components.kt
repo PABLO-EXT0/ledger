@@ -122,6 +122,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.daygroups.app.data.GroupEntity
+import com.daygroups.app.ui.sand.SandNumber
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.ui.theme.Inverted
 import com.daygroups.app.ui.theme.LocalPalette
@@ -160,7 +161,9 @@ fun TimeText(text: String, color: Color = LocalContentColor.current, size: TextU
  */
 @Composable
 fun Fig(text: String, modifier: Modifier = Modifier, size: Dp = 148.dp, color: Color = LocalContentColor.current) {
-    if (LocalPalette.current.classic) { if (size >= GEL_FROM) return DotText(text, size, modifier) }
+    if (LocalPalette.current.sand) {
+        if (size >= GEL_FROM) return SandNumber(text, modifier.heightIn(max = size).height(size * 0.86f).semantics { contentDescription = text })
+    } else if (LocalPalette.current.classic) { if (size >= GEL_FROM) return DotText(text, size, modifier) }
     else if (size >= GEL_FROM) LocalPalette.current.area()?.let { if (GelDigits.can(it, text)) return GelFigure(text, it, size, modifier) }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current

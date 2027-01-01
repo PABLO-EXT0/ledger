@@ -290,6 +290,8 @@ class AlarmService : Service() {
         val first = queue.add(info)
         ringing = queue.ids.toSet()
         if (first) sound(info) else queue.current?.let { show(it, again = true) }
+        // For the jars; after the sound, and it never throws.
+        if (id > 0) RangLog.add(this, timer = id >= Repo.TIMER_BASE) // 0 is the test alarm
 
         // Arm this alarm's next occurrence (and keep everything else armed).
         val ctx = applicationContext

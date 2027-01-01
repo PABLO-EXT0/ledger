@@ -29,18 +29,25 @@ class LookThemeTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    @Test fun `a new phone starts in Classic`() {
+    @Test fun `a new phone starts in Sand`() {
         stored().edit().clear().commit()
         Look.load(app)
-        assertEquals(Look.CLASSIC, Look.now)
+        assertEquals(Look.SAND, Look.now)
     }
 
-    @Test fun `a phone that had Jelly chosen starts in Classic`() {
+    @Test fun `what an older version stored does not keep a phone from Sand`() {
+        stored().edit().clear().putString("theme", "CLASSIC").commit()
+        Look.load(app)
+        assertEquals(Look.SAND, Look.now)
         Look.set(app, Look.JELLY)
         Look.load(app)
+        assertEquals(Look.SAND, Look.now)
+    }
+
+    @Test fun `Classic stays once chosen`() {
+        Look.set(app, Look.CLASSIC)
+        Look.load(app)
         assertEquals(Look.CLASSIC, Look.now)
-        // The stored choice is left as it was, for when Jelly is offered again.
-        assertEquals("JELLY", stored().getString("theme", null))
     }
 
     @Test fun `the colours follow the look`() {
@@ -51,6 +58,9 @@ class LookThemeTest {
             assertTrue(classic.strong.flat && classic.mild.flat && classic.inverse().strong.flat)
             // A finished step lays its strong piece inside the turned colours: it must not vanish into the text on it.
             assertEquals(classic.accent, classic.inverse().strong.body)
+            Look.set(app, Look.SAND)
+            val sand = area.colors
+            assertTrue(sand.sand && sand.classic && sand.inverse().sand)
             Look.set(app, Look.JELLY)
             assertFalse(area.colors.classic)
         }

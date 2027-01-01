@@ -87,6 +87,7 @@ import com.daygroups.app.domain.Money
 import com.daygroups.app.domain.Recount
 import com.daygroups.app.domain.Routine
 import com.daygroups.app.domain.Selection
+import com.daygroups.app.ui.sand.sandTube
 import com.daygroups.app.ui.theme.Area
 import com.daygroups.app.ui.theme.DgColors
 import com.daygroups.app.ui.theme.LocalPalette
@@ -533,6 +534,10 @@ private fun LimitBars(bars: List<Bar>, marker: Float?, hidden: Boolean, picked: 
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Canvas(Modifier.width(tube).height(150.dp)) {
+                        if (p.sand) {
+                            sandTube(part.coerceIn(0f, 1f), if (part > 1f) p.error else p.accent, p.tint, marker, now)
+                            return@Canvas
+                        }
                         if (p.classic) {
                             // A column of dots, one of them where spending should be by now.
                             val rows = 15
