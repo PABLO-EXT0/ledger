@@ -78,6 +78,7 @@ import com.daygroups.app.R
 import com.daygroups.app.Repo
 import com.daygroups.app.alarm.AutoBackup
 import com.daygroups.app.alarm.BudgetAlerts
+import com.daygroups.app.alarm.PlaceWatch
 import com.daygroups.app.alarm.Reminders
 import com.daygroups.app.alarm.RingActivity
 import com.daygroups.app.alarm.RingState
@@ -476,6 +477,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         lifecycleScope.launch { AutoBackup.run(applicationContext) }
+        // Posted, so that the app counts as in front: only then may the watching start without "all the time".
+        window.decorView.post { PlaceWatch.sync(this) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -537,7 +540,8 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
         jelly.onOpen = { route -> if (nav.currentDestination?.route == "home") openRoute(nav, route, activity, askNotifications) }
     }
 
-    CompositionLocalProvider(LocalUndo provides undo) {
+    val openPlace: (Long) -> Unit = { id -> nav.navigate("place/$id") { launchSingleTop = true } }
+    CompositionLocalProvider(LocalUndo provides undo, LocalOpenPlace provides openPlace) {
         CardTheme(from.colors) {
             Box(Modifier.fillMaxSize().background(DgColors.Background)) {
                 if (web) JellyScreen(jelly, front = onStack && ringing == null)
@@ -589,6 +593,7 @@ private fun AppRoot(request: String?, onHandled: () -> Unit) {
                     page("alarmEdit/{gid}/{id}", Area.ALARMS, "gid", "id") {
                         AlarmEditScreen(vm, nav, it.getLong("gid"), it.getLong("id"))
                     }
+                    page("place/{id}", Area.ALARMS, "id") { PlaceScreen(nav, it.getLong("id")) }
                     page("settings", null) { SettingsScreen(vm, routine, nav) }
                     page("trash", null) { TrashScreen(vm, nav) }
                     page("help", null) { HelpScreen(nav) }

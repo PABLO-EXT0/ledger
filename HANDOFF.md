@@ -1,4 +1,17 @@
-# Handoff: Ledger 4.0 (2027-01-01)
+# Handoff: Ledger 4.2 (2027-01-02)
+
+## 4.2: Place (GPS) alarms
+- One-time alarms that ring before arriving at a place (100 m, 300 m, 1 km, 3 km). Listed under "Just for the day";
+  added from the one-day alarm sheet ("Ring at a place instead"). Used and switched-off ones stay as history under
+  "Places", with Set and a star; 20 unstarred are kept.
+- `domain/PlaceAlarms.kt` (rules), `alarm/PlaceStore.kt` (own preferences, in backups as `places`, no database change),
+  `alarm/PlaceService.kt` (location foreground service with the platform LocationManager, no Google Play services).
+  Arriving arms a normal exact alarm 0.5 s ahead, so ringing, snooze and stop are the usual ones.
+- Warns with a sound when location is off or the signal is lost; an exact alarm re-checks if no position comes in.
+- After a restart or update the watching only comes back by itself with location "Allow all the time".
+- `ui/PlaceScreen.kt`, `ui/MapView.kt`: own small OpenStreetMap view, tiles kept in `files/maps` (80 MB), turned dark as they are read (`Tiles.night`).
+  Keep the "© OpenStreetMap" line and the User-Agent (their usage rules).
+- Not tried on a phone: battery use, GPS indoors and underground, vivo killing the service.
 
 ## 4.1: Sand lags less
 - Every moving piece of sand has a layer of its own, and resting numbers are kept as pictures (`CompositingStrategy.Offscreen`),

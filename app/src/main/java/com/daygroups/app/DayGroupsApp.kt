@@ -31,6 +31,7 @@ class DayGroupsApp : Application() {
         MoneyDue.ensureChannel(this)
         AutoBackup.ensureChannel(this)
         DayAlarmRunner.ensureChannel(this)
+        com.daygroups.app.alarm.PlaceWatch.ensureChannel(this)
         if (getSystemService(UserManager::class.java).isUserUnlocked) {
             start()
         } else {

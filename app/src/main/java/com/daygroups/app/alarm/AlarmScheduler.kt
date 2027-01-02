@@ -10,6 +10,7 @@ import android.text.format.DateFormat
 import com.daygroups.app.Repo
 import com.daygroups.app.domain.Armed
 import com.daygroups.app.domain.DayAlarms
+import com.daygroups.app.domain.PlaceAlarms
 import com.daygroups.app.domain.Schedule
 import com.daygroups.app.ui.MainActivity
 import com.daygroups.app.util.Fmt
@@ -136,11 +137,14 @@ object AlarmScheduler {
         val dayLive = dayRows.filter { !it.done }.map { DayAlarms.pseudoId(it.id) }.toSet()
         val dayAll = dayRows.map { DayAlarms.pseudoId(it.id) }.toSet()
 
+        val places = PlaceStore.all(ctx).map { it.id }.toSet()
+
         // Nothing the database no longer backs may ever be caught up.
         for (e in ArmedStore.all(ctx)) {
             val valid = when {
                 e.id == Repo.TEST_ID || e.id >= Repo.TIMER_BASE -> true
                 DayAlarms.isDayAlarm(e.id) -> e.id in dayLive
+                PlaceAlarms.isPlace(e.id) -> e.id in places
                 else -> e.id in live
             }
             if (!valid) {
@@ -179,7 +183,7 @@ object AlarmScheduler {
         DayAlarmRunner.sweep(ctx, booted) // before the snoozes, which it may drop
 
         // On the main thread, like the notification buttons, so a cancel cannot land between the read and the arm.
-        val valid = live + dayAll
+        val valid = live + dayAll + places
         val snoozeDetails = Repo.snoozedAlarms().associate { it.first to details(ctx, it.first) }
         withContext(Dispatchers.Main) {
             for ((id, triggerMs) in Repo.snoozedAlarms()) {

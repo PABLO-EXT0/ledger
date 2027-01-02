@@ -10,6 +10,10 @@ import com.daygroups.app.alarm.AlarmService
 import com.daygroups.app.alarm.AutoBackup
 import com.daygroups.app.alarm.BudgetAlerts
 import com.daygroups.app.alarm.MoneyDue
+import com.daygroups.app.alarm.PlaceStore
+import com.daygroups.app.alarm.PlaceWatch
+import com.daygroups.app.domain.PlaceAlarm
+import com.daygroups.app.domain.PlaceAlarms
 import com.daygroups.app.alarm.Reminders
 import com.daygroups.app.alarm.RingInfo
 import com.daygroups.app.alarm.TimerGuard
@@ -412,6 +416,7 @@ object Repo {
 
     private suspend fun catchUp(booted: Boolean, backup: Boolean, arm: Boolean) {
         if (arm) AlarmScheduler.rescheduleAll(app, booted)
+        PlaceWatch.sync(app)
         DayGroupsWidget.update(app)
         TodayWidget.update(app)
         DayGroupsTile.refresh(app)
@@ -642,6 +647,29 @@ object Repo {
         afterChange()
     }
 
+    // ---- place alarms -------------------------------------------------------------------------
+
+    suspend fun savePlace(p: PlaceAlarm): PlaceAlarm {
+        if (p.id != 0L) dropPlaceRing(p.id) // an old ring or snooze must not follow the new place
+        val saved = PlaceStore.save(app, p)
+        PlaceWatch.sync(app)
+        afterChange()
+        return saved
+    }
+
+    suspend fun deletePlace(id: Long) {
+        dropPlaceRing(id)
+        PlaceStore.remove(app, id)
+        PlaceWatch.sync(app)
+        afterChange()
+    }
+
+    private fun dropPlaceRing(id: Long) {
+        AlarmScheduler.cancel(app, id)
+        removeSnooze(id)
+        AlarmService.cancelSnoozeNotification(app, id)
+    }
+
     // ---- one-day alarms -----------------------------------------------------------------------
 
     /**
@@ -780,6 +808,7 @@ object Repo {
         RoutineRepo.exportInto(root)
         BudgetRepo.exportInto(root)
         root.put("rang", com.daygroups.app.alarm.RangLog.export(context))
+        root.put("places", PlaceAlarms.toJson(PlaceStore.all(context)))
         root.toString(2)
     }
 
@@ -884,6 +913,10 @@ object Repo {
             prefs.edit().putInt("exclusive_days", root.getInt("exclusiveDays") and Schedule.ALL_DAYS).apply()
         }
         com.daygroups.app.alarm.RangLog.import(context, root.optJSONObject("rang"))
+        val here = PlaceStore.all(context).map { Triple(it.label, it.lat, it.lon) }.toSet()
+        PlaceAlarms.fromJson(root.optJSONArray("places"))
+            .filter { Triple(it.label, it.lat, it.lon) !in here }
+            .forEach { PlaceStore.save(context, it.copy(id = 0, waiting = true)) }
         val settings = root.optJSONObject("settings")
         // The other settings too; on a phone in use only the currency follows a replaced budget.
         if (settings != null && wasEmpty) applySettings(settings)
@@ -910,6 +943,11 @@ object Repo {
             val n = java.time.LocalTime.now()
             val name = storedTimers().find { it.id == id }?.name.orEmpty()
             return RingInfo(id, name.ifEmpty { "Timer" }, "Time is up", Fmt.time(n.hour, n.minute, is24), null, true, 1)
+        }
+        if (PlaceAlarms.isPlace(id)) {
+            val p = PlaceStore.get(app, id) ?: return null
+            val n = java.time.LocalTime.now()
+            return RingInfo(id, p.label.ifBlank { "You've arrived" }, PlaceAlarms.NAME, Fmt.time(n.hour, n.minute, is24), null, true, 5)
         }
         if (DayAlarms.isDayAlarm(id)) {
             val d = dao.dayAlarm(DayAlarms.rowId(id))?.takeIf { it.deletedAt == null } ?: return null
