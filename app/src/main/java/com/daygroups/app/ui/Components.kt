@@ -728,7 +728,7 @@ private fun DayKey(text: String, name: String, on: Boolean, modifier: Modifier, 
 }
 
 @Composable
-private fun ledgerFieldColors() = TextFieldDefaults.colors(
+internal fun ledgerFieldColors() = TextFieldDefaults.colors(
     focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
     focusedLabelColor = DgColors.Accent, unfocusedLabelColor = DgColors.Secondary,

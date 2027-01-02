@@ -33,7 +33,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daygroups.app.R
+import com.daygroups.app.alarm.PlaceStore
 import com.daygroups.app.data.DayAlarmEntity
 import com.daygroups.app.domain.DayAlarms
 import com.daygroups.app.ui.theme.DgColors
@@ -61,11 +63,13 @@ fun rememberDayAlarmEditor(vm: MainViewModel): (DayAlarmEntity?) -> Unit {
     val is24 = is24Hour()
     var shown by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<DayAlarmEntity?>(null) }
+    val openPlace = LocalOpenPlace.current
     if (shown) {
         val old = editing
         DayAlarmSheet(
             old,
             onDismiss = { shown = false },
+            onPlace = { shown = false; openPlace(0) },
             onSave = { minutes, label ->
                 shown = false
                 requestNotif()
@@ -90,7 +94,7 @@ fun rememberDayAlarmEditor(vm: MainViewModel): (DayAlarmEntity?) -> Unit {
 
 /** Type a time, name it if wanted, save. It says which day it will ring before anything is saved. */
 @Composable
-private fun DayAlarmSheet(old: DayAlarmEntity?, onDismiss: () -> Unit, onSave: (minutes: Int, label: String) -> Unit, onDelete: () -> Unit) {
+private fun DayAlarmSheet(old: DayAlarmEntity?, onDismiss: () -> Unit, onPlace: () -> Unit, onSave: (minutes: Int, label: String) -> Unit, onDelete: () -> Unit) {
     val now by rememberMinute()
     val time = rememberTimeInput(old?.let { it.hour * 60 + it.minute } ?: ((LocalDateTime.now().hour + 1) % 24 * 60))
     var label by rememberSaveable { mutableStateOf(old?.label.orEmpty()) }
@@ -107,6 +111,7 @@ private fun DayAlarmSheet(old: DayAlarmEntity?, onDismiss: () -> Unit, onSave: (
         TimeKeys(time)
         LedgerField(label, "Label (optional)", { label = it }, placeholder = "What is this alarm for?")
         PrimaryButton("Save for $name, ${time.text}") { onSave(time.minutes, label.trim()) }
+        if (old == null) WideButton(onPlace, Modifier.fillMaxWidth()) { Text("Ring at a place instead") }
         if (old != null) WideButton(onDelete, Modifier.fillMaxWidth()) { Text("Delete", color = DgColors.Error) }
     }
 }
@@ -116,12 +121,14 @@ private fun DayAlarmSheet(old: DayAlarmEntity?, onDismiss: () -> Unit, onSave: (
 fun OneDaySection(
     alarms: List<DayAlarmEntity>, is24: Boolean, showButton: Boolean, onNew: () -> Unit, onOpen: (DayAlarmEntity) -> Unit
 ) {
-    if (!showButton && alarms.isEmpty()) return
+    val places by PlaceStore.flow.collectAsStateWithLifecycle()
+    if (!showButton && alarms.isEmpty() && places.isEmpty()) return
     val now by rememberMinute()
     val today = now.toLocalDate()
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         SectionTitle("Just for the day")
         alarms.forEach { OneDayRow(it, is24, today) { onOpen(it) } }
+        PlaceRows(places)
         if (showButton) WideButton(onNew, Modifier.fillMaxWidth()) {
             Icon(painterResource(R.drawable.ic_add), null, Modifier.size(20.dp))
             Text(DayAlarms.NAME)
@@ -139,16 +146,7 @@ private fun OneDayRow(a: DayAlarmEntity, is24: Boolean, today: LocalDate, onClic
             .let { "Snoozed to ${Fmt.time(it.hour, it.minute, is24)}" }
         else -> dayName(a.day, today).replaceFirstChar { it.uppercase() } + " only"
     }
-    val palette = LocalPalette.current
-    val line = DgColors.Accent
-    // A dashed frame in Classic.
-    val ground = if (!palette.classic) Modifier.gel(corner = 28.dp, bevel = 14.dp) else Modifier.drawBehind {
-        val w = 1.5.dp.toPx()
-        drawRoundRect(
-            line, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(14.dp.toPx()),
-            style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())))
-        )
-    }
+    val ground = oneTimeGround()
     Row(
         Modifier.fillMaxWidth().squish(source).then(ground)
             .clickable(source, null, onClickLabel = "Edit", role = Role.Button, onClick = onClick)
@@ -160,5 +158,18 @@ private fun OneDayRow(a: DayAlarmEntity, is24: Boolean, today: LocalDate, onClic
             Text(a.label.ifBlank { "Alarm" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(tag, style = MaterialTheme.typography.labelLarge, color = if (a.missed) DgColors.Error else DgColors.Accent)
         }
+    }
+}
+
+/** The outline that sets the one-time alarms apart: a dashed frame in Classic. */
+@Composable
+fun oneTimeGround(): Modifier {
+    val line = DgColors.Accent
+    return if (!LocalPalette.current.classic) Modifier.gel(corner = 28.dp, bevel = 14.dp) else Modifier.drawBehind {
+        val w = 1.5.dp.toPx()
+        drawRoundRect(
+            line, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(14.dp.toPx()),
+            style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())))
+        )
     }
 }

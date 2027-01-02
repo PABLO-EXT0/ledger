@@ -5,10 +5,12 @@
 An Android app that keeps per-day group alarms, a routine logger, a budget tracker and timers in one place.
 
 - **Group alarms**: alarms belong to a group (e.g. "Thursday Home Early"); one switch turns the whole group on or off.
+- **Place alarms**: a one-time alarm that rings when you get near a chosen place, with a history and starred places.
 - **Routine logger**, **budget tracker** (accounts, categories, budget alerts, money-due reminders) and **timers**.
 - Reminders, home-screen widgets, trash with undo, and a daily automatic backup to a folder you pick.
 
-Kotlin, Jetpack Compose, Room. No accounts, no ads. The only network use is the update check.
+Kotlin, Jetpack Compose, Room. No accounts, no ads. The network is used for the update check, and for the map and place search while a place alarm is being set
+(OpenStreetMap; map pieces once seen are kept on the phone). Alarms ring without internet.
 
 ## Install
 
